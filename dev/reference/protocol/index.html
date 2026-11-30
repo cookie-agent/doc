@@ -2913,6 +2913,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#files" class="md-nav__link">
+    <span class="md-ellipsis">
+      Files
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#forwards" class="md-nav__link">
     <span class="md-ellipsis">
       Forwards
@@ -5691,6 +5700,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#files" class="md-nav__link">
+    <span class="md-ellipsis">
+      Files
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#forwards" class="md-nav__link">
     <span class="md-ellipsis">
       Forwards
@@ -6043,7 +6061,7 @@
 
 <h1 id="protocol-reference">Protocol Reference<a class="headerlink" href="#protocol-reference" title="Permanent link">&para;</a></h1>
 <p>The daemon exposes JSON-RPC 2.0 over a WebSocket at <code>/ws</code>. This build speaks
-client protocol <code>1.106.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
+client protocol <code>1.112.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
 each version changed. A client and a daemon connect when their majors are
 equal: a minor only adds, so the two use what the lower minor includes, and
 the patch never matters. <a href="../compatibility/">Compatibility</a> states the rules
@@ -6909,6 +6927,26 @@ Idempotent redelivery resolves against the state preceding the original run.</p>
 <td><code>urls</code>, one per target: <code>{ path, sha256, main? }</code> or <code>null</code></td>
 </tr>
 <tr>
+<td><code>files.list</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>hidden?</code>, <code>filter?</code>, <code>folders_only?</code>, <code>marks?</code> (since 1.112.0; see <a href="#files">Files</a>)</td>
+<td><code>machine?</code>, <code>runtime</code>, <code>path</code>, <code>home?</code>, <code>parent?</code>, <code>entries</code>, <code>total</code>, <code>truncated</code></td>
+</tr>
+<tr>
+<td><code>files.read</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>offset?</code>, <code>max_bytes?</code> (at most 1 MiB; since 1.112.0)</td>
+<td><code>data</code> (base64), <code>size</code>, <code>modified?</code>, <code>media_type</code>, <code>eof</code></td>
+</tr>
+<tr>
+<td><code>files.urls</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>items</code>: up to 64 of <code>{ path, scope? }</code> (<code>file</code> or <code>folder</code>; since 1.112.0)</td>
+<td><code>urls</code>, one per item: <code>{ path, base?, expires_at }</code> or <code>null</code></td>
+</tr>
+<tr>
+<td><code>files.mkdir</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code> (since 1.112.0)</td>
+<td><code>path</code> of the new folder</td>
+</tr>
+<tr>
 <td><code>artifact.thumbnail</code></td>
 <td>Session ID, <code>sha256</code> (since 1.105.0; see <a href="#media">Media</a>)</td>
 <td>As <code>asset.thumbnail</code>: the <code>sha256</code>, its <code>thumbnail?</code>, and without one <code>retry_later</code></td>
@@ -7697,6 +7735,45 @@ the sandbox policy shared links' <code>raw</code> carries, and <code>?download</
 file an attachment. A web page reads a file over HTTP first and over
 <code>artifact.read</code> or <code>asset.read</code> when HTTP fails. A share guest's
 connection is refused the method and reads over its connection.</p>
+<h3 id="files">Files<a class="headerlink" href="#files" title="Permanent link">&para;</a></h3>
+<p>Since 1.112.0 the user browses a machine's files (<a href="../../specs/file-browsing/">spec</a>).
+Every <code>files.*</code> method is for owner connections only; a share guest is
+refused them. A request names a <code>machine</code>, which the daemon serves through
+a connected runtime of it that reports <code>browse</code>, or one <code>runtime</code>. A
+machine whose browsing runtimes report different <code>filesystem</code> IDs (the
+containers of a temporary runtime, say) is refused with
+<code>ambiguous_machine</code>, naming them; name a <code>runtime</code> then. <code>machines.list</code>
+gives each connected runtime's <code>browse</code> and <code>filesystem</code>. A path is
+absolute or starts with <code>~</code>, the runtime's home. No permission rule
+applies: the user acts.</p>
+<ul>
+<li><strong><code>files.list</code></strong> lists one folder: folders and links to folders first,
+  then the rest, by name. An entry has <code>name</code>, <code>kind</code> (<code>file</code>, <code>folder</code>,
+  <code>link</code>, <code>other</code>), <code>size?</code>, <code>modified?</code> (RFC 3339), and for a link
+  <code>target?</code> and <code>target_kind?</code>; with <code>marks</code>, a folder's <code>marks</code> (<code>git</code>,
+  <code>agents</code>). At most 5000 entries come back; <code>truncated</code> says more matched
+  <code>filter</code>, and <code>total</code> counts them all.</li>
+<li><strong><code>files.read</code></strong> reads up to 1 MiB of a file from <code>offset</code>, with the
+  whole file's <code>size</code> and its <code>media_type</code>, told from its first bytes, then
+  its extension.</li>
+<li><strong><code>files.urls</code></strong> makes HTTP addresses on the daemon's <code>/m/</code> route, which
+  serves a file read live from the runtime, <code>GET</code> and <code>HEAD</code> with ranges,
+  <code>?download</code> as an attachment. A URL names its runtime, an expiry 12 hours
+  away (<code>expires_at</code>), and a key: an HMAC of the daemon token over the
+  runtime, the expiry, and the path's first segments, which no request
+  can climb out of. A <code>file</code> URL reaches that file; a <code>folder</code> one (for an
+  HTML page) every file below its folder, whose URL comes as <code>base</code> for
+  the page's <code>&lt;base&gt;</code>, except a page in the home or at <code>/</code>, which gets
+  <code>file</code>. Answers allow any origin without credentials, are not cached
+  (<code>private, no-store</code>, with <code>Last-Modified</code>), and carry the sandbox
+  policy of <code>/f/</code>; every failure is the same 404. The route is not on the
+  public listener.</li>
+<li><strong><code>files.mkdir</code></strong> makes one folder, whose parent exists, for the
+  workspace picker's <em>New folder</em>.</li>
+</ul>
+<p>Failures: <code>files_unavailable</code> (the machine or runtime is unknown, not
+connected, or cannot browse), <code>ambiguous_machine</code>, and <code>files_failed</code> with
+the system's reason.</p>
 <h3 id="forwards">Forwards<a class="headerlink" href="#forwards" title="Permanent link">&para;</a></h3>
 <p>Since 1.109.0 the daemon forwards ports (<a href="../../specs/forwards/">spec</a>): an
 <code>http</code> forward serves a machine's web app under <code>/p/&lt;handle&gt;/</code> on the

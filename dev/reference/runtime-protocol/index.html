@@ -3098,6 +3098,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#browsing" class="md-nav__link">
+    <span class="md-ellipsis">
+      Browsing
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#forwards" class="md-nav__link">
     <span class="md-ellipsis">
       Forwards
@@ -5568,6 +5577,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#browsing" class="md-nav__link">
+    <span class="md-ellipsis">
+      Browsing
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#forwards" class="md-nav__link">
     <span class="md-ellipsis">
       Forwards
@@ -5802,7 +5820,7 @@ output declaration's <code>kind</code>, and a skill's <code>source</code>. The c
 plugin protocol adds its own (see
 <a href="../../development/plugins/#compatibility">Plugin development</a>).</p>
 <h2 id="version">Version<a class="headerlink" href="#version" title="Permanent link">&para;</a></h2>
-<p>The protocol version is a semver string, currently <strong>1.19.0</strong>
+<p>The protocol version is a semver string, currently <strong>1.20.0</strong>
 (<code>cookie_agent_protocol::RUNTIME_PROTOCOL_VERSION</code>). The daemon sends its
 version in <code>runtime/initialize</code> and the runtime answers with its own. Each end
 reads the other's <code>protocol_version</code> from the raw JSON before it decodes
@@ -5905,7 +5923,11 @@ never needs to send one.
 (<a href="../../specs/folder-artifacts/">folder artifacts</a>). Only the daemon makes
 them.
 1.19.0 added <a href="#forwards">forwards</a>: the optional <code>net</code> of
-<code>runtime/initialize</code>'s result and the <code>net/*</code> messages.</p>
+<code>runtime/initialize</code>'s result and the <code>net/*</code> messages.
+1.20.0 added <a href="#browsing">browsing</a>: the optional <code>browse</code> and <code>filesystem</code>
+of <code>runtime/initialize</code>'s result, <code>fs/prepare_path</code>, <code>fs/list</code>, and
+<code>fs/mkdir</code>, a ranged <code>fs/read_open</code>, and <code>modified</code> in <code>fs/prepare</code>'s result
+(<a href="../../specs/file-browsing/">file browsing</a>).</p>
 <h2 id="capabilities-and-instances">Capabilities and instances<a class="headerlink" href="#capabilities-and-instances" title="Permanent link">&para;</a></h2>
 <p>A runtime offers <strong>capabilities</strong>, such as <code>coding</code>. Sessions attach each one
 separately, as <code>{ runtime_id, capability, workspace? }</code>. The daemon opens a
@@ -6386,6 +6408,14 @@ or enables OAuth, which stays with the daemon's global runtime.</p>
 <td>Optional, default <code>false</code>, since 1.19.0: the runtime answers the <code>net/*</code> requests of <a href="#forwards">forwards</a>. The coding runtime does.</td>
 </tr>
 <tr>
+<td><code>browse</code></td>
+<td>Optional, default <code>false</code>, since 1.20.0: the user may browse the runtime's files; it answers the requests of <a href="#browsing">browsing</a>. The coding runtime does.</td>
+</tr>
+<tr>
+<td><code>filesystem</code></td>
+<td>Optional, since 1.20.0, with <code>browse</code>: an opaque ID (1 to 128 printable ASCII bytes) of the files the runtime sees. Runtimes of one machine that report the same one see the same files; the daemon lists the others apart. The coding runtime reports a hash of the machine ID with the device and inode of <code>/</code> (the system drive on Windows), so a container's runtime reports its own.</td>
+</tr>
+<tr>
 <td><code>mcp_servers</code></td>
 <td>Optional, since 1.5.0: every MCP server the runtime is configured with, in name order, as server reports (see <a href="#capabilityopen"><code>capability/open</code></a>) with a <code>scope</code>: the runtime-scoped ones with their status now (usually <code>connecting</code>), the workspace-scoped ones as configured, <code>disconnected</code> (or <code>disabled</code>) with no tools. Absent when it has none.</td>
 </tr>
@@ -6847,12 +6877,12 @@ runtime.</p>
 <tr>
 <td><code>fs/prepare</code></td>
 <td><code>instance</code>, <code>path</code>, <code>direction</code> (<code>read</code> or <code>write</code>)</td>
-<td><code>route</code>; <code>path</code>, the path made absolute lexically; <code>label</code>, the path as a <code>read</code> or <code>write</code> rule matches it; <code>binding</code>, the location the route led to; <code>kind</code> (<code>file</code> or <code>folder</code>) of what is there, absent for a destination that does not exist; <code>size</code> of a file</td>
+<td><code>route</code>; <code>path</code>, the path made absolute lexically; <code>label</code>, the path as a <code>read</code> or <code>write</code> rule matches it; <code>binding</code>, the location the route led to; <code>kind</code> (<code>file</code> or <code>folder</code>) of what is there, absent for a destination that does not exist; <code>size</code> of a file; <code>modified</code> (RFC 3339, since 1.20.0)</td>
 </tr>
 <tr>
 <td><code>fs/read_open</code></td>
-<td><code>route</code></td>
-<td><code>handle</code>, <code>kind</code>, and a file's <code>size</code></td>
+<td><code>route</code>; for a file, <code>offset</code> and <code>length</code> (since 1.20.0)</td>
+<td><code>handle</code>, <code>kind</code>, and a file's whole <code>size</code></td>
 </tr>
 <tr>
 <td><code>fs/read_chunk</code></td>
@@ -6909,6 +6939,53 @@ runtime.</p>
   rule; closing its <code>to</code> route stops it.</li>
 </ul>
 <p>Failures are <code>fs_failed</code>, with the reason in <code>detail</code>.</p>
+<h3 id="browsing">Browsing<a class="headerlink" href="#browsing" title="Permanent link">&para;</a></h3>
+<p>Since 1.20.0 a runtime that reports <code>browse: true</code> lets the user browse its
+files from the clients (<a href="../../specs/file-browsing/">file browsing</a>): the
+daemon lists folders, reads files and ranges of them, and makes folders,
+for the user, with no permission rule. Every request is daemon → runtime.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Params</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fs/prepare_path</code></td>
+<td><code>path</code>, absolute or starting with <code>~</code>; <code>direction</code></td>
+<td>as <code>fs/prepare</code>, outside any instance; a relative path fails</td>
+</tr>
+<tr>
+<td><code>fs/list</code></td>
+<td><code>path</code>; <code>hidden</code>; <code>filter</code>, kept names contain it, any case; <code>limit</code> (at most and by default 5000); <code>folders_only</code>; <code>marks</code></td>
+<td><code>path</code>, the folder absolute; <code>entries</code>; <code>total</code>, the entries <code>hidden</code> and <code>filter</code> kept; <code>truncated</code> at <code>limit</code></td>
+</tr>
+<tr>
+<td><code>fs/mkdir</code></td>
+<td><code>path</code>, absolute or starting with <code>~</code></td>
+<td><code>path</code> of the new folder</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>An entry</strong> has a <code>name</code>, a <code>kind</code> (<code>file</code>, <code>folder</code>, <code>link</code>, or <code>other</code>:
+  a device, socket, or FIFO, or one that could not be read), a file's
+  <code>size</code>, <code>modified</code> (RFC 3339 in UTC), and for a link its <code>target</code> as
+  written and the <code>target_kind</code> it leads to (absent when broken; a link to a
+  file has that file's <code>size</code>). With <code>marks</code>, a folder says whether it
+  holds <code>.git</code> or <code>AGENTS.md</code> (<code>git</code>, <code>agents</code>). Entries come folders and
+  links to folders first, then by name in byte order; <code>folders_only</code> keeps
+  those and still counts the rest in <code>total</code>.</li>
+<li><strong>A range</strong> of a file: <code>fs/read_open</code> with <code>offset</code> reads from that byte
+  (nothing past the end), and with <code>length</code> at most that many bytes; the
+  stream's summary describes what was read. A folder refuses both.</li>
+<li><strong><code>fs/mkdir</code></strong> makes one folder: its parent must exist and nothing may be
+  at the path.</li>
+</ul>
+<p>Failures are <code>fs_failed</code>, with the system's reason in <code>detail</code>.</p>
 <h3 id="forwards">Forwards<a class="headerlink" href="#forwards" title="Permanent link">&para;</a></h3>
 <p>Since 1.19.0 a runtime that reports <code>net: true</code> takes part in forwards
 (<a href="../../specs/forwards/">spec</a>): the daemon asks it to listen on a port of
