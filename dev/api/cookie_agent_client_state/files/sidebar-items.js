@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["FILES_MINOR","TEXT_PREVIEW_BYTES"],"enum":["Preview"],"fn":["breadcrumbs","daemon_has_files","join","place_of","places"],"struct":["FilesPlace"]};
