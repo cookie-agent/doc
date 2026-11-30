@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["FILES_MINOR","TEXT_PREVIEW_BYTES"],"enum":["Preview"],"fn":["breadcrumbs","daemon_has_files","join","place_of","places"],"struct":["FilesPlace"]};
+window.SIDEBAR_ITEMS = {"constant":["FILES_MINOR","TEXT_PREVIEW_BYTES","TUI_TEXT_PREVIEW_BYTES"],"enum":["Preview"],"fn":["breadcrumbs","daemon_has_files","files_fragment","join","place_of","places","resolve_path","session_places","split_path"],"struct":["FilesPlace"]};
