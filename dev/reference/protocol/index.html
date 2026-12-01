@@ -6061,7 +6061,7 @@
 
 <h1 id="protocol-reference">Protocol Reference<a class="headerlink" href="#protocol-reference" title="Permanent link">&para;</a></h1>
 <p>The daemon exposes JSON-RPC 2.0 over a WebSocket at <code>/ws</code>. This build speaks
-client protocol <code>1.113.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
+client protocol <code>1.114.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
 each version changed. A client and a daemon connect when their majors are
 equal: a minor only adds, so the two use what the lower minor includes, and
 the patch never matters. <a href="../compatibility/">Compatibility</a> states the rules
@@ -6933,8 +6933,8 @@ Idempotent redelivery resolves against the state preceding the original run.</p>
 </tr>
 <tr>
 <td><code>files.read</code></td>
-<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>offset?</code>, <code>max_bytes?</code> (at most 1 MiB; since 1.112.0)</td>
-<td><code>data</code> (base64), <code>size</code>, <code>modified?</code>, <code>media_type</code>, <code>eof</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>offset?</code>, <code>max_bytes?</code> (at most 1 MiB; since 1.112.0), <code>digest?</code> (since 1.114.0)</td>
+<td><code>data</code> (base64), <code>size</code>, <code>modified?</code>, <code>media_type</code>, <code>eof</code>, with <code>digest</code> <code>sha256?</code></td>
 </tr>
 <tr>
 <td><code>files.urls</code></td>
@@ -6950,6 +6950,21 @@ Idempotent redelivery resolves against the state preceding the original run.</p>
 <td><code>files.save_asset</code></td>
 <td><code>machine</code> or <code>runtime</code>, <code>session</code>, <code>path</code>, <code>scope?</code> (<code>session</code>, the default, or <code>project</code>), <code>title?</code> (since 1.113.0)</td>
 <td>The <code>asset</code></td>
+</tr>
+<tr>
+<td><code>files.write</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>data</code> (base64, at most 8 MiB decoded), <code>expect?</code>: <code>{ sha256 }</code> or <code>{ absent: true }</code> (since 1.114.0)</td>
+<td><code>path</code>, <code>sha256</code>, <code>size</code>, <code>modified?</code></td>
+</tr>
+<tr>
+<td><code>files.rename</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>path</code>, <code>name</code> (the new name in the same folder; since 1.114.0)</td>
+<td><code>path</code></td>
+</tr>
+<tr>
+<td><code>files.remove</code></td>
+<td><code>machine</code> or <code>runtime</code>, <code>paths</code> (1 to 64; since 1.114.0)</td>
+<td><code>removed</code>, and <code>failed?</code>: <code>{ path, error }</code></td>
 </tr>
 <tr>
 <td><code>artifact.thumbnail</code></td>
@@ -7778,14 +7793,29 @@ applies: the user acts.</p>
 <li><strong><code>files.save_asset</code></strong> (since 1.113.0) saves a file, or a folder with
   everything below it, as an asset of <code>session</code>'s tree (or of its project
   with <code>scope: project</code>), titled after the file unless <code>title</code> says.</li>
+<li><strong><code>files.write</code></strong> (since 1.114.0) writes a whole file of at most
+  8 MiB, put in place once it has arrived; a replaced file keeps its mode.
+  <code>expect</code> is checked just before: <code>sha256</code> (what <code>files.read</code> with
+  <code>digest</code> reported) says the file must still hold that content, and
+  <code>absent</code> that nothing may be at the path, for a new file. A mismatch
+  answers <code>fs_conflict</code> with the <code>sha256</code> and <code>modified</code> of what is there
+  now. Without <code>expect</code> the file is replaced whatever it holds.</li>
+<li><strong><code>files.rename</code></strong> (since 1.114.0) gives a file or folder a new <code>name</code>
+  in its folder; a name that is taken answers <code>fs_conflict</code>.</li>
+<li><strong><code>files.remove</code></strong> (since 1.114.0) removes each path permanently, a
+  folder with everything below it and a link without what it leads to;
+  what it could not remove is in <code>failed</code>, naming the first path that
+  stayed. Clients ask before they send it.</li>
+<li><strong>Changing</strong> needs a runtime of runtime protocol 1.21.0; an older one
+  answers <code>files_unavailable</code>. The daemon log has a line for every change.</li>
 <li><strong><code>session</code></strong> (since 1.113.0, every <code>files.*</code> request): with <code>runtime</code>,
   a runtime that runs one process per session tree (a temporary runtime)
   is reached in that tree's process, and its <code>/m/</code> URLs name it as
   <code>&lt;runtime&gt;~&lt;session&gt;</code>.</li>
 </ul>
 <p>Failures: <code>files_unavailable</code> (the machine or runtime is unknown, not
-connected, or cannot browse), <code>ambiguous_machine</code>, and <code>files_failed</code> with
-the system's reason.</p>
+connected, or cannot browse), <code>ambiguous_machine</code>, <code>fs_conflict</code>, and
+<code>files_failed</code> with the system's reason.</p>
 <h3 id="forwards">Forwards<a class="headerlink" href="#forwards" title="Permanent link">&para;</a></h3>
 <p>Since 1.109.0 the daemon forwards ports (<a href="../../specs/forwards/">spec</a>): an
 <code>http</code> forward serves a machine's web app under <code>/p/&lt;handle&gt;/</code> on the

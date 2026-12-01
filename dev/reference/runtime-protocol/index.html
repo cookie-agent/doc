@@ -5820,7 +5820,7 @@ output declaration's <code>kind</code>, and a skill's <code>source</code>. The c
 plugin protocol adds its own (see
 <a href="../../development/plugins/#compatibility">Plugin development</a>).</p>
 <h2 id="version">Version<a class="headerlink" href="#version" title="Permanent link">&para;</a></h2>
-<p>The protocol version is a semver string, currently <strong>1.20.0</strong>
+<p>The protocol version is a semver string, currently <strong>1.21.0</strong>
 (<code>cookie_agent_protocol::RUNTIME_PROTOCOL_VERSION</code>). The daemon sends its
 version in <code>runtime/initialize</code> and the runtime answers with its own. Each end
 reads the other's <code>protocol_version</code> from the raw JSON before it decodes
@@ -5927,7 +5927,10 @@ them.
 1.20.0 added <a href="#browsing">browsing</a>: the optional <code>browse</code> and <code>filesystem</code>
 of <code>runtime/initialize</code>'s result, <code>fs/prepare_path</code>, <code>fs/list</code>, and
 <code>fs/mkdir</code>, a ranged <code>fs/read_open</code>, and <code>modified</code> in <code>fs/prepare</code>'s result
-(<a href="../../specs/file-browsing/">file browsing</a>).</p>
+(<a href="../../specs/file-browsing/">file browsing</a>).
+1.21.0 added changing files to browsing: <code>expect</code> on <code>fs/write_open</code>,
+<code>digest</code> on <code>fs/prepare_path</code>, <code>fs/rename</code>, <code>fs/remove</code>, and the
+<code>fs_conflict</code> and <code>fs_cross_device</code> errors.</p>
 <h2 id="capabilities-and-instances">Capabilities and instances<a class="headerlink" href="#capabilities-and-instances" title="Permanent link">&para;</a></h2>
 <p>A runtime offers <strong>capabilities</strong>, such as <code>coding</code>. Sessions attach each one
 separately, as <code>{ runtime_id, capability, workspace? }</code>. The daemon opens a
@@ -6968,6 +6971,16 @@ for the user, with no permission rule. Every request is daemon → runtime.</p>
 <td><code>path</code>, absolute or starting with <code>~</code></td>
 <td><code>path</code> of the new folder</td>
 </tr>
+<tr>
+<td><code>fs/rename</code></td>
+<td><code>from</code>, <code>to</code>, both absolute or starting with <code>~</code>; <code>replace</code> (since 1.21.0)</td>
+<td><code>path</code> renamed to</td>
+</tr>
+<tr>
+<td><code>fs/remove</code></td>
+<td><code>path</code>, absolute or starting with <code>~</code> (since 1.21.0)</td>
+<td><code>path</code> removed</td>
+</tr>
 </tbody>
 </table>
 <ul>
@@ -6984,8 +6997,25 @@ for the user, with no permission rule. Every request is daemon → runtime.</p>
   stream's summary describes what was read. A folder refuses both.</li>
 <li><strong><code>fs/mkdir</code></strong> makes one folder: its parent must exist and nothing may be
   at the path.</li>
+<li><strong><code>expect</code></strong> on <code>fs/write_open</code> (since 1.21.0): <code>{ "sha256": … }</code>, the
+  file must still hold that content, which also lets the write replace it
+  without <code>overwrite</code>; or <code>{ "absent": true }</code>, nothing may be at the path.
+  It is checked at the open and again at the commit, just before the file
+  is put in place; a mismatch fails with <code>fs_conflict</code>, whose <code>sha256</code> and
+  <code>modified</code> describe what is there now, and removes what was written. A
+  replaced file keeps its mode, and its owner where the runtime may set it.</li>
+<li><strong><code>digest</code></strong> on <code>fs/prepare_path</code> (since 1.21.0) adds a file's <code>sha256</code>
+  to the result, for a file of at most 8 MiB.</li>
+<li><strong><code>fs/rename</code></strong> (since 1.21.0) is one <code>rename(2)</code>. Without <code>replace</code> an
+  existing <code>to</code> fails with <code>fs_conflict</code>; across devices it fails with
+  <code>fs_cross_device</code>, and the daemon copies and removes instead.</li>
+<li><strong><code>fs/remove</code></strong> (since 1.21.0) removes a file or link, or a folder with
+  everything below it, permanently; a link goes, never what it leads to.
+  When part of a folder cannot be removed, it removes what it can and
+  fails, naming the first path that stayed.</li>
 </ul>
-<p>Failures are <code>fs_failed</code>, with the system's reason in <code>detail</code>.</p>
+<p>Failures are <code>fs_failed</code>, with the system's reason in <code>detail</code>, and since
+1.21.0 <code>fs_conflict</code> and <code>fs_cross_device</code>.</p>
 <h3 id="forwards">Forwards<a class="headerlink" href="#forwards" title="Permanent link">&para;</a></h3>
 <p>Since 1.19.0 a runtime that reports <code>net: true</code> takes part in forwards
 (<a href="../../specs/forwards/">spec</a>): the daemon asks it to listen on a port of
@@ -7149,6 +7179,16 @@ protocol crate's registry (<code>cookie_agent_protocol::errors</code>):</p>
 <td><code>-32000</code></td>
 <td><code>fs_failed</code></td>
 <td>An <code>fs/*</code> request failed: the path is missing or exists already, it could not be read or written, or the bytes written do not match the source (since 1.13.0).</td>
+</tr>
+<tr>
+<td><code>-32000</code></td>
+<td><code>fs_conflict</code></td>
+<td>A write's <code>expect</code> no longer holds, or a rename's destination exists; <code>data.sha256</code> and <code>data.modified</code> describe what is at the path now (since 1.21.0).</td>
+</tr>
+<tr>
+<td><code>-32000</code></td>
+<td><code>fs_cross_device</code></td>
+<td><code>fs/rename</code> between two file systems (since 1.21.0).</td>
 </tr>
 <tr>
 <td><code>-32000</code></td>
