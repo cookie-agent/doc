@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["EDITOR_FRAME"],"fn":["CodeArea"],"struct":["CodeAreaProps","Editor","EditorOptions"]};
