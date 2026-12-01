@@ -6061,7 +6061,7 @@
 
 <h1 id="protocol-reference">Protocol Reference<a class="headerlink" href="#protocol-reference" title="Permanent link">&para;</a></h1>
 <p>The daemon exposes JSON-RPC 2.0 over a WebSocket at <code>/ws</code>. This build speaks
-client protocol <code>1.114.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
+client protocol <code>1.115.0</code>; the <a href="../protocol-changelog/">changelog</a> lists what
 each version changed. A client and a daemon connect when their majors are
 equal: a minor only adds, so the two use what the lower minor includes, and
 the patch never matters. <a href="../compatibility/">Compatibility</a> states the rules
@@ -6967,6 +6967,46 @@ Idempotent redelivery resolves against the state preceding the original run.</p>
 <td><code>removed</code>, and <code>failed?</code>: <code>{ path, error }</code></td>
 </tr>
 <tr>
+<td><code>files.copy</code></td>
+<td><code>from</code>: <code>{ machine or runtime, paths }</code> (1 to 64); <code>to</code>: <code>{ machine or runtime, path }</code>, a folder (since 1.115.0)</td>
+<td>The <code>op</code> (<code>FilesOp</code>)</td>
+</tr>
+<tr>
+<td><code>files.move</code></td>
+<td>As <code>files.copy</code> (since 1.115.0)</td>
+<td>The <code>op</code></td>
+</tr>
+<tr>
+<td><code>files.upload.begin</code></td>
+<td><code>to</code>: <code>{ machine or runtime, path }</code>; <code>items</code>: <code>{ path, size }</code>, each path relative to <code>to</code> (since 1.115.0)</td>
+<td>The <code>op</code>, and <code>urls</code>: one <code>PUT</code> address per item</td>
+</tr>
+<tr>
+<td><code>files.upload.chunk</code></td>
+<td><code>op</code>, <code>item</code>, <code>offset</code>, <code>data</code> (base64, at most 1 MiB; since 1.115.0)</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>files.upload.finish</code></td>
+<td><code>op</code>, <code>item</code> (since 1.115.0)</td>
+<td><code>path?</code>, absent for a skipped item</td>
+</tr>
+<tr>
+<td><code>files.op.resolve</code></td>
+<td><code>op</code>, <code>choice</code> (<code>replace</code>, <code>keep_both</code>, <code>skip</code>), <code>all?</code> (since 1.115.0)</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>files.op.cancel</code></td>
+<td><code>op</code> (since 1.115.0)</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>files.ops</code></td>
+<td>(since 1.115.0)</td>
+<td><code>ops</code>: those running and those that ended in the last hour, newest first</td>
+</tr>
+<tr>
 <td><code>artifact.thumbnail</code></td>
 <td>Session ID, <code>sha256</code> (since 1.105.0; see <a href="#media">Media</a>)</td>
 <td>As <code>asset.thumbnail</code>: the <code>sha256</code>, its <code>thumbnail?</code>, and without one <code>retry_later</code></td>
@@ -7808,6 +7848,35 @@ applies: the user acts.</p>
   stayed. Clients ask before they send it.</li>
 <li><strong>Changing</strong> needs a runtime of runtime protocol 1.21.0; an older one
   answers <code>files_unavailable</code>. The daemon log has a line for every change.</li>
+<li><strong>Operations</strong> (since 1.115.0) take time and run in the daemon:
+  <code>files.copy</code> and <code>files.move</code> put each source into the <code>to</code> folder under
+  its own name, and <code>files.upload.begin</code> the client's files under their
+  relative paths. Within one runtime a copy is the runtime's own copy and a
+  move a rename; between runtimes, or a move across devices, the daemon
+  relays the bytes as <code>transfer</code> does, checking each item's SHA-256, and a
+  move removes its source only once the copy is in place. A <code>FilesOp</code> has
+  <code>op</code> (<code>fop_</code> and 12 hex digits), <code>kind</code> (<code>copy</code>, <code>move</code>, <code>upload</code>),
+  <code>state</code> (<code>running</code>, <code>conflict</code>, <code>done</code>, <code>failed</code>, <code>cancelled</code>), <code>from?</code>
+  and <code>to</code> (<code>machine?</code>, <code>runtime</code>, <code>path</code>), <code>items_total</code>, <code>items_done</code>,
+  <code>bytes_total?</code>, <code>bytes_done</code>, <code>current?</code>, <code>conflict?</code>, <code>failures</code>
+  (<code>item</code>, <code>error</code>), <code>skipped</code>, <code>started_at</code>, and <code>ended_at?</code>. Every owner
+  connection gets <strong><code>files.op.changed</code></strong> with the whole <code>FilesOp</code> on each
+  change of state and at most four times a second as bytes move.</li>
+<li><strong>Conflicts:</strong> an item whose name is taken in the destination pauses
+  the operation in <code>conflict</code>, naming the item, the <code>path</code> there, and its
+  <code>kind</code>, until <code>files.op.resolve</code> answers: <code>replace</code> replaces the file or
+  merges into the folder, <code>keep_both</code> names the new item <code>name (2).ext</code>,
+  <code>skip</code> leaves it out; <code>all</code> answers every later conflict the same way.
+  <code>files.op.cancel</code> stops an operation; what was put in place stays, and
+  a partly written item is removed.</li>
+<li><strong>Uploads</strong> send each item's bytes with <code>PUT</code> to its URL (<code>m/up/&lt;op&gt;/
+  &lt;item&gt;/&lt;key&gt;</code> from the daemon's root, keyed with the daemon token), from
+  the page's own origin: <code>201</code> with the path once it is in place, <code>204</code>
+  for a skipped item, and <code>409</code> while its name is taken and nobody has
+  answered; once answered, the client sends it again. Without HTTP, it
+  sends <code>files.upload.chunk</code> in order and then <code>files.upload.finish</code>. An
+  upload belongs to its connection and fails when that closes; a copy or
+  move belongs to the daemon and outlives its connection.</li>
 <li><strong><code>session</code></strong> (since 1.113.0, every <code>files.*</code> request): with <code>runtime</code>,
   a runtime that runs one process per session tree (a temporary runtime)
   is reached in that tree's process, and its <code>/m/</code> URLs name it as
@@ -8844,6 +8913,10 @@ subscriptions to the deleted sessions end with them: no further
 <tr>
 <td><code>forwards.changed</code></td>
 <td>A forward was made, changed, or deleted, or its status or counts moved, at most once a second (since 1.109.0); an empty object</td>
+</tr>
+<tr>
+<td><code>files.op.changed</code></td>
+<td>A copy, move, or upload of files changed: the whole <code>FilesOp</code>, on every change of state and at most four times a second as bytes move (since 1.115.0)</td>
 </tr>
 <tr>
 <td><code>notifications.changed</code></td>
