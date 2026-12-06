@@ -5203,17 +5203,17 @@ your behalf, depending on the session's <em>mode</em>.</p>
 <ul>
 <li><code>read</code> and <code>write</code> (<code>write</code> also covers <code>edit</code>): the file path;</li>
 <li><code>bash</code>: the whole command string;</li>
-<li><code>webfetch</code>: the URL;</li>
-<li><code>delegate</code>: the subagent's agent ID; <code>message</code>: the recipient's relation,
+<li><code>web_fetch</code>: the URL;</li>
+<li><code>subagent</code> (<code>delegate_subagent</code>, <code>read_subagent_result</code>): the subagent's
+  agent ID; <code>message</code>: the recipient's relation,
   <code>parent</code>, <code>child</code>, <code>sibling</code>, <code>*</code> for another session of the same tree, or
   <code>other_tree</code> for a session in another tree;</li>
 <li><code>mcp</code>: the MCP tool's name;</li>
 <li><code>memory</code> and <code>memory_write</code>: the memory URL;</li>
 <li><code>cron</code>: the target kind of the cron job a call touches, <code>session</code>,
   <code>subagent</code>, or <code>new</code>;</li>
-<li><code>list_runtimes</code>: nothing to name; any rule pattern matches;</li>
-<li><code>attach</code> (<code>attach_machine</code>, <code>detach_machine</code>): the workspace, checked on
-  the target runtime (<code>attach@labpc</code>);</li>
+<li><code>machine</code> (<code>attach_machine</code>, <code>detach_machine</code>): the workspace, checked on
+  the target runtime (<code>machine@labpc</code>);</li>
 <li><code>asset</code> (the <a href="../../sessions/assets/">asset tools</a>): what the call does,
   <code>read</code>, <code>write</code>, or <code>delete</code>;</li>
 <li><code>share</code> (<code>share_link</code>, <a href="../../sessions/sharing/">share links</a>): <code>asset</code>;</li>
@@ -5225,7 +5225,12 @@ your behalf, depending on the session's <em>mode</em>.</p>
 letters, digits, or underscores, so a runtime's or a plugin's tools can
 declare actions of their own. A few tools declare none and are always
 allowed, such as <code>read_artifact</code>, which reads only the tree's own retained
-output. See <a href="../../extend/agents/#resource-labels">Resource labels</a>.</p>
+output. A family's listing tool (<code>cron_list</code>, <code>webhook_list</code>, <code>forward_list</code>,
+<code>asset_list</code>) declares none either: it is offered whenever another tool of
+its family is, and never asks. <code>list_runtimes</code> is offered whenever
+<code>attach_machine</code> or <code>delegate_subagent</code> is, so when a <code>machine</code> or <code>subagent</code>
+rule allows or asks, and never asks. See
+<a href="../../extend/agents/#resource-labels">Resource labels</a>.</p>
 <h2 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">&para;</a></h2>
 <p>An agent document maps each action to an effect, <code>allow</code>, <code>ask</code>, or <code>deny</code>,
 either outright or per resource pattern:</p>
@@ -5263,7 +5268,7 @@ counts). Every agent that is not internal gets:</p>
 <td><code>"${workspace_dir}/*": allow</code>, <code>"*": ask</code>: edits in the workspace, asking for any other path</td>
 </tr>
 <tr>
-<td><code>webfetch</code></td>
+<td><code>web_fetch</code></td>
 <td><code>allow</code></td>
 </tr>
 <tr>
@@ -5271,16 +5276,12 @@ counts). Every agent that is not internal gets:</p>
 <td><code>"*": ask</code></td>
 </tr>
 <tr>
-<td><code>delegate</code></td>
+<td><code>subagent</code></td>
 <td><code>deny</code>: an agent delegates only to the subagents its document names</td>
 </tr>
 <tr>
-<td><code>list_runtimes</code></td>
-<td><code>allow</code> for <code>primary</code> and <code>all</code> agents; a subagent asks</td>
-</tr>
-<tr>
 <td><code>message</code></td>
-<td><code>*</code> (its own tree): for a delegated run <code>allow</code>, for a root run as its <code>delegate</code> rules, <code>allow</code> when one allows, <code>ask</code> when one asks, else <code>deny</code>; <code>other_tree</code> (another tree): for a delegated run <code>ask</code>, for a root run as its <code>delegate</code> rules</td>
+<td><code>*</code> (its own tree): for a delegated run <code>allow</code>, for a root run as its <code>subagent</code> rules, <code>allow</code> when one allows, <code>ask</code> when one asks, else <code>deny</code>; <code>other_tree</code> (another tree): for a delegated run <code>ask</code>, for a root run as its <code>subagent</code> rules</td>
 </tr>
 </tbody>
 </table>
@@ -5329,9 +5330,9 @@ subagent sees the cron tools only when its document grants <code>cron</code>. Wh
 the rules say, an agent can target only its own session or one below it, and
 only you, from a client, can set a new-session job's permission mode or pin
 its model. See <a href="../../extend/agents/#cron-permissions">Cron permissions</a>.</p>
-<p>The <code>attach</code> action defaults the same way: <code>attach: allow</code> for a root run of
-any agent but an internal one, and none for a delegated run, so a subagent
-attaches machines only when its document grants <code>attach</code>. A run attaches to
+<p>The <code>machine</code> action defaults the same way: <code>machine: allow</code> for a root run
+of any agent but an internal one, and none for a delegated run, so a subagent
+attaches machines only when its document grants <code>machine</code>. A run attaches to
 its own session only. See
 <a href="../runtimes/#attaching-from-a-session">Attaching from a session</a>.</p>
 <p>The <code>asset</code> action has a default by whether the run is delegated too:
@@ -5344,8 +5345,8 @@ rule applies the same to every asset a session can see. See
 <code>share: ask</code> for a root run of any agent but an internal one, and
 <code>share: deny</code> for a delegated run at any depth: a link publishes an asset,
 so no default allows it. See <a href="../../sessions/sharing/">Share links</a>.</p>
-<p>The <code>webhook</code> action (<code>webhook_create</code>, <code>webhook_list</code>, <code>webhook_update</code>,
-and <code>webhook_delete</code>) defaults to <code>webhook: ask</code> for a root run of any agent
+<p>The <code>webhook</code> action (<code>webhook_create</code>, <code>webhook_update</code>, and
+<code>webhook_delete</code>, with <code>webhook_list</code> offered beside them) defaults to <code>webhook: ask</code> for a root run of any agent
 but an internal one, and to none for a delegated run, which then does not
 see the tools: a webhook opens a public URL. A webhook's thread prompt is
 sent into its new sessions as a plain user message, so <code>webhook: allow</code>
@@ -5410,7 +5411,7 @@ rule with its source (<code>session</code>, <code>agent</code>, or <code>default
 </tbody>
 </table>
 <p>So a session can turn off a tool a default gives (memory, cron, MCP,
-<code>list_runtimes</code>, attaching), and a broad session rule does not override a narrower rule
+attaching), and a broad session rule does not override a narrower rule
 of the document: to change that rule for one session, override that exact
 pattern, which is what editing a row in <code>/permissions</code> does. See
 <a href="../../extend/agents/#session-permission-overlays">Session permission overlays</a>.</p>
@@ -5419,7 +5420,7 @@ pattern, which is what editing a row in <code>/permissions</code> does. See
 whatever workspace they work in, so <code>bash: ask</code> with <code>bash@labpc: {"git *":
 allow}</code> lets git run freely on <code>labpc</code> and asks for everything else. Of the
 daemon's own tools' actions, <code>message</code> takes no selector;
-<code>delegate@labpc</code> checks a root's delegation that gives its subagent the
+<code>subagent@labpc</code> checks a root's delegation that gives its subagent the
 <code>labpc</code> runtime (see <a href="../../sessions/delegation/#limiting-where-the-root-delegates">Delegating to runtimes</a>).
 See <a href="../../extend/agents/#runtime-selectors">Runtime selectors</a>.</p>
 <p>A path pattern starting with <code>~/</code> means the home directory of the runtime the

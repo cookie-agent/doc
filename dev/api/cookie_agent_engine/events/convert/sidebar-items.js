@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ConvertError"],"fn":["convert","convert_bytes","convertible","history_format"],"struct":["Converted","Converter","Step"],"type":["Blobs"]};
+window.SIDEBAR_ITEMS = {"enum":["ConvertError"],"fn":["convert","convert_bytes","convertible","format_4_permission_actions","history_format"],"struct":["Converted","Converter","Step"],"type":["Blobs"]};
