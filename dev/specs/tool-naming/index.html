@@ -4584,6 +4584,24 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#611-history-format-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.1.1 History format 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#612-cleanups-in-the-same-bump-d16" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.1.2 Cleanups in the same bump (D16)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#62-stored-data" class="md-nav__link">
     <span class="md-ellipsis">
       6.2 Stored data
@@ -5457,6 +5475,24 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#611-history-format-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.1.1 History format 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#612-cleanups-in-the-same-bump-d16" class="md-nav__link">
+    <span class="md-ellipsis">
+      6.1.2 Cleanups in the same bump (D16)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#62-stored-data" class="md-nav__link">
     <span class="md-ellipsis">
       6.2 Stored data
@@ -5724,7 +5760,12 @@ the ACP bridge's default hidden tools and the clients' tool rows (section
 <tr>
 <td><code>delegate_subagent</code></td>
 <td><code>resume_session_id</code></td>
-<td><code>resume</code></td>
+<td><code>resume</code>, then removed (D13)</td>
+</tr>
+<tr>
+<td><code>send_message</code></td>
+<td><code>mode</code></td>
+<td>removed: every message steers (D13)</td>
 </tr>
 <tr>
 <td><code>cron_create</code>, <code>cron_update</code>, <code>webhook_create</code>, <code>webhook_update</code></td>
@@ -5900,10 +5941,64 @@ only) take the tool vocabulary:</p>
 <p>Renames are breaking, so <code>CLIENT_PROTOCOL_VERSION</code> becomes <strong>2.0.0</strong>, the
 first major since the freeze. Clients of 1.x no longer connect: a TUI built
 before phase 3 on another machine, and a web page cached from an older
-daemon until it reloads. The plugin and runtime protocols are unaffected
-(the cron and webhook methods are client-only); if the checker finds a
-shared type, that surface takes a major too. The frozen 1.x corpora stay
-and keep testing the 1.x baselines; a <code>client/2.0.0</code> corpus is recorded.</p>
+daemon until it reloads. The IDs also appear in session events
+(<code>SessionCron.job_id</code>, <code>SessionWebhook.webhook_id</code>, a checkpoint's and a
+cache plan's <code>job_id</code>), which cross the plugin surface and stored history,
+so <code>PLUGIN_PROTOCOL_VERSION</code> becomes <strong>2.0.0</strong> too (D15): plugins built
+against 1.x are rebuilt. The runtime protocol stays 1.x. The frozen 1.x
+corpora stay on disk, replayed only by builds of their own major; a
+<code>client/2.0.0</code> and a <code>plugin/2.0.0</code> corpus are recorded.</p>
+<h3 id="611-history-format-5">6.1.1 History format 5<a class="headerlink" href="#611-history-format-5" title="Permanent link">&para;</a></h3>
+<p>Format 5 prefixes the stored cron and webhook IDs: <code>job_id</code> in
+<code>CheckpointReason::CacheExpiry</code> and in cache plans, <code>job_id</code>/<code>webhook_id</code>
+in session cron and webhook records, and thread prompts' event origins
+(<code>engine:cron-&lt;id&gt;</code> and <code>engine:webhook-&lt;id&gt;</code> take the prefixed ID). A
+<code>v4_to_v5</code> converter rewrites them, with format-5 golden trees; <code>crons.json</code>,
+<code>webhooks.json</code>, and thread maps store the prefixed IDs too, each store's
+version bumped with the same rewrite at its load (the user's choice of
+2026-12-06, D12 and D15).</p>
+<h3 id="612-cleanups-in-the-same-bump-d16">6.1.2 Cleanups in the same bump (D16)<a class="headerlink" href="#612-cleanups-in-the-same-bump-d16" title="Permanent link">&para;</a></h3>
+<p>From a scan of the client protocol, every item decided 2026-12-06:</p>
+<ol>
+<li><strong>Version gates.</strong> Clients drop every <code>daemon_*</code> minor gate in
+   <code>client_state</code> and their call sites and "daemon too old" branches in
+   the web page, the TUI, and the CLI; the transport drops
+   <code>DISPLAY_VIEW_SINCE</code>, <code>page_header_for</code>, and <code>DaemonTooOld</code> paths. The
+   daemon drops <code>daemon.restarting</code> and <code>DAEMON_STATUS_SINCE</code>, the
+   held-handshake path for pre-1.65 clients, <code>HISTORY_DELTA_SINCE</code>, the
+   <code>session_created</code> downgrade to format 1, and resets the display-block
+   minimums (the audience mechanism stays).</li>
+<li><strong>Dead onboarding kit.</strong> <code>onboarding.preview</code>, its types,
+   <code>OnboardingRunParams.install_kit</code> and <code>source</code>, the result's
+   <code>written</code>/<code>skipped</code>/<code>written_new</code>, <code>ONBOARDING_KIT_UNAVAILABLE</code>, and
+   <code>OnboardingRequirement::SmallModel</code> go.</li>
+<li><strong>Dead methods and variants.</strong> <code>run.steer</code>, <code>session.children</code>,
+   <code>SessionRecallInputResult::NotOwner</code>, and <code>session.producers</code> when no
+   caller remains.</li>
+<li><strong>One name per concept</strong> in client params and client-only results:
+   <code>session</code> and <code>runtime</code> (not <code>session_id</code>, <code>runtime_id</code>); no bare <code>id</code>
+   (<code>cron</code>, <code>webhook</code>, <code>agent</code>, <code>share</code>, <code>notification</code>); <code>mode</code>, not
+   <code>delivery</code>, in <code>session.submit_input</code> too. Event payloads keep theirs.</li>
+<li><strong>Singular namespaces</strong>: one per noun (<code>asset.*</code>, <code>project.*</code>,
+   <code>forward.*</code>, <code>share.*</code>, <code>event.*</code>, <code>runtime.*</code>, <code>session.*</code>, <code>cron.*</code>,
+   <code>webhook.*</code>, …).</li>
+<li><strong>Verbs</strong>: <code>mcp.server.edit</code> is <code>update</code>, <code>mcp.server.add</code> <code>create</code>,
+   <code>*.remove</code>, <code>machines.forget</code>, and <code>session.background.forget</code> <code>delete</code>;
+   <code>session.set_permission_mode</code> joins <code>session.permission.*</code>. <code>get</code> names
+   a thing's metadata and <code>read</code> its content, as <code>asset.get</code>/<code>asset.read</code>
+   do.</li>
+<li><strong>Merges</strong>: <code>session.usage</code> and <code>session.tree_usage</code> are one method with
+   <code>tree</code>; <code>share.create</code>, <code>session_share.create</code>, and
+   <code>forward_share.create</code> are one <code>share.create</code> with a target; the
+   onboarding <code>default_model</code>/<code>default_model_list</code> pairs are one list each.</li>
+<li><strong>Smaller</strong>: share expiry takes <code>expires_in_hours</code> (0 or less: never);
+   the hello's unused <code>features</code> goes; <code>ServerHello.machine_id</code> is
+   <code>machine</code>.</li>
+</ol>
+<p>Left alone: what plugins and stored history share beyond the IDs
+(<code>ProducerDeliveryMode</code>, event <code>session_id</code>s), the deliberate
+<code>Option&lt;Option&lt;T&gt;&gt;</code> patch fields, the runtime protocol's gates, and
+<code>EventsView::Full</code>.</p>
 <h3 id="62-stored-data">6.2 Stored data<a class="headerlink" href="#62-stored-data" title="Permanent link">&para;</a></h3>
 <p><code>crons.json</code> and <code>webhooks.json</code> keep their own stored types (<code>StoredJob</code>,
 <code>StoredWebhook</code>) and their field names: <code>name</code>, <code>delivery</code>, bare IDs, and
@@ -5954,6 +6049,18 @@ with a local reinstall after; the daemon is never restarted by the agent.</p>
   protocol 2.0.0).</li>
 <li><strong>D11.</strong> Session logs are migrated to the new permission names (history
   format 4).</li>
+<li><strong>D12.</strong> Cron and webhook IDs take their <code>cron_</code>/<code>wh_</code> prefixes everywhere,
+  stored history included, with history format 5 (the user's choice of
+  2026-12-06 over dropping the prefixes); the client protocol goes to 2.0.0.</li>
+<li><strong>D13.</strong> <code>send_message</code> has no <code>mode</code>: every message steers, joining the
+  recipient's turn or starting one. <code>delegate_subagent</code> has no <code>resume</code>:
+  follow-up work for a subagent goes through <code>send_message</code>, which its
+  description says (2026-12-06).</li>
+<li><strong>D14.</strong> The 2.0.0 bump is also the time to clean up the client protocol
+  at large; a scan's findings are decided before phase 3 is built.</li>
+<li><strong>D15.</strong> The prefixes reach session events too, so the plugin protocol
+  also goes to 2.0.0 (chosen over client-only prefixes or none).</li>
+<li><strong>D16.</strong> Every cleanup of section 6.1.2, the discussion items included.</li>
 </ul>
 
 
