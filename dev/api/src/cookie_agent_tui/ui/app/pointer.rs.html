@@ -85,11 +85,11 @@
 <a href=#85 id=85 data-nosnippet>85</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(PointerTarget::ComposerText);
 <a href=#86 id=86 data-nosnippet>86</a>        }
 <a href=#87 id=87 data-nosnippet>87</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(hit) = hits.queue_entries.iter().find(|hit| over(hit.rect)) {
-<a href=#88 id=88 data-nosnippet>88</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="kw">if </span>hit.recall_seq.is_some() {
-<a href=#89 id=89 data-nosnippet>89</a>                PointerTarget::QueueEntry(hit.index)
-<a href=#90 id=90 data-nosnippet>90</a>            } <span class="kw">else </span>{
-<a href=#91 id=91 data-nosnippet>91</a>                PointerTarget::PassiveQueueEntry(hit.index)
-<a href=#92 id=92 data-nosnippet>92</a>            });
+<a href=#88 id=88 data-nosnippet>88</a>            <span class="comment">// A producer's message or the overflow line recalls nothing.
+<a href=#89 id=89 data-nosnippet>89</a>            </span><span class="kw">return </span>hit
+<a href=#90 id=90 data-nosnippet>90</a>                .recall_seq
+<a href=#91 id=91 data-nosnippet>91</a>                .is_some()
+<a href=#92 id=92 data-nosnippet>92</a>                .then_some(PointerTarget::QueueEntry(hit.index));
 <a href=#93 id=93 data-nosnippet>93</a>        }
 <a href=#94 id=94 data-nosnippet>94</a>        <span class="comment">// The scrollbar column is reserved from content and block hit
 <a href=#95 id=95 data-nosnippet>95</a>        // regions; it is a target only while there is a thumb to move.
@@ -583,484 +583,477 @@
 <a href=#583 id=583 data-nosnippet>583</a>                        .min(hit.text_rect.width),
 <a href=#584 id=584 data-nosnippet>584</a>                );
 <a href=#585 id=585 data-nosnippet>585</a>            }
-<a href=#586 id=586 data-nosnippet>586</a>            PointerTarget::QueueEntry(index) | PointerTarget::PassiveQueueEntry(index) =&gt; {
-<a href=#587 id=587 data-nosnippet>587</a>                <span class="kw">let </span><span class="prelude-val">Some</span>((kind, recall_seq)) = <span class="self">self
+<a href=#586 id=586 data-nosnippet>586</a>            PointerTarget::QueueEntry(index) =&gt; {
+<a href=#587 id=587 data-nosnippet>587</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(seq) = <span class="self">self
 <a href=#588 id=588 data-nosnippet>588</a>                    </span>.hit_map
 <a href=#589 id=589 data-nosnippet>589</a>                    .queue_entries
 <a href=#590 id=590 data-nosnippet>590</a>                    .iter()
 <a href=#591 id=591 data-nosnippet>591</a>                    .find(|hit| hit.index == index)
-<a href=#592 id=592 data-nosnippet>592</a>                    .map(|hit| (hit.kind, hit.recall_seq))
-<a href=#593 id=593 data-nosnippet>593</a>                <span class="kw">else </span>{
-<a href=#594 id=594 data-nosnippet>594</a>                    <span class="kw">return</span>;
-<a href=#595 id=595 data-nosnippet>595</a>                };
-<a href=#596 id=596 data-nosnippet>596</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(seq) = recall_seq {
-<a href=#597 id=597 data-nosnippet>597</a>                    <span class="self">self</span>.recall_input(seq);
-<a href=#598 id=598 data-nosnippet>598</a>                } <span class="kw">else if </span><span class="macro">matches!</span>(kind, QueueEntryKind::User | QueueEntryKind::Queued) {
-<a href=#599 id=599 data-nosnippet>599</a>                    <span class="self">self</span>.status = <span class="string">"only the client that sent a message can recall it"</span>.into();
-<a href=#600 id=600 data-nosnippet>600</a>                }
-<a href=#601 id=601 data-nosnippet>601</a>            }
-<a href=#602 id=602 data-nosnippet>602</a>            <span class="comment">// Both scrollbars behave alike: a press on the thumb captures a
-<a href=#603 id=603 data-nosnippet>603</a>            // drag, a press on the bare track pages to the matching offset —
-<a href=#604 id=604 data-nosnippet>604</a>            // all without moving the text cursor.
-<a href=#605 id=605 data-nosnippet>605</a>            </span>PointerTarget::Scrollbar(target) =&gt; {
-<a href=#606 id=606 data-nosnippet>606</a>                <span class="kw">let </span>geometry = <span class="kw">match </span>target {
-<a href=#607 id=607 data-nosnippet>607</a>                    ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.scrollbar_geometry,
-<a href=#608 id=608 data-nosnippet>608</a>                    ScrollbarTarget::Input =&gt; <span class="self">self</span>.hit_map.input.and_then(|hit| hit.scrollbar),
-<a href=#609 id=609 data-nosnippet>609</a>                };
-<a href=#610 id=610 data-nosnippet>610</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(geometry) = geometry <span class="kw">else </span>{
-<a href=#611 id=611 data-nosnippet>611</a>                    <span class="kw">return</span>;
-<a href=#612 id=612 data-nosnippet>612</a>                };
-<a href=#613 id=613 data-nosnippet>613</a>                <span class="kw">if </span>contains(geometry.thumb, column, row) {
-<a href=#614 id=614 data-nosnippet>614</a>                    <span class="self">self</span>.scrollbar_drag = <span class="prelude-val">Some</span>(ScrollbarDrag {
-<a href=#615 id=615 data-nosnippet>615</a>                        grab_row: row.saturating_sub(geometry.thumb.y),
-<a href=#616 id=616 data-nosnippet>616</a>                        target,
-<a href=#617 id=617 data-nosnippet>617</a>                    });
-<a href=#618 id=618 data-nosnippet>618</a>                } <span class="kw">else </span>{
-<a href=#619 id=619 data-nosnippet>619</a>                    <span class="kw">let </span>offset = geometry.clamp_offset(geometry.offset_for_track_row(row));
-<a href=#620 id=620 data-nosnippet>620</a>                    <span class="kw">match </span>target {
-<a href=#621 id=621 data-nosnippet>621</a>                        ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.conversation_scroll.scroll_to(offset),
-<a href=#622 id=622 data-nosnippet>622</a>                        ScrollbarTarget::Input =&gt; <span class="self">self</span>.input.scroll_to(offset),
-<a href=#623 id=623 data-nosnippet>623</a>                    }
-<a href=#624 id=624 data-nosnippet>624</a>                }
-<a href=#625 id=625 data-nosnippet>625</a>            }
-<a href=#626 id=626 data-nosnippet>626</a>            PointerTarget::UserMessage(seq) =&gt; {
-<a href=#627 id=627 data-nosnippet>627</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(hit) = <span class="self">self
-<a href=#628 id=628 data-nosnippet>628</a>                    </span>.hit_map
-<a href=#629 id=629 data-nosnippet>629</a>                    .user_messages
-<a href=#630 id=630 data-nosnippet>630</a>                    .iter()
-<a href=#631 id=631 data-nosnippet>631</a>                    .find(|hit| hit.seq == seq)
-<a href=#632 id=632 data-nosnippet>632</a>                    .copied()
-<a href=#633 id=633 data-nosnippet>633</a>                {
-<a href=#634 id=634 data-nosnippet>634</a>                    <span class="self">self</span>.open_user_menu(hit);
-<a href=#635 id=635 data-nosnippet>635</a>                }
-<a href=#636 id=636 data-nosnippet>636</a>            }
-<a href=#637 id=637 data-nosnippet>637</a>            PointerTarget::BackgroundButton(call_id) =&gt; <span class="self">self</span>.request_background(call_id),
-<a href=#638 id=638 data-nosnippet>638</a>            PointerTarget::CompactionRevert(seq) =&gt; <span class="self">self</span>.confirm_compaction_revert(seq),
-<a href=#639 id=639 data-nosnippet>639</a>            PointerTarget::ToolLink(call_id) =&gt; <span class="self">self</span>.open_tool_link(call_id),
-<a href=#640 id=640 data-nosnippet>640</a>            PointerTarget::DeferredPromptLink =&gt; <span class="self">self</span>.open_deferred_prompt(),
-<a href=#641 id=641 data-nosnippet>641</a>            PointerTarget::FileOpen(id) =&gt; <span class="self">self</span>.open_file(id),
-<a href=#642 id=642 data-nosnippet>642</a>            PointerTarget::SeenMedia(id) =&gt; <span class="self">self</span>.open_seen(id),
-<a href=#643 id=643 data-nosnippet>643</a>            PointerTarget::TranscriptBlock(id) =&gt; <span class="self">self</span>.toggle_block(id),
-<a href=#644 id=644 data-nosnippet>644</a>            PointerTarget::TreeExpand(session_id) =&gt; <span class="self">self</span>.toggle_tree_session(session_id),
-<a href=#645 id=645 data-nosnippet>645</a>            PointerTarget::TreeRow(session_id) =&gt; {
-<a href=#646 id=646 data-nosnippet>646</a>                <span class="self">self</span>.tree_cursor = <span class="prelude-val">Some</span>(session_id);
-<a href=#647 id=647 data-nosnippet>647</a>                <span class="comment">// Watching a descendant changes the conversation/highlight
-<a href=#648 id=648 data-nosnippet>648</a>                // only; the tree root snapshot is retained.
-<a href=#649 id=649 data-nosnippet>649</a>                </span><span class="self">self</span>.watch_session(session_id);
-<a href=#650 id=650 data-nosnippet>650</a>            }
-<a href=#651 id=651 data-nosnippet>651</a>        }
-<a href=#652 id=652 data-nosnippet>652</a>    }
-<a href=#653 id=653 data-nosnippet>653</a>
-<a href=#654 id=654 data-nosnippet>654</a>    <span class="doccomment">/// Hover what is under the pointer in the hit map just drawn: content
-<a href=#655 id=655 data-nosnippet>655</a>    /// that moved under a still pointer changes what a click would hit.
-<a href=#656 id=656 data-nosnippet>656</a>    /// A held button keeps the hover it had: a drag's selection shows
-<a href=#657 id=657 data-nosnippet>657</a>    /// instead.
-<a href=#658 id=658 data-nosnippet>658</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>refresh_hover(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#659 id=659 data-nosnippet>659</a>        <span class="kw">if </span><span class="self">self</span>.pending_press.is_some() {
-<a href=#660 id=660 data-nosnippet>660</a>            <span class="kw">return</span>;
-<a href=#661 id=661 data-nosnippet>661</a>        }
-<a href=#662 id=662 data-nosnippet>662</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>((column, row)) = <span class="self">self</span>.pointer {
-<a href=#663 id=663 data-nosnippet>663</a>            <span class="self">self</span>.update_hover(column, row);
-<a href=#664 id=664 data-nosnippet>664</a>        }
-<a href=#665 id=665 data-nosnippet>665</a>    }
-<a href=#666 id=666 data-nosnippet>666</a>
-<a href=#667 id=667 data-nosnippet>667</a>    <span class="doccomment">/// Patch the hover affordance onto the resolved target's cells. Text
-<a href=#668 id=668 data-nosnippet>668</a>    /// targets get the glaze text style; buttons get the fill-only variant
-<a href=#669 id=669 data-nosnippet>669</a>    /// so their glyphs stay put; transcript blocks and messages get the
-<a href=#670 id=670 data-nosnippet>670</a>    /// block fill; scrollbars take their own accent.
-<a href=#671 id=671 data-nosnippet>671</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>apply_hover(<span class="kw-2">&amp;</span><span class="self">self</span>, frame: <span class="kw-2">&amp;mut </span>ratatui::Frame) {
-<a href=#672 id=672 data-nosnippet>672</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(hover) = <span class="self">self</span>.hover <span class="kw">else </span>{
-<a href=#673 id=673 data-nosnippet>673</a>            <span class="kw">return</span>;
-<a href=#674 id=674 data-nosnippet>674</a>        };
-<a href=#675 id=675 data-nosnippet>675</a>        <span class="kw">let </span>text_style = <span class="self">self</span>.theme.hover();
-<a href=#676 id=676 data-nosnippet>676</a>        <span class="kw">let </span>fill_style = <span class="self">self</span>.theme.hover_fill();
-<a href=#677 id=677 data-nosnippet>677</a>        <span class="kw">let </span>patch = |frame: <span class="kw-2">&amp;mut </span>ratatui::Frame, rect: Rect, style: Style| {
-<a href=#678 id=678 data-nosnippet>678</a>            <span class="kw">for </span>y <span class="kw">in </span>rect.y..rect.y.saturating_add(rect.height) {
-<a href=#679 id=679 data-nosnippet>679</a>                <span class="kw">for </span>x <span class="kw">in </span>rect.x..rect.x.saturating_add(rect.width) {
-<a href=#680 id=680 data-nosnippet>680</a>                    <span class="kw">if </span>frame.area().contains(Position::new(x, y)) {
-<a href=#681 id=681 data-nosnippet>681</a>                        <span class="kw">let </span>cell = <span class="kw-2">&amp;mut </span>frame.buffer_mut()[(x, y)];
-<a href=#682 id=682 data-nosnippet>682</a>                        cell.set_style(style);
-<a href=#683 id=683 data-nosnippet>683</a>                    }
-<a href=#684 id=684 data-nosnippet>684</a>                }
-<a href=#685 id=685 data-nosnippet>685</a>            }
-<a href=#686 id=686 data-nosnippet>686</a>        };
-<a href=#687 id=687 data-nosnippet>687</a>        <span class="kw">let </span>hits = <span class="kw-2">&amp;</span><span class="self">self</span>.hit_map;
-<a href=#688 id=688 data-nosnippet>688</a>        <span class="kw">let </span>one = |rect: <span class="prelude-ty">Option</span>&lt;Rect&gt;| rect.into_iter().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#689 id=689 data-nosnippet>689</a>        <span class="kw">let </span>(rects, style) = <span class="kw">match </span>hover {
-<a href=#690 id=690 data-nosnippet>690</a>            <span class="comment">// The block's own header content cells, minus a background
-<a href=#691 id=691 data-nosnippet>691</a>            // button, are the paint target; the wider hit rect stays the
-<a href=#692 id=692 data-nosnippet>692</a>            // click/toggle target.
-<a href=#693 id=693 data-nosnippet>693</a>            </span>PointerTarget::TranscriptBlock(id) =&gt; (
-<a href=#694 id=694 data-nosnippet>694</a>                hits.blocks
-<a href=#695 id=695 data-nosnippet>695</a>                    .iter()
-<a href=#696 id=696 data-nosnippet>696</a>                    .find(|hit| hit.id == id)
-<a href=#697 id=697 data-nosnippet>697</a>                    .map(|hit| hit.hover_cells(hits.conversation))
-<a href=#698 id=698 data-nosnippet>698</a>                    .unwrap_or_default(),
-<a href=#699 id=699 data-nosnippet>699</a>                <span class="comment">// An open work row already shows the hover's colour, so its
-<a href=#700 id=700 data-nosnippet>700</a>                // hover sets its text in bold too.
-<a href=#701 id=701 data-nosnippet>701</a>                </span><span class="kw">if </span><span class="macro">matches!</span>(id, BlockId::Work { .. })
-<a href=#702 id=702 data-nosnippet>702</a>                    &amp;&amp; <span class="self">self
-<a href=#703 id=703 data-nosnippet>703</a>                        </span>.selected
-<a href=#704 id=704 data-nosnippet>704</a>                        .and_then(|session| <span class="self">self</span>.expanded_blocks.get(<span class="kw-2">&amp;</span>session))
-<a href=#705 id=705 data-nosnippet>705</a>                        .is_some_and(|open| open.contains(<span class="kw-2">&amp;</span>id))
-<a href=#706 id=706 data-nosnippet>706</a>                {
-<a href=#707 id=707 data-nosnippet>707</a>                    <span class="self">self</span>.theme
-<a href=#708 id=708 data-nosnippet>708</a>                        .block_hover()
-<a href=#709 id=709 data-nosnippet>709</a>                        .add_modifier(ratatui::style::Modifier::BOLD)
-<a href=#710 id=710 data-nosnippet>710</a>                } <span class="kw">else </span>{
-<a href=#711 id=711 data-nosnippet>711</a>                    <span class="self">self</span>.theme.block_hover()
-<a href=#712 id=712 data-nosnippet>712</a>                },
-<a href=#713 id=713 data-nosnippet>713</a>            ),
-<a href=#714 id=714 data-nosnippet>714</a>            PointerTarget::BackgroundButton(call_id) =&gt; (
-<a href=#715 id=715 data-nosnippet>715</a>                one(hits
-<a href=#716 id=716 data-nosnippet>716</a>                    .blocks
-<a href=#717 id=717 data-nosnippet>717</a>                    .iter()
-<a href=#718 id=718 data-nosnippet>718</a>                    .find(|hit| hit.id == BlockId::Tool(call_id))
-<a href=#719 id=719 data-nosnippet>719</a>                    .and_then(|hit| hit.action_rect)
-<a href=#720 id=720 data-nosnippet>720</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
-<a href=#721 id=721 data-nosnippet>721</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
-<a href=#722 id=722 data-nosnippet>722</a>                        <span class="prelude-val">None </span>=&gt; rect,
-<a href=#723 id=723 data-nosnippet>723</a>                    })),
-<a href=#724 id=724 data-nosnippet>724</a>                fill_style,
-<a href=#725 id=725 data-nosnippet>725</a>            ),
-<a href=#726 id=726 data-nosnippet>726</a>            PointerTarget::CompactionRevert(seq) =&gt; (
-<a href=#727 id=727 data-nosnippet>727</a>                one(hits
-<a href=#728 id=728 data-nosnippet>728</a>                    .blocks
-<a href=#729 id=729 data-nosnippet>729</a>                    .iter()
-<a href=#730 id=730 data-nosnippet>730</a>                    .find(|hit| hit.id == BlockId::Compaction(seq))
-<a href=#731 id=731 data-nosnippet>731</a>                    .and_then(|hit| hit.action_rect)
-<a href=#732 id=732 data-nosnippet>732</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
-<a href=#733 id=733 data-nosnippet>733</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
-<a href=#734 id=734 data-nosnippet>734</a>                        <span class="prelude-val">None </span>=&gt; rect,
-<a href=#735 id=735 data-nosnippet>735</a>                    })),
-<a href=#736 id=736 data-nosnippet>736</a>                fill_style,
-<a href=#737 id=737 data-nosnippet>737</a>            ),
-<a href=#738 id=738 data-nosnippet>738</a>            PointerTarget::ToolLink(call_id) =&gt; (
-<a href=#739 id=739 data-nosnippet>739</a>                one(hits
-<a href=#740 id=740 data-nosnippet>740</a>                    .blocks
-<a href=#741 id=741 data-nosnippet>741</a>                    .iter()
-<a href=#742 id=742 data-nosnippet>742</a>                    .find(|hit| hit.id == BlockId::Tool(call_id))
-<a href=#743 id=743 data-nosnippet>743</a>                    .and_then(|hit| hit.link_rect)
-<a href=#744 id=744 data-nosnippet>744</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
-<a href=#745 id=745 data-nosnippet>745</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
-<a href=#746 id=746 data-nosnippet>746</a>                        <span class="prelude-val">None </span>=&gt; rect,
-<a href=#747 id=747 data-nosnippet>747</a>                    })),
-<a href=#748 id=748 data-nosnippet>748</a>                text_style,
-<a href=#749 id=749 data-nosnippet>749</a>            ),
-<a href=#750 id=750 data-nosnippet>750</a>            PointerTarget::DeferredPromptLink =&gt; (
-<a href=#751 id=751 data-nosnippet>751</a>                one(hits
-<a href=#752 id=752 data-nosnippet>752</a>                    .blocks
-<a href=#753 id=753 data-nosnippet>753</a>                    .iter()
-<a href=#754 id=754 data-nosnippet>754</a>                    .find(|hit| hit.id == BlockId::ModelTools)
-<a href=#755 id=755 data-nosnippet>755</a>                    .and_then(|hit| hit.link_rect)
-<a href=#756 id=756 data-nosnippet>756</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
-<a href=#757 id=757 data-nosnippet>757</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
-<a href=#758 id=758 data-nosnippet>758</a>                        <span class="prelude-val">None </span>=&gt; rect,
-<a href=#759 id=759 data-nosnippet>759</a>                    })),
-<a href=#760 id=760 data-nosnippet>760</a>                text_style,
-<a href=#761 id=761 data-nosnippet>761</a>            ),
-<a href=#762 id=762 data-nosnippet>762</a>            PointerTarget::FileOpen(id) | PointerTarget::SeenMedia(id) =&gt; (
-<a href=#763 id=763 data-nosnippet>763</a>                one(hits
-<a href=#764 id=764 data-nosnippet>764</a>                    .blocks
-<a href=#765 id=765 data-nosnippet>765</a>                    .iter()
-<a href=#766 id=766 data-nosnippet>766</a>                    .find(|hit| hit.id == id)
-<a href=#767 id=767 data-nosnippet>767</a>                    .and_then(|hit| hit.action_rect)
-<a href=#768 id=768 data-nosnippet>768</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
-<a href=#769 id=769 data-nosnippet>769</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
-<a href=#770 id=770 data-nosnippet>770</a>                        <span class="prelude-val">None </span>=&gt; rect,
-<a href=#771 id=771 data-nosnippet>771</a>                    })),
-<a href=#772 id=772 data-nosnippet>772</a>                text_style,
-<a href=#773 id=773 data-nosnippet>773</a>            ),
-<a href=#774 id=774 data-nosnippet>774</a>            PointerTarget::UserMessage(seq) =&gt; (
-<a href=#775 id=775 data-nosnippet>775</a>                one(hits
-<a href=#776 id=776 data-nosnippet>776</a>                    .user_messages
-<a href=#777 id=777 data-nosnippet>777</a>                    .iter()
-<a href=#778 id=778 data-nosnippet>778</a>                    .find(|hit| hit.seq == seq)
-<a href=#779 id=779 data-nosnippet>779</a>                    .map(|hit| <span class="kw">match </span>hits.conversation {
-<a href=#780 id=780 data-nosnippet>780</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; hit.hover_rect.intersection(viewport),
-<a href=#781 id=781 data-nosnippet>781</a>                        <span class="prelude-val">None </span>=&gt; hit.hover_rect,
-<a href=#782 id=782 data-nosnippet>782</a>                    })),
-<a href=#783 id=783 data-nosnippet>783</a>                <span class="self">self</span>.theme.block_hover(),
-<a href=#784 id=784 data-nosnippet>784</a>            ),
-<a href=#785 id=785 data-nosnippet>785</a>            PointerTarget::GoalAction(action) =&gt; (
-<a href=#786 id=786 data-nosnippet>786</a>                one(hits
-<a href=#787 id=787 data-nosnippet>787</a>                    .goal_actions
-<a href=#788 id=788 data-nosnippet>788</a>                    .iter()
-<a href=#789 id=789 data-nosnippet>789</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#790 id=790 data-nosnippet>790</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#791 id=791 data-nosnippet>791</a>                <span class="kw">if </span>action == GoalBarAction::Details {
-<a href=#792 id=792 data-nosnippet>792</a>                    <span class="self">self</span>.theme.block_hover()
-<a href=#793 id=793 data-nosnippet>793</a>                } <span class="kw">else </span>{
-<a href=#794 id=794 data-nosnippet>794</a>                    text_style
-<a href=#795 id=795 data-nosnippet>795</a>                },
-<a href=#796 id=796 data-nosnippet>796</a>            ),
-<a href=#797 id=797 data-nosnippet>797</a>            PointerTarget::GoalClose =&gt; (one(hits.goal_close), text_style),
-<a href=#798 id=798 data-nosnippet>798</a>            PointerTarget::PaletteRow(index) =&gt; (
-<a href=#799 id=799 data-nosnippet>799</a>                one(hits
-<a href=#800 id=800 data-nosnippet>800</a>                    .palette_rows
-<a href=#801 id=801 data-nosnippet>801</a>                    .iter()
-<a href=#802 id=802 data-nosnippet>802</a>                    .find(|hit| hit.index == index)
-<a href=#803 id=803 data-nosnippet>803</a>                    .map(|hit| hit.rect)),
-<a href=#804 id=804 data-nosnippet>804</a>                text_style,
-<a href=#805 id=805 data-nosnippet>805</a>            ),
-<a href=#806 id=806 data-nosnippet>806</a>            PointerTarget::PermissionPanelMode =&gt; (one(hits.permissions.mode), text_style),
-<a href=#807 id=807 data-nosnippet>807</a>            PointerTarget::PermissionEffect(effect) =&gt; (
-<a href=#808 id=808 data-nosnippet>808</a>                one(hits
-<a href=#809 id=809 data-nosnippet>809</a>                    .permissions
-<a href=#810 id=810 data-nosnippet>810</a>                    .form_effects
-<a href=#811 id=811 data-nosnippet>811</a>                    .iter()
-<a href=#812 id=812 data-nosnippet>812</a>                    .chain(<span class="kw-2">&amp;</span>hits.permissions.effects)
-<a href=#813 id=813 data-nosnippet>813</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == effect)
-<a href=#814 id=814 data-nosnippet>814</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#815 id=815 data-nosnippet>815</a>                fill_style,
-<a href=#816 id=816 data-nosnippet>816</a>            ),
-<a href=#817 id=817 data-nosnippet>817</a>            PointerTarget::PermissionRow(index) =&gt; {
-<a href=#818 id=818 data-nosnippet>818</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.permissions.rows, index)), text_style)
-<a href=#819 id=819 data-nosnippet>819</a>            }
-<a href=#820 id=820 data-nosnippet>820</a>            PointerTarget::BackgroundRow(index) =&gt; {
-<a href=#821 id=821 data-nosnippet>821</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.background_rows, index)), text_style)
-<a href=#822 id=822 data-nosnippet>822</a>            }
-<a href=#823 id=823 data-nosnippet>823</a>            PointerTarget::ForwardRow(index) =&gt; {
-<a href=#824 id=824 data-nosnippet>824</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.forward_rows, index)), text_style)
-<a href=#825 id=825 data-nosnippet>825</a>            }
-<a href=#826 id=826 data-nosnippet>826</a>            PointerTarget::FilesRow(index) =&gt; {
-<a href=#827 id=827 data-nosnippet>827</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.files.rows, index)), text_style)
-<a href=#828 id=828 data-nosnippet>828</a>            }
-<a href=#829 id=829 data-nosnippet>829</a>            PointerTarget::FilesPlace(index) =&gt; {
-<a href=#830 id=830 data-nosnippet>830</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.files.places, index)), text_style)
-<a href=#831 id=831 data-nosnippet>831</a>            }
-<a href=#832 id=832 data-nosnippet>832</a>            PointerTarget::BackgroundStop(index) =&gt; {
-<a href=#833 id=833 data-nosnippet>833</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.background_stops, index)), fill_style)
-<a href=#834 id=834 data-nosnippet>834</a>            }
-<a href=#835 id=835 data-nosnippet>835</a>            PointerTarget::RuntimeTab(view) =&gt; (
-<a href=#836 id=836 data-nosnippet>836</a>                one(hits
-<a href=#837 id=837 data-nosnippet>837</a>                    .runtimes
-<a href=#838 id=838 data-nosnippet>838</a>                    .tabs
-<a href=#839 id=839 data-nosnippet>839</a>                    .iter()
-<a href=#840 id=840 data-nosnippet>840</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == view)
-<a href=#841 id=841 data-nosnippet>841</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#842 id=842 data-nosnippet>842</a>                fill_style,
-<a href=#843 id=843 data-nosnippet>843</a>            ),
-<a href=#844 id=844 data-nosnippet>844</a>            PointerTarget::MachineRow(index) =&gt; (
-<a href=#845 id=845 data-nosnippet>845</a>                one(indexed_rect(<span class="kw-2">&amp;</span>hits.runtimes.machine_rows, index)),
-<a href=#846 id=846 data-nosnippet>846</a>                text_style,
-<a href=#847 id=847 data-nosnippet>847</a>            ),
-<a href=#848 id=848 data-nosnippet>848</a>            PointerTarget::MachineAction(action) =&gt; (
-<a href=#849 id=849 data-nosnippet>849</a>                one(hits
-<a href=#850 id=850 data-nosnippet>850</a>                    .runtimes
-<a href=#851 id=851 data-nosnippet>851</a>                    .machine_actions
-<a href=#852 id=852 data-nosnippet>852</a>                    .iter()
-<a href=#853 id=853 data-nosnippet>853</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#854 id=854 data-nosnippet>854</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#855 id=855 data-nosnippet>855</a>                fill_style,
-<a href=#856 id=856 data-nosnippet>856</a>            ),
-<a href=#857 id=857 data-nosnippet>857</a>            PointerTarget::MemoryRow(index) =&gt; {
-<a href=#858 id=858 data-nosnippet>858</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.memory.rows, index)), text_style)
-<a href=#859 id=859 data-nosnippet>859</a>            }
-<a href=#860 id=860 data-nosnippet>860</a>            PointerTarget::MemoryAction(action) =&gt; (
-<a href=#861 id=861 data-nosnippet>861</a>                one(hits
-<a href=#862 id=862 data-nosnippet>862</a>                    .memory
-<a href=#863 id=863 data-nosnippet>863</a>                    .actions
-<a href=#864 id=864 data-nosnippet>864</a>                    .iter()
-<a href=#865 id=865 data-nosnippet>865</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#866 id=866 data-nosnippet>866</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#867 id=867 data-nosnippet>867</a>                fill_style,
-<a href=#868 id=868 data-nosnippet>868</a>            ),
-<a href=#869 id=869 data-nosnippet>869</a>            PointerTarget::CronRow(index) =&gt; {
-<a href=#870 id=870 data-nosnippet>870</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.cron.rows, index)), text_style)
-<a href=#871 id=871 data-nosnippet>871</a>            }
-<a href=#872 id=872 data-nosnippet>872</a>            PointerTarget::CronSession(session) =&gt; (
-<a href=#873 id=873 data-nosnippet>873</a>                one(hits
-<a href=#874 id=874 data-nosnippet>874</a>                    .cron
-<a href=#875 id=875 data-nosnippet>875</a>                    .sessions
-<a href=#876 id=876 data-nosnippet>876</a>                    .iter()
-<a href=#877 id=877 data-nosnippet>877</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == session)
-<a href=#878 id=878 data-nosnippet>878</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#879 id=879 data-nosnippet>879</a>                text_style,
-<a href=#880 id=880 data-nosnippet>880</a>            ),
-<a href=#881 id=881 data-nosnippet>881</a>            PointerTarget::CronAction(action) =&gt; (
-<a href=#882 id=882 data-nosnippet>882</a>                one(hits
-<a href=#883 id=883 data-nosnippet>883</a>                    .cron
-<a href=#884 id=884 data-nosnippet>884</a>                    .actions
-<a href=#885 id=885 data-nosnippet>885</a>                    .iter()
-<a href=#886 id=886 data-nosnippet>886</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#887 id=887 data-nosnippet>887</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#888 id=888 data-nosnippet>888</a>                fill_style,
-<a href=#889 id=889 data-nosnippet>889</a>            ),
-<a href=#890 id=890 data-nosnippet>890</a>            PointerTarget::WebhookRow(index) =&gt; {
-<a href=#891 id=891 data-nosnippet>891</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.webhooks.rows, index)), text_style)
-<a href=#892 id=892 data-nosnippet>892</a>            }
-<a href=#893 id=893 data-nosnippet>893</a>            PointerTarget::WebhookEvent(index) =&gt; {
-<a href=#894 id=894 data-nosnippet>894</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.webhooks.events, index)), text_style)
-<a href=#895 id=895 data-nosnippet>895</a>            }
-<a href=#896 id=896 data-nosnippet>896</a>            PointerTarget::WebhookSession(session) =&gt; (
-<a href=#897 id=897 data-nosnippet>897</a>                one(hits
-<a href=#898 id=898 data-nosnippet>898</a>                    .webhooks
-<a href=#899 id=899 data-nosnippet>899</a>                    .sessions
-<a href=#900 id=900 data-nosnippet>900</a>                    .iter()
-<a href=#901 id=901 data-nosnippet>901</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == session)
-<a href=#902 id=902 data-nosnippet>902</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#903 id=903 data-nosnippet>903</a>                text_style,
-<a href=#904 id=904 data-nosnippet>904</a>            ),
-<a href=#905 id=905 data-nosnippet>905</a>            PointerTarget::WebhookAction(action) =&gt; (
-<a href=#906 id=906 data-nosnippet>906</a>                one(hits
-<a href=#907 id=907 data-nosnippet>907</a>                    .webhooks
-<a href=#908 id=908 data-nosnippet>908</a>                    .actions
-<a href=#909 id=909 data-nosnippet>909</a>                    .iter()
-<a href=#910 id=910 data-nosnippet>910</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#911 id=911 data-nosnippet>911</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#912 id=912 data-nosnippet>912</a>                fill_style,
-<a href=#913 id=913 data-nosnippet>913</a>            ),
-<a href=#914 id=914 data-nosnippet>914</a>            PointerTarget::OnboardingNotice(action) =&gt; (
-<a href=#915 id=915 data-nosnippet>915</a>                one(hits
-<a href=#916 id=916 data-nosnippet>916</a>                    .onboarding
-<a href=#917 id=917 data-nosnippet>917</a>                    .notice
-<a href=#918 id=918 data-nosnippet>918</a>                    .iter()
-<a href=#919 id=919 data-nosnippet>919</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#920 id=920 data-nosnippet>920</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#921 id=921 data-nosnippet>921</a>                fill_style,
-<a href=#922 id=922 data-nosnippet>922</a>            ),
-<a href=#923 id=923 data-nosnippet>923</a>            PointerTarget::OnboardingAction(action) =&gt; (
-<a href=#924 id=924 data-nosnippet>924</a>                one(hits
-<a href=#925 id=925 data-nosnippet>925</a>                    .onboarding
-<a href=#926 id=926 data-nosnippet>926</a>                    .actions
-<a href=#927 id=927 data-nosnippet>927</a>                    .iter()
-<a href=#928 id=928 data-nosnippet>928</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#929 id=929 data-nosnippet>929</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#930 id=930 data-nosnippet>930</a>                fill_style,
-<a href=#931 id=931 data-nosnippet>931</a>            ),
-<a href=#932 id=932 data-nosnippet>932</a>            PointerTarget::OnboardingTab(step) =&gt; (
-<a href=#933 id=933 data-nosnippet>933</a>                one(hits
-<a href=#934 id=934 data-nosnippet>934</a>                    .onboarding
-<a href=#935 id=935 data-nosnippet>935</a>                    .tabs
-<a href=#936 id=936 data-nosnippet>936</a>                    .iter()
-<a href=#937 id=937 data-nosnippet>937</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == step)
-<a href=#938 id=938 data-nosnippet>938</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#939 id=939 data-nosnippet>939</a>                fill_style,
-<a href=#940 id=940 data-nosnippet>940</a>            ),
-<a href=#941 id=941 data-nosnippet>941</a>            PointerTarget::PickerRow(index) =&gt; (
-<a href=#942 id=942 data-nosnippet>942</a>                one(hits
-<a href=#943 id=943 data-nosnippet>943</a>                    .picker_rows
-<a href=#944 id=944 data-nosnippet>944</a>                    .iter()
-<a href=#945 id=945 data-nosnippet>945</a>                    .find(|hit| hit.index == index)
-<a href=#946 id=946 data-nosnippet>946</a>                    .map(|hit| hit.rect)),
-<a href=#947 id=947 data-nosnippet>947</a>                text_style,
-<a href=#948 id=948 data-nosnippet>948</a>            ),
-<a href=#949 id=949 data-nosnippet>949</a>            PointerTarget::SessionPickerAction(action) =&gt; (
-<a href=#950 id=950 data-nosnippet>950</a>                one(hits
-<a href=#951 id=951 data-nosnippet>951</a>                    .session_picker_actions
-<a href=#952 id=952 data-nosnippet>952</a>                    .iter()
-<a href=#953 id=953 data-nosnippet>953</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#954 id=954 data-nosnippet>954</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#955 id=955 data-nosnippet>955</a>                fill_style,
-<a href=#956 id=956 data-nosnippet>956</a>            ),
-<a href=#957 id=957 data-nosnippet>957</a>            PointerTarget::ProviderField(focus) =&gt; (
-<a href=#958 id=958 data-nosnippet>958</a>                one(hits
-<a href=#959 id=959 data-nosnippet>959</a>                    .provider_fields
-<a href=#960 id=960 data-nosnippet>960</a>                    .iter()
-<a href=#961 id=961 data-nosnippet>961</a>                    .find(|hit| hit.focus == focus)
-<a href=#962 id=962 data-nosnippet>962</a>                    .map(|hit| hit.text_rect)),
-<a href=#963 id=963 data-nosnippet>963</a>                fill_style,
-<a href=#964 id=964 data-nosnippet>964</a>            ),
-<a href=#965 id=965 data-nosnippet>965</a>            PointerTarget::ProviderSubmit =&gt; (one(hits.provider_submit), fill_style),
-<a href=#966 id=966 data-nosnippet>966</a>            PointerTarget::ProviderCancel =&gt; (one(hits.provider_cancel), fill_style),
-<a href=#967 id=967 data-nosnippet>967</a>            PointerTarget::ConfirmButton(button) =&gt; (
-<a href=#968 id=968 data-nosnippet>968</a>                one(hits
-<a href=#969 id=969 data-nosnippet>969</a>                    .confirm_buttons
-<a href=#970 id=970 data-nosnippet>970</a>                    .iter()
-<a href=#971 id=971 data-nosnippet>971</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == button)
-<a href=#972 id=972 data-nosnippet>972</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#973 id=973 data-nosnippet>973</a>                fill_style,
-<a href=#974 id=974 data-nosnippet>974</a>            ),
-<a href=#975 id=975 data-nosnippet>975</a>            PointerTarget::ApprovalDetails =&gt; (one(hits.approval_details), text_style),
-<a href=#976 id=976 data-nosnippet>976</a>            PointerTarget::ApprovalAction(choice) =&gt; (
-<a href=#977 id=977 data-nosnippet>977</a>                one(hits
-<a href=#978 id=978 data-nosnippet>978</a>                    .approval_actions
-<a href=#979 id=979 data-nosnippet>979</a>                    .iter()
-<a href=#980 id=980 data-nosnippet>980</a>                    .find(|hit| hit.choice == choice)
-<a href=#981 id=981 data-nosnippet>981</a>                    .map(|hit| hit.rect)),
-<a href=#982 id=982 data-nosnippet>982</a>                fill_style,
-<a href=#983 id=983 data-nosnippet>983</a>            ),
-<a href=#984 id=984 data-nosnippet>984</a>            PointerTarget::BackgroundBar =&gt; (one(hits.background_bar), text_style),
-<a href=#985 id=985 data-nosnippet>985</a>            PointerTarget::RestartBanner =&gt; (one(hits.restart_banner), fill_style),
-<a href=#986 id=986 data-nosnippet>986</a>            PointerTarget::HeldResume =&gt; (one(hits.held_resume), fill_style),
-<a href=#987 id=987 data-nosnippet>987</a>            PointerTarget::ConfigAction(action) =&gt; (
-<a href=#988 id=988 data-nosnippet>988</a>                one(hits
-<a href=#989 id=989 data-nosnippet>989</a>                    .config_actions
-<a href=#990 id=990 data-nosnippet>990</a>                    .iter()
-<a href=#991 id=991 data-nosnippet>991</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
-<a href=#992 id=992 data-nosnippet>992</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#993 id=993 data-nosnippet>993</a>                fill_style,
-<a href=#994 id=994 data-nosnippet>994</a>            ),
-<a href=#995 id=995 data-nosnippet>995</a>            PointerTarget::RestartChoice(choice) =&gt; (
-<a href=#996 id=996 data-nosnippet>996</a>                one(hits
-<a href=#997 id=997 data-nosnippet>997</a>                    .restart_choices
-<a href=#998 id=998 data-nosnippet>998</a>                    .iter()
-<a href=#999 id=999 data-nosnippet>999</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == choice)
-<a href=#1000 id=1000 data-nosnippet>1000</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
-<a href=#1001 id=1001 data-nosnippet>1001</a>                fill_style,
-<a href=#1002 id=1002 data-nosnippet>1002</a>            ),
-<a href=#1003 id=1003 data-nosnippet>1003</a>            PointerTarget::TitleSegment(segment) =&gt; (
-<a href=#1004 id=1004 data-nosnippet>1004</a>                one(hits
-<a href=#1005 id=1005 data-nosnippet>1005</a>                    .title_segments
-<a href=#1006 id=1006 data-nosnippet>1006</a>                    .iter()
-<a href=#1007 id=1007 data-nosnippet>1007</a>                    .find(|hit| hit.segment == segment)
-<a href=#1008 id=1008 data-nosnippet>1008</a>                    .map(|hit| hit.rect)),
-<a href=#1009 id=1009 data-nosnippet>1009</a>                text_style,
-<a href=#1010 id=1010 data-nosnippet>1010</a>            ),
-<a href=#1011 id=1011 data-nosnippet>1011</a>            PointerTarget::PermissionMode =&gt; (one(hits.permission_mode), text_style),
-<a href=#1012 id=1012 data-nosnippet>1012</a>            PointerTarget::SessionCost =&gt; (one(hits.session_cost), text_style),
-<a href=#1013 id=1013 data-nosnippet>1013</a>            PointerTarget::SessionCache =&gt; (one(hits.session_cache), text_style),
-<a href=#1014 id=1014 data-nosnippet>1014</a>            PointerTarget::ProjectLabel =&gt; (one(hits.project_label), text_style),
-<a href=#1015 id=1015 data-nosnippet>1015</a>            PointerTarget::EventLevelFilter =&gt; (one(hits.event_level_filter), text_style),
-<a href=#1016 id=1016 data-nosnippet>1016</a>            PointerTarget::QueueEntry(index) =&gt; (
-<a href=#1017 id=1017 data-nosnippet>1017</a>                one(hits
-<a href=#1018 id=1018 data-nosnippet>1018</a>                    .queue_entries
-<a href=#1019 id=1019 data-nosnippet>1019</a>                    .iter()
-<a href=#1020 id=1020 data-nosnippet>1020</a>                    .find(|hit| hit.index == index &amp;&amp; hit.recall_seq.is_some())
-<a href=#1021 id=1021 data-nosnippet>1021</a>                    .map(|hit| hit.rect)),
-<a href=#1022 id=1022 data-nosnippet>1022</a>                text_style,
-<a href=#1023 id=1023 data-nosnippet>1023</a>            ),
-<a href=#1024 id=1024 data-nosnippet>1024</a>            <span class="comment">// The whole column lights up, rail and thumb alike, wherever on
-<a href=#1025 id=1025 data-nosnippet>1025</a>            // it the pointer rests.
-<a href=#1026 id=1026 data-nosnippet>1026</a>            </span>PointerTarget::Scrollbar(target) =&gt; (
-<a href=#1027 id=1027 data-nosnippet>1027</a>                one(<span class="kw">match </span>target {
-<a href=#1028 id=1028 data-nosnippet>1028</a>                    ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.scrollbar_geometry,
-<a href=#1029 id=1029 data-nosnippet>1029</a>                    ScrollbarTarget::Input =&gt; hits.input.and_then(|hit| hit.scrollbar),
-<a href=#1030 id=1030 data-nosnippet>1030</a>                }
-<a href=#1031 id=1031 data-nosnippet>1031</a>                .map(|geometry| geometry.track)),
-<a href=#1032 id=1032 data-nosnippet>1032</a>                <span class="self">self</span>.theme.scrollbar_hover(),
-<a href=#1033 id=1033 data-nosnippet>1033</a>            ),
-<a href=#1034 id=1034 data-nosnippet>1034</a>            PointerTarget::TreeExpand(session_id) =&gt; (
-<a href=#1035 id=1035 data-nosnippet>1035</a>                one(hits
-<a href=#1036 id=1036 data-nosnippet>1036</a>                    .tree_rows
-<a href=#1037 id=1037 data-nosnippet>1037</a>                    .iter()
-<a href=#1038 id=1038 data-nosnippet>1038</a>                    .find(|hit| hit.session_id == session_id)
-<a href=#1039 id=1039 data-nosnippet>1039</a>                    .and_then(|hit| hit.expand_rect)),
-<a href=#1040 id=1040 data-nosnippet>1040</a>                fill_style,
-<a href=#1041 id=1041 data-nosnippet>1041</a>            ),
-<a href=#1042 id=1042 data-nosnippet>1042</a>            PointerTarget::TreeRow(session_id) =&gt; (
-<a href=#1043 id=1043 data-nosnippet>1043</a>                one(hits
-<a href=#1044 id=1044 data-nosnippet>1044</a>                    .tree_rows
-<a href=#1045 id=1045 data-nosnippet>1045</a>                    .iter()
-<a href=#1046 id=1046 data-nosnippet>1046</a>                    .find(|hit| hit.session_id == session_id)
-<a href=#1047 id=1047 data-nosnippet>1047</a>                    .map(TreeRowHit::hover_rect)),
-<a href=#1048 id=1048 data-nosnippet>1048</a>                text_style,
-<a href=#1049 id=1049 data-nosnippet>1049</a>            ),
-<a href=#1050 id=1050 data-nosnippet>1050</a>            PointerTarget::PickerInput
-<a href=#1051 id=1051 data-nosnippet>1051</a>            | PointerTarget::ComposerText
-<a href=#1052 id=1052 data-nosnippet>1052</a>            | PointerTarget::PassiveQueueEntry(<span class="kw">_</span>) =&gt; <span class="kw">return</span>,
-<a href=#1053 id=1053 data-nosnippet>1053</a>        };
-<a href=#1054 id=1054 data-nosnippet>1054</a>        <span class="kw">for </span>rect <span class="kw">in </span>rects {
-<a href=#1055 id=1055 data-nosnippet>1055</a>            patch(frame, rect, style);
-<a href=#1056 id=1056 data-nosnippet>1056</a>        }
-<a href=#1057 id=1057 data-nosnippet>1057</a>    }
+<a href=#592 id=592 data-nosnippet>592</a>                    .and_then(|hit| hit.recall_seq)
+<a href=#593 id=593 data-nosnippet>593</a>                {
+<a href=#594 id=594 data-nosnippet>594</a>                    <span class="self">self</span>.recall_input(seq);
+<a href=#595 id=595 data-nosnippet>595</a>                }
+<a href=#596 id=596 data-nosnippet>596</a>            }
+<a href=#597 id=597 data-nosnippet>597</a>            <span class="comment">// Both scrollbars behave alike: a press on the thumb captures a
+<a href=#598 id=598 data-nosnippet>598</a>            // drag, a press on the bare track pages to the matching offset —
+<a href=#599 id=599 data-nosnippet>599</a>            // all without moving the text cursor.
+<a href=#600 id=600 data-nosnippet>600</a>            </span>PointerTarget::Scrollbar(target) =&gt; {
+<a href=#601 id=601 data-nosnippet>601</a>                <span class="kw">let </span>geometry = <span class="kw">match </span>target {
+<a href=#602 id=602 data-nosnippet>602</a>                    ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.scrollbar_geometry,
+<a href=#603 id=603 data-nosnippet>603</a>                    ScrollbarTarget::Input =&gt; <span class="self">self</span>.hit_map.input.and_then(|hit| hit.scrollbar),
+<a href=#604 id=604 data-nosnippet>604</a>                };
+<a href=#605 id=605 data-nosnippet>605</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(geometry) = geometry <span class="kw">else </span>{
+<a href=#606 id=606 data-nosnippet>606</a>                    <span class="kw">return</span>;
+<a href=#607 id=607 data-nosnippet>607</a>                };
+<a href=#608 id=608 data-nosnippet>608</a>                <span class="kw">if </span>contains(geometry.thumb, column, row) {
+<a href=#609 id=609 data-nosnippet>609</a>                    <span class="self">self</span>.scrollbar_drag = <span class="prelude-val">Some</span>(ScrollbarDrag {
+<a href=#610 id=610 data-nosnippet>610</a>                        grab_row: row.saturating_sub(geometry.thumb.y),
+<a href=#611 id=611 data-nosnippet>611</a>                        target,
+<a href=#612 id=612 data-nosnippet>612</a>                    });
+<a href=#613 id=613 data-nosnippet>613</a>                } <span class="kw">else </span>{
+<a href=#614 id=614 data-nosnippet>614</a>                    <span class="kw">let </span>offset = geometry.clamp_offset(geometry.offset_for_track_row(row));
+<a href=#615 id=615 data-nosnippet>615</a>                    <span class="kw">match </span>target {
+<a href=#616 id=616 data-nosnippet>616</a>                        ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.conversation_scroll.scroll_to(offset),
+<a href=#617 id=617 data-nosnippet>617</a>                        ScrollbarTarget::Input =&gt; <span class="self">self</span>.input.scroll_to(offset),
+<a href=#618 id=618 data-nosnippet>618</a>                    }
+<a href=#619 id=619 data-nosnippet>619</a>                }
+<a href=#620 id=620 data-nosnippet>620</a>            }
+<a href=#621 id=621 data-nosnippet>621</a>            PointerTarget::UserMessage(seq) =&gt; {
+<a href=#622 id=622 data-nosnippet>622</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(hit) = <span class="self">self
+<a href=#623 id=623 data-nosnippet>623</a>                    </span>.hit_map
+<a href=#624 id=624 data-nosnippet>624</a>                    .user_messages
+<a href=#625 id=625 data-nosnippet>625</a>                    .iter()
+<a href=#626 id=626 data-nosnippet>626</a>                    .find(|hit| hit.seq == seq)
+<a href=#627 id=627 data-nosnippet>627</a>                    .copied()
+<a href=#628 id=628 data-nosnippet>628</a>                {
+<a href=#629 id=629 data-nosnippet>629</a>                    <span class="self">self</span>.open_user_menu(hit);
+<a href=#630 id=630 data-nosnippet>630</a>                }
+<a href=#631 id=631 data-nosnippet>631</a>            }
+<a href=#632 id=632 data-nosnippet>632</a>            PointerTarget::BackgroundButton(call_id) =&gt; <span class="self">self</span>.request_background(call_id),
+<a href=#633 id=633 data-nosnippet>633</a>            PointerTarget::CompactionRevert(seq) =&gt; <span class="self">self</span>.confirm_compaction_revert(seq),
+<a href=#634 id=634 data-nosnippet>634</a>            PointerTarget::ToolLink(call_id) =&gt; <span class="self">self</span>.open_tool_link(call_id),
+<a href=#635 id=635 data-nosnippet>635</a>            PointerTarget::DeferredPromptLink =&gt; <span class="self">self</span>.open_deferred_prompt(),
+<a href=#636 id=636 data-nosnippet>636</a>            PointerTarget::FileOpen(id) =&gt; <span class="self">self</span>.open_file(id),
+<a href=#637 id=637 data-nosnippet>637</a>            PointerTarget::SeenMedia(id) =&gt; <span class="self">self</span>.open_seen(id),
+<a href=#638 id=638 data-nosnippet>638</a>            PointerTarget::TranscriptBlock(id) =&gt; <span class="self">self</span>.toggle_block(id),
+<a href=#639 id=639 data-nosnippet>639</a>            PointerTarget::TreeExpand(session_id) =&gt; <span class="self">self</span>.toggle_tree_session(session_id),
+<a href=#640 id=640 data-nosnippet>640</a>            PointerTarget::TreeRow(session_id) =&gt; {
+<a href=#641 id=641 data-nosnippet>641</a>                <span class="self">self</span>.tree_cursor = <span class="prelude-val">Some</span>(session_id);
+<a href=#642 id=642 data-nosnippet>642</a>                <span class="comment">// Watching a descendant changes the conversation/highlight
+<a href=#643 id=643 data-nosnippet>643</a>                // only; the tree root snapshot is retained.
+<a href=#644 id=644 data-nosnippet>644</a>                </span><span class="self">self</span>.watch_session(session_id);
+<a href=#645 id=645 data-nosnippet>645</a>            }
+<a href=#646 id=646 data-nosnippet>646</a>        }
+<a href=#647 id=647 data-nosnippet>647</a>    }
+<a href=#648 id=648 data-nosnippet>648</a>
+<a href=#649 id=649 data-nosnippet>649</a>    <span class="doccomment">/// Hover what is under the pointer in the hit map just drawn: content
+<a href=#650 id=650 data-nosnippet>650</a>    /// that moved under a still pointer changes what a click would hit.
+<a href=#651 id=651 data-nosnippet>651</a>    /// A held button keeps the hover it had: a drag's selection shows
+<a href=#652 id=652 data-nosnippet>652</a>    /// instead.
+<a href=#653 id=653 data-nosnippet>653</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>refresh_hover(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#654 id=654 data-nosnippet>654</a>        <span class="kw">if </span><span class="self">self</span>.pending_press.is_some() {
+<a href=#655 id=655 data-nosnippet>655</a>            <span class="kw">return</span>;
+<a href=#656 id=656 data-nosnippet>656</a>        }
+<a href=#657 id=657 data-nosnippet>657</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>((column, row)) = <span class="self">self</span>.pointer {
+<a href=#658 id=658 data-nosnippet>658</a>            <span class="self">self</span>.update_hover(column, row);
+<a href=#659 id=659 data-nosnippet>659</a>        }
+<a href=#660 id=660 data-nosnippet>660</a>    }
+<a href=#661 id=661 data-nosnippet>661</a>
+<a href=#662 id=662 data-nosnippet>662</a>    <span class="doccomment">/// Patch the hover affordance onto the resolved target's cells. Text
+<a href=#663 id=663 data-nosnippet>663</a>    /// targets get the glaze text style; buttons get the fill-only variant
+<a href=#664 id=664 data-nosnippet>664</a>    /// so their glyphs stay put; transcript blocks and messages get the
+<a href=#665 id=665 data-nosnippet>665</a>    /// block fill; scrollbars take their own accent.
+<a href=#666 id=666 data-nosnippet>666</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>apply_hover(<span class="kw-2">&amp;</span><span class="self">self</span>, frame: <span class="kw-2">&amp;mut </span>ratatui::Frame) {
+<a href=#667 id=667 data-nosnippet>667</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(hover) = <span class="self">self</span>.hover <span class="kw">else </span>{
+<a href=#668 id=668 data-nosnippet>668</a>            <span class="kw">return</span>;
+<a href=#669 id=669 data-nosnippet>669</a>        };
+<a href=#670 id=670 data-nosnippet>670</a>        <span class="kw">let </span>text_style = <span class="self">self</span>.theme.hover();
+<a href=#671 id=671 data-nosnippet>671</a>        <span class="kw">let </span>fill_style = <span class="self">self</span>.theme.hover_fill();
+<a href=#672 id=672 data-nosnippet>672</a>        <span class="kw">let </span>patch = |frame: <span class="kw-2">&amp;mut </span>ratatui::Frame, rect: Rect, style: Style| {
+<a href=#673 id=673 data-nosnippet>673</a>            <span class="kw">for </span>y <span class="kw">in </span>rect.y..rect.y.saturating_add(rect.height) {
+<a href=#674 id=674 data-nosnippet>674</a>                <span class="kw">for </span>x <span class="kw">in </span>rect.x..rect.x.saturating_add(rect.width) {
+<a href=#675 id=675 data-nosnippet>675</a>                    <span class="kw">if </span>frame.area().contains(Position::new(x, y)) {
+<a href=#676 id=676 data-nosnippet>676</a>                        <span class="kw">let </span>cell = <span class="kw-2">&amp;mut </span>frame.buffer_mut()[(x, y)];
+<a href=#677 id=677 data-nosnippet>677</a>                        cell.set_style(style);
+<a href=#678 id=678 data-nosnippet>678</a>                    }
+<a href=#679 id=679 data-nosnippet>679</a>                }
+<a href=#680 id=680 data-nosnippet>680</a>            }
+<a href=#681 id=681 data-nosnippet>681</a>        };
+<a href=#682 id=682 data-nosnippet>682</a>        <span class="kw">let </span>hits = <span class="kw-2">&amp;</span><span class="self">self</span>.hit_map;
+<a href=#683 id=683 data-nosnippet>683</a>        <span class="kw">let </span>one = |rect: <span class="prelude-ty">Option</span>&lt;Rect&gt;| rect.into_iter().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#684 id=684 data-nosnippet>684</a>        <span class="kw">let </span>(rects, style) = <span class="kw">match </span>hover {
+<a href=#685 id=685 data-nosnippet>685</a>            <span class="comment">// The block's own header content cells, minus a background
+<a href=#686 id=686 data-nosnippet>686</a>            // button, are the paint target; the wider hit rect stays the
+<a href=#687 id=687 data-nosnippet>687</a>            // click/toggle target.
+<a href=#688 id=688 data-nosnippet>688</a>            </span>PointerTarget::TranscriptBlock(id) =&gt; (
+<a href=#689 id=689 data-nosnippet>689</a>                hits.blocks
+<a href=#690 id=690 data-nosnippet>690</a>                    .iter()
+<a href=#691 id=691 data-nosnippet>691</a>                    .find(|hit| hit.id == id)
+<a href=#692 id=692 data-nosnippet>692</a>                    .map(|hit| hit.hover_cells(hits.conversation))
+<a href=#693 id=693 data-nosnippet>693</a>                    .unwrap_or_default(),
+<a href=#694 id=694 data-nosnippet>694</a>                <span class="comment">// An open work row already shows the hover's colour, so its
+<a href=#695 id=695 data-nosnippet>695</a>                // hover sets its text in bold too.
+<a href=#696 id=696 data-nosnippet>696</a>                </span><span class="kw">if </span><span class="macro">matches!</span>(id, BlockId::Work { .. })
+<a href=#697 id=697 data-nosnippet>697</a>                    &amp;&amp; <span class="self">self
+<a href=#698 id=698 data-nosnippet>698</a>                        </span>.selected
+<a href=#699 id=699 data-nosnippet>699</a>                        .and_then(|session| <span class="self">self</span>.expanded_blocks.get(<span class="kw-2">&amp;</span>session))
+<a href=#700 id=700 data-nosnippet>700</a>                        .is_some_and(|open| open.contains(<span class="kw-2">&amp;</span>id))
+<a href=#701 id=701 data-nosnippet>701</a>                {
+<a href=#702 id=702 data-nosnippet>702</a>                    <span class="self">self</span>.theme
+<a href=#703 id=703 data-nosnippet>703</a>                        .block_hover()
+<a href=#704 id=704 data-nosnippet>704</a>                        .add_modifier(ratatui::style::Modifier::BOLD)
+<a href=#705 id=705 data-nosnippet>705</a>                } <span class="kw">else </span>{
+<a href=#706 id=706 data-nosnippet>706</a>                    <span class="self">self</span>.theme.block_hover()
+<a href=#707 id=707 data-nosnippet>707</a>                },
+<a href=#708 id=708 data-nosnippet>708</a>            ),
+<a href=#709 id=709 data-nosnippet>709</a>            PointerTarget::BackgroundButton(call_id) =&gt; (
+<a href=#710 id=710 data-nosnippet>710</a>                one(hits
+<a href=#711 id=711 data-nosnippet>711</a>                    .blocks
+<a href=#712 id=712 data-nosnippet>712</a>                    .iter()
+<a href=#713 id=713 data-nosnippet>713</a>                    .find(|hit| hit.id == BlockId::Tool(call_id))
+<a href=#714 id=714 data-nosnippet>714</a>                    .and_then(|hit| hit.action_rect)
+<a href=#715 id=715 data-nosnippet>715</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
+<a href=#716 id=716 data-nosnippet>716</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
+<a href=#717 id=717 data-nosnippet>717</a>                        <span class="prelude-val">None </span>=&gt; rect,
+<a href=#718 id=718 data-nosnippet>718</a>                    })),
+<a href=#719 id=719 data-nosnippet>719</a>                fill_style,
+<a href=#720 id=720 data-nosnippet>720</a>            ),
+<a href=#721 id=721 data-nosnippet>721</a>            PointerTarget::CompactionRevert(seq) =&gt; (
+<a href=#722 id=722 data-nosnippet>722</a>                one(hits
+<a href=#723 id=723 data-nosnippet>723</a>                    .blocks
+<a href=#724 id=724 data-nosnippet>724</a>                    .iter()
+<a href=#725 id=725 data-nosnippet>725</a>                    .find(|hit| hit.id == BlockId::Compaction(seq))
+<a href=#726 id=726 data-nosnippet>726</a>                    .and_then(|hit| hit.action_rect)
+<a href=#727 id=727 data-nosnippet>727</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
+<a href=#728 id=728 data-nosnippet>728</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
+<a href=#729 id=729 data-nosnippet>729</a>                        <span class="prelude-val">None </span>=&gt; rect,
+<a href=#730 id=730 data-nosnippet>730</a>                    })),
+<a href=#731 id=731 data-nosnippet>731</a>                fill_style,
+<a href=#732 id=732 data-nosnippet>732</a>            ),
+<a href=#733 id=733 data-nosnippet>733</a>            PointerTarget::ToolLink(call_id) =&gt; (
+<a href=#734 id=734 data-nosnippet>734</a>                one(hits
+<a href=#735 id=735 data-nosnippet>735</a>                    .blocks
+<a href=#736 id=736 data-nosnippet>736</a>                    .iter()
+<a href=#737 id=737 data-nosnippet>737</a>                    .find(|hit| hit.id == BlockId::Tool(call_id))
+<a href=#738 id=738 data-nosnippet>738</a>                    .and_then(|hit| hit.link_rect)
+<a href=#739 id=739 data-nosnippet>739</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
+<a href=#740 id=740 data-nosnippet>740</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
+<a href=#741 id=741 data-nosnippet>741</a>                        <span class="prelude-val">None </span>=&gt; rect,
+<a href=#742 id=742 data-nosnippet>742</a>                    })),
+<a href=#743 id=743 data-nosnippet>743</a>                text_style,
+<a href=#744 id=744 data-nosnippet>744</a>            ),
+<a href=#745 id=745 data-nosnippet>745</a>            PointerTarget::DeferredPromptLink =&gt; (
+<a href=#746 id=746 data-nosnippet>746</a>                one(hits
+<a href=#747 id=747 data-nosnippet>747</a>                    .blocks
+<a href=#748 id=748 data-nosnippet>748</a>                    .iter()
+<a href=#749 id=749 data-nosnippet>749</a>                    .find(|hit| hit.id == BlockId::ModelTools)
+<a href=#750 id=750 data-nosnippet>750</a>                    .and_then(|hit| hit.link_rect)
+<a href=#751 id=751 data-nosnippet>751</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
+<a href=#752 id=752 data-nosnippet>752</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
+<a href=#753 id=753 data-nosnippet>753</a>                        <span class="prelude-val">None </span>=&gt; rect,
+<a href=#754 id=754 data-nosnippet>754</a>                    })),
+<a href=#755 id=755 data-nosnippet>755</a>                text_style,
+<a href=#756 id=756 data-nosnippet>756</a>            ),
+<a href=#757 id=757 data-nosnippet>757</a>            PointerTarget::FileOpen(id) | PointerTarget::SeenMedia(id) =&gt; (
+<a href=#758 id=758 data-nosnippet>758</a>                one(hits
+<a href=#759 id=759 data-nosnippet>759</a>                    .blocks
+<a href=#760 id=760 data-nosnippet>760</a>                    .iter()
+<a href=#761 id=761 data-nosnippet>761</a>                    .find(|hit| hit.id == id)
+<a href=#762 id=762 data-nosnippet>762</a>                    .and_then(|hit| hit.action_rect)
+<a href=#763 id=763 data-nosnippet>763</a>                    .map(|rect| <span class="kw">match </span>hits.conversation {
+<a href=#764 id=764 data-nosnippet>764</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; rect.intersection(viewport),
+<a href=#765 id=765 data-nosnippet>765</a>                        <span class="prelude-val">None </span>=&gt; rect,
+<a href=#766 id=766 data-nosnippet>766</a>                    })),
+<a href=#767 id=767 data-nosnippet>767</a>                text_style,
+<a href=#768 id=768 data-nosnippet>768</a>            ),
+<a href=#769 id=769 data-nosnippet>769</a>            PointerTarget::UserMessage(seq) =&gt; (
+<a href=#770 id=770 data-nosnippet>770</a>                one(hits
+<a href=#771 id=771 data-nosnippet>771</a>                    .user_messages
+<a href=#772 id=772 data-nosnippet>772</a>                    .iter()
+<a href=#773 id=773 data-nosnippet>773</a>                    .find(|hit| hit.seq == seq)
+<a href=#774 id=774 data-nosnippet>774</a>                    .map(|hit| <span class="kw">match </span>hits.conversation {
+<a href=#775 id=775 data-nosnippet>775</a>                        <span class="prelude-val">Some</span>(viewport) =&gt; hit.hover_rect.intersection(viewport),
+<a href=#776 id=776 data-nosnippet>776</a>                        <span class="prelude-val">None </span>=&gt; hit.hover_rect,
+<a href=#777 id=777 data-nosnippet>777</a>                    })),
+<a href=#778 id=778 data-nosnippet>778</a>                <span class="self">self</span>.theme.block_hover(),
+<a href=#779 id=779 data-nosnippet>779</a>            ),
+<a href=#780 id=780 data-nosnippet>780</a>            PointerTarget::GoalAction(action) =&gt; (
+<a href=#781 id=781 data-nosnippet>781</a>                one(hits
+<a href=#782 id=782 data-nosnippet>782</a>                    .goal_actions
+<a href=#783 id=783 data-nosnippet>783</a>                    .iter()
+<a href=#784 id=784 data-nosnippet>784</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#785 id=785 data-nosnippet>785</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#786 id=786 data-nosnippet>786</a>                <span class="kw">if </span>action == GoalBarAction::Details {
+<a href=#787 id=787 data-nosnippet>787</a>                    <span class="self">self</span>.theme.block_hover()
+<a href=#788 id=788 data-nosnippet>788</a>                } <span class="kw">else </span>{
+<a href=#789 id=789 data-nosnippet>789</a>                    text_style
+<a href=#790 id=790 data-nosnippet>790</a>                },
+<a href=#791 id=791 data-nosnippet>791</a>            ),
+<a href=#792 id=792 data-nosnippet>792</a>            PointerTarget::GoalClose =&gt; (one(hits.goal_close), text_style),
+<a href=#793 id=793 data-nosnippet>793</a>            PointerTarget::PaletteRow(index) =&gt; (
+<a href=#794 id=794 data-nosnippet>794</a>                one(hits
+<a href=#795 id=795 data-nosnippet>795</a>                    .palette_rows
+<a href=#796 id=796 data-nosnippet>796</a>                    .iter()
+<a href=#797 id=797 data-nosnippet>797</a>                    .find(|hit| hit.index == index)
+<a href=#798 id=798 data-nosnippet>798</a>                    .map(|hit| hit.rect)),
+<a href=#799 id=799 data-nosnippet>799</a>                text_style,
+<a href=#800 id=800 data-nosnippet>800</a>            ),
+<a href=#801 id=801 data-nosnippet>801</a>            PointerTarget::PermissionPanelMode =&gt; (one(hits.permissions.mode), text_style),
+<a href=#802 id=802 data-nosnippet>802</a>            PointerTarget::PermissionEffect(effect) =&gt; (
+<a href=#803 id=803 data-nosnippet>803</a>                one(hits
+<a href=#804 id=804 data-nosnippet>804</a>                    .permissions
+<a href=#805 id=805 data-nosnippet>805</a>                    .form_effects
+<a href=#806 id=806 data-nosnippet>806</a>                    .iter()
+<a href=#807 id=807 data-nosnippet>807</a>                    .chain(<span class="kw-2">&amp;</span>hits.permissions.effects)
+<a href=#808 id=808 data-nosnippet>808</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == effect)
+<a href=#809 id=809 data-nosnippet>809</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#810 id=810 data-nosnippet>810</a>                fill_style,
+<a href=#811 id=811 data-nosnippet>811</a>            ),
+<a href=#812 id=812 data-nosnippet>812</a>            PointerTarget::PermissionRow(index) =&gt; {
+<a href=#813 id=813 data-nosnippet>813</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.permissions.rows, index)), text_style)
+<a href=#814 id=814 data-nosnippet>814</a>            }
+<a href=#815 id=815 data-nosnippet>815</a>            PointerTarget::BackgroundRow(index) =&gt; {
+<a href=#816 id=816 data-nosnippet>816</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.background_rows, index)), text_style)
+<a href=#817 id=817 data-nosnippet>817</a>            }
+<a href=#818 id=818 data-nosnippet>818</a>            PointerTarget::ForwardRow(index) =&gt; {
+<a href=#819 id=819 data-nosnippet>819</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.forward_rows, index)), text_style)
+<a href=#820 id=820 data-nosnippet>820</a>            }
+<a href=#821 id=821 data-nosnippet>821</a>            PointerTarget::FilesRow(index) =&gt; {
+<a href=#822 id=822 data-nosnippet>822</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.files.rows, index)), text_style)
+<a href=#823 id=823 data-nosnippet>823</a>            }
+<a href=#824 id=824 data-nosnippet>824</a>            PointerTarget::FilesPlace(index) =&gt; {
+<a href=#825 id=825 data-nosnippet>825</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.files.places, index)), text_style)
+<a href=#826 id=826 data-nosnippet>826</a>            }
+<a href=#827 id=827 data-nosnippet>827</a>            PointerTarget::BackgroundStop(index) =&gt; {
+<a href=#828 id=828 data-nosnippet>828</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.background_stops, index)), fill_style)
+<a href=#829 id=829 data-nosnippet>829</a>            }
+<a href=#830 id=830 data-nosnippet>830</a>            PointerTarget::RuntimeTab(view) =&gt; (
+<a href=#831 id=831 data-nosnippet>831</a>                one(hits
+<a href=#832 id=832 data-nosnippet>832</a>                    .runtimes
+<a href=#833 id=833 data-nosnippet>833</a>                    .tabs
+<a href=#834 id=834 data-nosnippet>834</a>                    .iter()
+<a href=#835 id=835 data-nosnippet>835</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == view)
+<a href=#836 id=836 data-nosnippet>836</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#837 id=837 data-nosnippet>837</a>                fill_style,
+<a href=#838 id=838 data-nosnippet>838</a>            ),
+<a href=#839 id=839 data-nosnippet>839</a>            PointerTarget::MachineRow(index) =&gt; (
+<a href=#840 id=840 data-nosnippet>840</a>                one(indexed_rect(<span class="kw-2">&amp;</span>hits.runtimes.machine_rows, index)),
+<a href=#841 id=841 data-nosnippet>841</a>                text_style,
+<a href=#842 id=842 data-nosnippet>842</a>            ),
+<a href=#843 id=843 data-nosnippet>843</a>            PointerTarget::MachineAction(action) =&gt; (
+<a href=#844 id=844 data-nosnippet>844</a>                one(hits
+<a href=#845 id=845 data-nosnippet>845</a>                    .runtimes
+<a href=#846 id=846 data-nosnippet>846</a>                    .machine_actions
+<a href=#847 id=847 data-nosnippet>847</a>                    .iter()
+<a href=#848 id=848 data-nosnippet>848</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#849 id=849 data-nosnippet>849</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#850 id=850 data-nosnippet>850</a>                fill_style,
+<a href=#851 id=851 data-nosnippet>851</a>            ),
+<a href=#852 id=852 data-nosnippet>852</a>            PointerTarget::MemoryRow(index) =&gt; {
+<a href=#853 id=853 data-nosnippet>853</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.memory.rows, index)), text_style)
+<a href=#854 id=854 data-nosnippet>854</a>            }
+<a href=#855 id=855 data-nosnippet>855</a>            PointerTarget::MemoryAction(action) =&gt; (
+<a href=#856 id=856 data-nosnippet>856</a>                one(hits
+<a href=#857 id=857 data-nosnippet>857</a>                    .memory
+<a href=#858 id=858 data-nosnippet>858</a>                    .actions
+<a href=#859 id=859 data-nosnippet>859</a>                    .iter()
+<a href=#860 id=860 data-nosnippet>860</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#861 id=861 data-nosnippet>861</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#862 id=862 data-nosnippet>862</a>                fill_style,
+<a href=#863 id=863 data-nosnippet>863</a>            ),
+<a href=#864 id=864 data-nosnippet>864</a>            PointerTarget::CronRow(index) =&gt; {
+<a href=#865 id=865 data-nosnippet>865</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.cron.rows, index)), text_style)
+<a href=#866 id=866 data-nosnippet>866</a>            }
+<a href=#867 id=867 data-nosnippet>867</a>            PointerTarget::CronSession(session) =&gt; (
+<a href=#868 id=868 data-nosnippet>868</a>                one(hits
+<a href=#869 id=869 data-nosnippet>869</a>                    .cron
+<a href=#870 id=870 data-nosnippet>870</a>                    .sessions
+<a href=#871 id=871 data-nosnippet>871</a>                    .iter()
+<a href=#872 id=872 data-nosnippet>872</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == session)
+<a href=#873 id=873 data-nosnippet>873</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#874 id=874 data-nosnippet>874</a>                text_style,
+<a href=#875 id=875 data-nosnippet>875</a>            ),
+<a href=#876 id=876 data-nosnippet>876</a>            PointerTarget::CronAction(action) =&gt; (
+<a href=#877 id=877 data-nosnippet>877</a>                one(hits
+<a href=#878 id=878 data-nosnippet>878</a>                    .cron
+<a href=#879 id=879 data-nosnippet>879</a>                    .actions
+<a href=#880 id=880 data-nosnippet>880</a>                    .iter()
+<a href=#881 id=881 data-nosnippet>881</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#882 id=882 data-nosnippet>882</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#883 id=883 data-nosnippet>883</a>                fill_style,
+<a href=#884 id=884 data-nosnippet>884</a>            ),
+<a href=#885 id=885 data-nosnippet>885</a>            PointerTarget::WebhookRow(index) =&gt; {
+<a href=#886 id=886 data-nosnippet>886</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.webhooks.rows, index)), text_style)
+<a href=#887 id=887 data-nosnippet>887</a>            }
+<a href=#888 id=888 data-nosnippet>888</a>            PointerTarget::WebhookEvent(index) =&gt; {
+<a href=#889 id=889 data-nosnippet>889</a>                (one(indexed_rect(<span class="kw-2">&amp;</span>hits.webhooks.events, index)), text_style)
+<a href=#890 id=890 data-nosnippet>890</a>            }
+<a href=#891 id=891 data-nosnippet>891</a>            PointerTarget::WebhookSession(session) =&gt; (
+<a href=#892 id=892 data-nosnippet>892</a>                one(hits
+<a href=#893 id=893 data-nosnippet>893</a>                    .webhooks
+<a href=#894 id=894 data-nosnippet>894</a>                    .sessions
+<a href=#895 id=895 data-nosnippet>895</a>                    .iter()
+<a href=#896 id=896 data-nosnippet>896</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == session)
+<a href=#897 id=897 data-nosnippet>897</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#898 id=898 data-nosnippet>898</a>                text_style,
+<a href=#899 id=899 data-nosnippet>899</a>            ),
+<a href=#900 id=900 data-nosnippet>900</a>            PointerTarget::WebhookAction(action) =&gt; (
+<a href=#901 id=901 data-nosnippet>901</a>                one(hits
+<a href=#902 id=902 data-nosnippet>902</a>                    .webhooks
+<a href=#903 id=903 data-nosnippet>903</a>                    .actions
+<a href=#904 id=904 data-nosnippet>904</a>                    .iter()
+<a href=#905 id=905 data-nosnippet>905</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#906 id=906 data-nosnippet>906</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#907 id=907 data-nosnippet>907</a>                fill_style,
+<a href=#908 id=908 data-nosnippet>908</a>            ),
+<a href=#909 id=909 data-nosnippet>909</a>            PointerTarget::OnboardingNotice(action) =&gt; (
+<a href=#910 id=910 data-nosnippet>910</a>                one(hits
+<a href=#911 id=911 data-nosnippet>911</a>                    .onboarding
+<a href=#912 id=912 data-nosnippet>912</a>                    .notice
+<a href=#913 id=913 data-nosnippet>913</a>                    .iter()
+<a href=#914 id=914 data-nosnippet>914</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#915 id=915 data-nosnippet>915</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#916 id=916 data-nosnippet>916</a>                fill_style,
+<a href=#917 id=917 data-nosnippet>917</a>            ),
+<a href=#918 id=918 data-nosnippet>918</a>            PointerTarget::OnboardingAction(action) =&gt; (
+<a href=#919 id=919 data-nosnippet>919</a>                one(hits
+<a href=#920 id=920 data-nosnippet>920</a>                    .onboarding
+<a href=#921 id=921 data-nosnippet>921</a>                    .actions
+<a href=#922 id=922 data-nosnippet>922</a>                    .iter()
+<a href=#923 id=923 data-nosnippet>923</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#924 id=924 data-nosnippet>924</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#925 id=925 data-nosnippet>925</a>                fill_style,
+<a href=#926 id=926 data-nosnippet>926</a>            ),
+<a href=#927 id=927 data-nosnippet>927</a>            PointerTarget::OnboardingTab(step) =&gt; (
+<a href=#928 id=928 data-nosnippet>928</a>                one(hits
+<a href=#929 id=929 data-nosnippet>929</a>                    .onboarding
+<a href=#930 id=930 data-nosnippet>930</a>                    .tabs
+<a href=#931 id=931 data-nosnippet>931</a>                    .iter()
+<a href=#932 id=932 data-nosnippet>932</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == step)
+<a href=#933 id=933 data-nosnippet>933</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#934 id=934 data-nosnippet>934</a>                fill_style,
+<a href=#935 id=935 data-nosnippet>935</a>            ),
+<a href=#936 id=936 data-nosnippet>936</a>            PointerTarget::PickerRow(index) =&gt; (
+<a href=#937 id=937 data-nosnippet>937</a>                one(hits
+<a href=#938 id=938 data-nosnippet>938</a>                    .picker_rows
+<a href=#939 id=939 data-nosnippet>939</a>                    .iter()
+<a href=#940 id=940 data-nosnippet>940</a>                    .find(|hit| hit.index == index)
+<a href=#941 id=941 data-nosnippet>941</a>                    .map(|hit| hit.rect)),
+<a href=#942 id=942 data-nosnippet>942</a>                text_style,
+<a href=#943 id=943 data-nosnippet>943</a>            ),
+<a href=#944 id=944 data-nosnippet>944</a>            PointerTarget::SessionPickerAction(action) =&gt; (
+<a href=#945 id=945 data-nosnippet>945</a>                one(hits
+<a href=#946 id=946 data-nosnippet>946</a>                    .session_picker_actions
+<a href=#947 id=947 data-nosnippet>947</a>                    .iter()
+<a href=#948 id=948 data-nosnippet>948</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#949 id=949 data-nosnippet>949</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#950 id=950 data-nosnippet>950</a>                fill_style,
+<a href=#951 id=951 data-nosnippet>951</a>            ),
+<a href=#952 id=952 data-nosnippet>952</a>            PointerTarget::ProviderField(focus) =&gt; (
+<a href=#953 id=953 data-nosnippet>953</a>                one(hits
+<a href=#954 id=954 data-nosnippet>954</a>                    .provider_fields
+<a href=#955 id=955 data-nosnippet>955</a>                    .iter()
+<a href=#956 id=956 data-nosnippet>956</a>                    .find(|hit| hit.focus == focus)
+<a href=#957 id=957 data-nosnippet>957</a>                    .map(|hit| hit.text_rect)),
+<a href=#958 id=958 data-nosnippet>958</a>                fill_style,
+<a href=#959 id=959 data-nosnippet>959</a>            ),
+<a href=#960 id=960 data-nosnippet>960</a>            PointerTarget::ProviderSubmit =&gt; (one(hits.provider_submit), fill_style),
+<a href=#961 id=961 data-nosnippet>961</a>            PointerTarget::ProviderCancel =&gt; (one(hits.provider_cancel), fill_style),
+<a href=#962 id=962 data-nosnippet>962</a>            PointerTarget::ConfirmButton(button) =&gt; (
+<a href=#963 id=963 data-nosnippet>963</a>                one(hits
+<a href=#964 id=964 data-nosnippet>964</a>                    .confirm_buttons
+<a href=#965 id=965 data-nosnippet>965</a>                    .iter()
+<a href=#966 id=966 data-nosnippet>966</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == button)
+<a href=#967 id=967 data-nosnippet>967</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#968 id=968 data-nosnippet>968</a>                fill_style,
+<a href=#969 id=969 data-nosnippet>969</a>            ),
+<a href=#970 id=970 data-nosnippet>970</a>            PointerTarget::ApprovalDetails =&gt; (one(hits.approval_details), text_style),
+<a href=#971 id=971 data-nosnippet>971</a>            PointerTarget::ApprovalAction(choice) =&gt; (
+<a href=#972 id=972 data-nosnippet>972</a>                one(hits
+<a href=#973 id=973 data-nosnippet>973</a>                    .approval_actions
+<a href=#974 id=974 data-nosnippet>974</a>                    .iter()
+<a href=#975 id=975 data-nosnippet>975</a>                    .find(|hit| hit.choice == choice)
+<a href=#976 id=976 data-nosnippet>976</a>                    .map(|hit| hit.rect)),
+<a href=#977 id=977 data-nosnippet>977</a>                fill_style,
+<a href=#978 id=978 data-nosnippet>978</a>            ),
+<a href=#979 id=979 data-nosnippet>979</a>            PointerTarget::BackgroundBar =&gt; (one(hits.background_bar), text_style),
+<a href=#980 id=980 data-nosnippet>980</a>            PointerTarget::RestartBanner =&gt; (one(hits.restart_banner), fill_style),
+<a href=#981 id=981 data-nosnippet>981</a>            PointerTarget::HeldResume =&gt; (one(hits.held_resume), fill_style),
+<a href=#982 id=982 data-nosnippet>982</a>            PointerTarget::ConfigAction(action) =&gt; (
+<a href=#983 id=983 data-nosnippet>983</a>                one(hits
+<a href=#984 id=984 data-nosnippet>984</a>                    .config_actions
+<a href=#985 id=985 data-nosnippet>985</a>                    .iter()
+<a href=#986 id=986 data-nosnippet>986</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == action)
+<a href=#987 id=987 data-nosnippet>987</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#988 id=988 data-nosnippet>988</a>                fill_style,
+<a href=#989 id=989 data-nosnippet>989</a>            ),
+<a href=#990 id=990 data-nosnippet>990</a>            PointerTarget::RestartChoice(choice) =&gt; (
+<a href=#991 id=991 data-nosnippet>991</a>                one(hits
+<a href=#992 id=992 data-nosnippet>992</a>                    .restart_choices
+<a href=#993 id=993 data-nosnippet>993</a>                    .iter()
+<a href=#994 id=994 data-nosnippet>994</a>                    .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == choice)
+<a href=#995 id=995 data-nosnippet>995</a>                    .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)),
+<a href=#996 id=996 data-nosnippet>996</a>                fill_style,
+<a href=#997 id=997 data-nosnippet>997</a>            ),
+<a href=#998 id=998 data-nosnippet>998</a>            PointerTarget::TitleSegment(segment) =&gt; (
+<a href=#999 id=999 data-nosnippet>999</a>                one(hits
+<a href=#1000 id=1000 data-nosnippet>1000</a>                    .title_segments
+<a href=#1001 id=1001 data-nosnippet>1001</a>                    .iter()
+<a href=#1002 id=1002 data-nosnippet>1002</a>                    .find(|hit| hit.segment == segment)
+<a href=#1003 id=1003 data-nosnippet>1003</a>                    .map(|hit| hit.rect)),
+<a href=#1004 id=1004 data-nosnippet>1004</a>                text_style,
+<a href=#1005 id=1005 data-nosnippet>1005</a>            ),
+<a href=#1006 id=1006 data-nosnippet>1006</a>            PointerTarget::PermissionMode =&gt; (one(hits.permission_mode), text_style),
+<a href=#1007 id=1007 data-nosnippet>1007</a>            PointerTarget::SessionCost =&gt; (one(hits.session_cost), text_style),
+<a href=#1008 id=1008 data-nosnippet>1008</a>            PointerTarget::SessionCache =&gt; (one(hits.session_cache), text_style),
+<a href=#1009 id=1009 data-nosnippet>1009</a>            PointerTarget::ProjectLabel =&gt; (one(hits.project_label), text_style),
+<a href=#1010 id=1010 data-nosnippet>1010</a>            PointerTarget::EventLevelFilter =&gt; (one(hits.event_level_filter), text_style),
+<a href=#1011 id=1011 data-nosnippet>1011</a>            PointerTarget::QueueEntry(index) =&gt; (
+<a href=#1012 id=1012 data-nosnippet>1012</a>                one(hits
+<a href=#1013 id=1013 data-nosnippet>1013</a>                    .queue_entries
+<a href=#1014 id=1014 data-nosnippet>1014</a>                    .iter()
+<a href=#1015 id=1015 data-nosnippet>1015</a>                    .find(|hit| hit.index == index &amp;&amp; hit.recall_seq.is_some())
+<a href=#1016 id=1016 data-nosnippet>1016</a>                    .map(|hit| hit.rect)),
+<a href=#1017 id=1017 data-nosnippet>1017</a>                text_style,
+<a href=#1018 id=1018 data-nosnippet>1018</a>            ),
+<a href=#1019 id=1019 data-nosnippet>1019</a>            <span class="comment">// The whole column lights up, rail and thumb alike, wherever on
+<a href=#1020 id=1020 data-nosnippet>1020</a>            // it the pointer rests.
+<a href=#1021 id=1021 data-nosnippet>1021</a>            </span>PointerTarget::Scrollbar(target) =&gt; (
+<a href=#1022 id=1022 data-nosnippet>1022</a>                one(<span class="kw">match </span>target {
+<a href=#1023 id=1023 data-nosnippet>1023</a>                    ScrollbarTarget::Conversation =&gt; <span class="self">self</span>.scrollbar_geometry,
+<a href=#1024 id=1024 data-nosnippet>1024</a>                    ScrollbarTarget::Input =&gt; hits.input.and_then(|hit| hit.scrollbar),
+<a href=#1025 id=1025 data-nosnippet>1025</a>                }
+<a href=#1026 id=1026 data-nosnippet>1026</a>                .map(|geometry| geometry.track)),
+<a href=#1027 id=1027 data-nosnippet>1027</a>                <span class="self">self</span>.theme.scrollbar_hover(),
+<a href=#1028 id=1028 data-nosnippet>1028</a>            ),
+<a href=#1029 id=1029 data-nosnippet>1029</a>            PointerTarget::TreeExpand(session_id) =&gt; (
+<a href=#1030 id=1030 data-nosnippet>1030</a>                one(hits
+<a href=#1031 id=1031 data-nosnippet>1031</a>                    .tree_rows
+<a href=#1032 id=1032 data-nosnippet>1032</a>                    .iter()
+<a href=#1033 id=1033 data-nosnippet>1033</a>                    .find(|hit| hit.session_id == session_id)
+<a href=#1034 id=1034 data-nosnippet>1034</a>                    .and_then(|hit| hit.expand_rect)),
+<a href=#1035 id=1035 data-nosnippet>1035</a>                fill_style,
+<a href=#1036 id=1036 data-nosnippet>1036</a>            ),
+<a href=#1037 id=1037 data-nosnippet>1037</a>            PointerTarget::TreeRow(session_id) =&gt; (
+<a href=#1038 id=1038 data-nosnippet>1038</a>                one(hits
+<a href=#1039 id=1039 data-nosnippet>1039</a>                    .tree_rows
+<a href=#1040 id=1040 data-nosnippet>1040</a>                    .iter()
+<a href=#1041 id=1041 data-nosnippet>1041</a>                    .find(|hit| hit.session_id == session_id)
+<a href=#1042 id=1042 data-nosnippet>1042</a>                    .map(TreeRowHit::hover_rect)),
+<a href=#1043 id=1043 data-nosnippet>1043</a>                text_style,
+<a href=#1044 id=1044 data-nosnippet>1044</a>            ),
+<a href=#1045 id=1045 data-nosnippet>1045</a>            PointerTarget::PickerInput | PointerTarget::ComposerText =&gt; <span class="kw">return</span>,
+<a href=#1046 id=1046 data-nosnippet>1046</a>        };
+<a href=#1047 id=1047 data-nosnippet>1047</a>        <span class="kw">for </span>rect <span class="kw">in </span>rects {
+<a href=#1048 id=1048 data-nosnippet>1048</a>            patch(frame, rect, style);
+<a href=#1049 id=1049 data-nosnippet>1049</a>        }
+<a href=#1050 id=1050 data-nosnippet>1050</a>    }
+<a href=#1051 id=1051 data-nosnippet>1051</a>}
+<a href=#1052 id=1052 data-nosnippet>1052</a>
+<a href=#1053 id=1053 data-nosnippet>1053</a><span class="doccomment">/// The rect of the `(rect, index)` hit for `index`, if it rendered.
+<a href=#1054 id=1054 data-nosnippet>1054</a></span><span class="kw">fn </span>indexed_rect(hits: <span class="kw-2">&amp;</span>[(Rect, usize)], index: usize) -&gt; <span class="prelude-ty">Option</span>&lt;Rect&gt; {
+<a href=#1055 id=1055 data-nosnippet>1055</a>    hits.iter()
+<a href=#1056 id=1056 data-nosnippet>1056</a>        .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == index)
+<a href=#1057 id=1057 data-nosnippet>1057</a>        .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)
 <a href=#1058 id=1058 data-nosnippet>1058</a>}
-<a href=#1059 id=1059 data-nosnippet>1059</a>
-<a href=#1060 id=1060 data-nosnippet>1060</a><span class="doccomment">/// The rect of the `(rect, index)` hit for `index`, if it rendered.
-<a href=#1061 id=1061 data-nosnippet>1061</a></span><span class="kw">fn </span>indexed_rect(hits: <span class="kw-2">&amp;</span>[(Rect, usize)], index: usize) -&gt; <span class="prelude-ty">Option</span>&lt;Rect&gt; {
-<a href=#1062 id=1062 data-nosnippet>1062</a>    hits.iter()
-<a href=#1063 id=1063 data-nosnippet>1063</a>        .find(|(<span class="kw">_</span>, candidate)| <span class="kw-2">*</span>candidate == index)
-<a href=#1064 id=1064 data-nosnippet>1064</a>        .map(|(rect, <span class="kw">_</span>)| <span class="kw-2">*</span>rect)
-<a href=#1065 id=1065 data-nosnippet>1065</a>}
 </code></pre></div></section></main></body></html>

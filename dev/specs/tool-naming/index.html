@@ -5952,7 +5952,9 @@ corpora stay on disk, replayed only by builds of their own major; a
 <p>Format 5 prefixes the stored cron and webhook IDs: <code>job_id</code> in
 <code>CheckpointReason::CacheExpiry</code> and in cache plans, <code>job_id</code>/<code>webhook_id</code>
 in session cron and webhook records, and thread prompts' event origins
-(<code>engine:cron-&lt;id&gt;</code> and <code>engine:webhook-&lt;id&gt;</code> take the prefixed ID). A
+(<code>engine:cron-&lt;id&gt;</code> and <code>engine:webhook-&lt;id&gt;</code> take the prefixed ID, so an
+origin's slug may hold <code>_</code>), and the <code>cron:&lt;id&gt;</code> and <code>webhook:&lt;id&gt;</code>
+sources of the producer owners the daemon delivers fires and events as. A
 <code>v4_to_v5</code> converter rewrites them, with format-5 golden trees; <code>crons.json</code>,
 <code>webhooks.json</code>, and thread maps store the prefixed IDs too, each store's
 version bumped with the same rewrite at its load (the user's choice of
@@ -5981,7 +5983,9 @@ version bumped with the same rewrite at its load (the user's choice of
    <code>delivery</code>, in <code>session.submit_input</code> too. Event payloads keep theirs.</li>
 <li><strong>Singular namespaces</strong>: one per noun (<code>asset.*</code>, <code>project.*</code>,
    <code>forward.*</code>, <code>share.*</code>, <code>event.*</code>, <code>runtime.*</code>, <code>session.*</code>, <code>cron.*</code>,
-   <code>webhook.*</code>, …).</li>
+   <code>webhook.*</code>, …). The model catalog's <code>runtime.snapshot.get</code> and
+   <code>runtime.changed</code> become <code>catalog.get</code> and <code>catalog.changed</code>, so
+   <code>runtime.changed</code> is the runtimes' (was <code>runtimes.changed</code>).</li>
 <li><strong>Verbs</strong>: <code>mcp.server.edit</code> is <code>update</code>, <code>mcp.server.add</code> <code>create</code>,
    <code>*.remove</code>, <code>machines.forget</code>, and <code>session.background.forget</code> <code>delete</code>;
    <code>session.set_permission_mode</code> joins <code>session.permission.*</code>. <code>get</code> names
@@ -6001,9 +6005,14 @@ version bumped with the same rewrite at its load (the user's choice of
 <code>EventsView::Full</code>.</p>
 <h3 id="62-stored-data">6.2 Stored data<a class="headerlink" href="#62-stored-data" title="Permanent link">&para;</a></h3>
 <p><code>crons.json</code> and <code>webhooks.json</code> keep their own stored types (<code>StoredJob</code>,
-<code>StoredWebhook</code>) and their field names: <code>name</code>, <code>delivery</code>, bare IDs, and
-<code>session</code> stay on disk and are mapped at the wire boundary, as storage
-encodings stay on disk. No store version changes.</p>
+<code>StoredWebhook</code>) and their field names: <code>name</code>, <code>delivery</code>, and <code>session</code>
+stay on disk and are mapped at the wire boundary, as storage encodings
+stay on disk. The IDs are the exception (6.1.1): both stores go to version
+2, which stores the prefixed IDs; a daemon reading a version-1 store
+prefixes its bare IDs in memory, renames <code>webhook-events/&lt;id&gt;/</code> folders to
+the prefixed ID, and writes version 2 at the store's next change. Thread
+maps live inside the jobs and webhooks they belong to and hold no owner
+ID, so they need nothing more.</p>
 <h3 id="63-old-names-in-old-sessions">6.3 Old names in old sessions<a class="headerlink" href="#63-old-names-in-old-sessions" title="Permanent link">&para;</a></h3>
 <p>A stored log keeps the tool names its model called. Readers that key on a
 tool's name for display (the clients' asset cards, subagent rows, goal and

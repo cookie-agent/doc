@@ -5568,7 +5568,7 @@ The TUI's own tests still drive a real <code>server</code> through a dev-depende
 </tr>
 <tr>
 <td><code>client_state</code></td>
-<td>The client state every client shares: <code>StateStore</code> and <code>SessionState</code>, reduced from stored and transient events (attribution, pending and queued lanes, approvals, goal, live tool display deltas), the runtime snapshot revision chain, model display names, and markdown kept renderer-neutral as source plus pulldown-cmark events per top-level block, parsed incrementally while text streams; a client keeps its own rendering of a block in that block's <code>RendererCache</code>. Also the client policy that is not rendering: the session subscription state machine (which returns the <code>events.subscribe</code> requests to send and takes their outcomes back), which trees stay subscribed, session ownership from <code>session.resume</code>, the debounced model-selection draft, the approval list, the permission-mode cycle, the complete content of cut blocks, the retry and redial waits, and the chunked upload. It also holds the rules both clients' panels share, which render nothing: permission, runtime and machine, MCP, provider, configuration, memory, and plugin rows and their requests, the credential projection a provider connect sends, tool header text, and producer and goal row labels. The client drives every timer. Depends only on <code>protocol</code> and plain crates, nothing renders, and it builds for <code>wasm32-unknown-unknown</code>.</td>
+<td>The client state every client shares: <code>StateStore</code> and <code>SessionState</code>, reduced from stored and transient events (attribution, pending and queued lanes, approvals, goal, live tool display deltas), the runtime snapshot revision chain, model display names, and markdown kept renderer-neutral as source plus pulldown-cmark events per top-level block, parsed incrementally while text streams; a client keeps its own rendering of a block in that block's <code>RendererCache</code>. Also the client policy that is not rendering: the session subscription state machine (which returns the <code>event.subscribe</code> requests to send and takes their outcomes back), which trees stay subscribed, session ownership from <code>session.resume</code>, the debounced model-selection draft, the approval list, the permission-mode cycle, the complete content of cut blocks, the retry and redial waits, and the chunked upload. It also holds the rules both clients' panels share, which render nothing: permission, runtime and machine, MCP, provider, configuration, memory, and plugin rows and their requests, the credential projection a provider connect sends, tool header text, and producer and goal row labels. The client drives every timer. Depends only on <code>protocol</code> and plain crates, nothing renders, and it builds for <code>wasm32-unknown-unknown</code>.</td>
 </tr>
 <tr>
 <td><code>plugin_sdk</code></td>
@@ -5672,11 +5672,11 @@ delegating every call to <code>Engine</code>.</p>
   handshake's client identity fixes the connection's origin, which
   <code>ServerContext::client_origin</code> hands to every mutating method.</li>
 <li><strong>Request dispatch.</strong> Incoming requests are correlated by JSON-RPC id and
-  dispatched to the <code>ServerProtocol</code> implementation; <code>runtime.snapshot.get</code>,
+  dispatched to the <code>ServerProtocol</code> implementation; <code>catalog.get</code>,
   <code>provider.connect</code>, and <code>provider.disconnect</code> additionally require a request id.</li>
 <li><strong>Notification demux.</strong> <code>ServerContext::notify</code> queues one JSON-RPC
   notification per connection; the session loop interleaves it with incoming
-  frames. The server implementation uses this for <code>runtime.changed</code>, event
+  frames. The server implementation uses this for <code>catalog.changed</code>, event
   tails, and plugin bus events.</li>
 <li><strong>Shutdown.</strong> A per-connection cancellation token ends the loop and drops
   outstanding state.</li>
@@ -5688,11 +5688,11 @@ handles:</p>
 <li><strong>Request/response correlation</strong> by id, with a bounded command queue and a
   sole ordered delivery channel.</li>
 <li><strong>Notification demux</strong> into <code>ClientDelivery</code> variants: live
-  <code>events.subscription</code>, <code>events.plugin</code>, <code>runtime.changed</code>, and the
-  daemon-wide change notifications (<code>sessions.changed</code>, <code>runtimes.changed</code>,
-  <code>mcp.changed</code>, <code>background.changed</code>, <code>plugins.changed</code>, <code>machines.changed</code>,
+  <code>event.subscription</code>, <code>event.plugin</code>, <code>catalog.changed</code>, and the
+  daemon-wide change notifications (<code>session.changed</code>, <code>runtime.changed</code>,
+  <code>mcp.changed</code>, <code>background.changed</code>, <code>plugin.changed</code>, <code>machine.changed</code>,
   <code>memory.changed</code>).</li>
-<li><strong>Replay and gap recovery.</strong> <code>events.subscribe</code> runs a cursor replay that is
+<li><strong>Replay and gap recovery.</strong> <code>event.subscribe</code> runs a cursor replay that is
   injected into the delivery stream before buffered live notifications; a
   recovery worker re-subscribes with backoff and emits <code>RecoveryFailed</code> when it
   exhausts its attempts. Replays are fetched in pages, and the connection task
@@ -5710,7 +5710,7 @@ handles:</p>
 <code>Server::connect_in_process</code> in the <code>server</code> crate. The TUI, the web page, and
 the CLI use this same <code>protocol::Client</code> directly, with <code>client_state</code> above it
 for the TUI and the web page; there is no per-frontend wrapper.</p>
-<p>Each <code>events.subscribe</code> costs a paged replay and replaces the connection's live
+<p>Each <code>event.subscribe</code> costs a paged replay and replaces the connection's live
 tail for that session, so the TUI subscribes a session at most once per
 connection while that subscription is healthy. Opening, reselecting, or watching
 a session it already follows live only switches the view. What replays a
@@ -5890,7 +5890,7 @@ session and drive the run loop:</p>
     failed instance starts are broadcast by the runtime registry and the MCP
     hub, which merges the global runtime's servers with those coding
     runtimes report; the server turns them into <code>mcp.changed</code> and
-    <code>runtimes.changed</code> notifications that name the affected sessions each
+    <code>runtime.changed</code> notifications that name the affected sessions each
     connection subscribes to.</li>
 </ul>
 <p>Every published tool records which layer or attachment offers it, and the
@@ -6138,9 +6138,9 @@ details.</p>
 an authenticated WebSocket at <code>/ws</code>, client protocol 1 (a client of another
 major is refused; the exact version is in
 <a href="../reference/protocol/">Protocol</a>), <code>handshake</code> first.
-Discovery is a single <code>runtime.snapshot.get</code> call that returns one coherent
-catalog view with one opaque revision. Session events stream through <code>events.subscribe</code>
-and plugin bus events through <code>events.plugin</code>. Raw tool output is not streamed
+Discovery is a single <code>catalog.get</code> call that returns one coherent
+catalog view with one opaque revision. Session events stream through <code>event.subscribe</code>
+and plugin bus events through <code>event.plugin</code>. Raw tool output is not streamed
 to clients: displays come from live-only <code>tool_call_progress</code> and durable
 terminal events, and retained output is read back through artifacts.</p>
 <p>What moved is where the mechanics live: handshake, request/response

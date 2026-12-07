@@ -5586,8 +5586,7 @@ turn from a validated tool result, and the tool name remains payload context.</p
 (currently <code>2</code>, the <code>HISTORY_FORMAT</code> constant of <code>cookie_agent_protocol</code>),
 and the optional <code>short_id</code>, the tree-unique model-facing handle. Events on
 the wire carry whole values whatever the log's format, so a client reads a
-<code>session_created</code> of any format (client protocol 1.63.0); a client before
-1.63.0, which refuses any format but 1, receives <code>history_format: 1</code>.</p>
+<code>session_created</code> of any format.</p>
 <h2 id="reading-a-log">Reading a log<a class="headerlink" href="#reading-a-log" title="Permanent link">&para;</a></h2>
 <p>Writers are strict: every appended record passes validation (bounds, required
 fields, grammar, and the cross-event checks below), including a <code>skippable</code>
@@ -5605,9 +5604,9 @@ build may have written the log. Each line is read on its own:</p>
   record says <code>skippable</code>. Without <code>skippable</code> it is a state event from a
   newer build: the record is skipped with a diagnostic naming its type, and
   the session is <strong>render-only</strong>. It opens and can be viewed and subscribed,
-  but nothing appends to it: <code>run.start</code>, <code>run.steer</code>, <code>session.submit_input</code>,
-  revert, fork, compaction (manual or automatic), title generation, and every
-  other change fail with error code <code>session_requires_newer_engine</code>, and
+  but nothing appends to it: <code>run.start</code>, <code>session.submit_input</code>, revert,
+  fork, compaction (manual or automatic), title generation, and every other
+  change fail with error code <code>session_requires_newer_engine</code>, and
   adopting it repairs nothing.</li>
 <li>Sequence numbers must increase strictly. Gaps are retained and reported,
   one bounded diagnostic per contiguous missing range. <strong>A sequence that does
@@ -5732,7 +5731,18 @@ the additive rules below.</p>
   <code>delegation_reserved</code>, session overlays, and approval grants), <code>webfetch</code>
   is <code>web_fetch</code>, <code>delegate</code> is <code>subagent</code>, and <code>attach</code> is <code>machine</code>, and
   a rule whose action is <code>list_runtimes</code> is gone from its list, since that
-  tool declares no permission. Nothing else changes.</p>
+  tool declares no permission. Nothing else changes.
+- <strong>5</strong> prefixes cron job and webhook IDs (<a href="../../specs/tool-naming/">tool naming</a>
+  section 6.1.1): a bare ID (eight lowercase letters and digits) takes
+  <code>cron_</code> in every <code>job_id</code> member (<code>session_created</code>'s <code>cron</code>, a
+  <code>cache_expiry</code> checkpoint reason) and <code>wh_</code> in every <code>webhook_id</code> member
+  (<code>session_created</code>'s <code>webhook</code>); a producer owner's <code>source</code> of
+  <code>cron:&lt;id&gt;</code> or <code>webhook:&lt;id&gt;</code> becomes <code>cron:cron_&lt;id&gt;</code> or
+  <code>webhook:wh_&lt;id&gt;</code>; and a thread prompt's envelope <code>origin</code>,
+  <code>engine:cron-&lt;id&gt;</code> or <code>engine:webhook-&lt;id&gt;</code>, becomes
+  <code>engine:cron-cron_&lt;id&gt;</code> or <code>engine:webhook-wh_&lt;id&gt;</code>. Nothing else
+  changes. <code>crons.json</code> and <code>webhooks.json</code> go to version 2 with the same
+  rewrite when a daemon reads them.</p>
 <p><code>crates/engine/tests/fixtures/history/&lt;format&gt;/</code> holds session trees recorded
 from scripted runs against fake model providers, with snapshots of what the
 recording build read from them: every session's metadata, usage, events as
@@ -6821,7 +6831,7 @@ list of parts tagged by <code>type</code>: <code>text { text }</code> or
 as files read from the session tree's artifact store, the way tool-emitted user
 messages carry theirs; a missing or damaged artifact becomes a short note. A
 part of a kind this build does not know is kept and never sent to a model.
-The content is what the client submitted (<code>run.start</code>, <code>run.steer</code>,
+The content is what the client submitted (<code>run.start</code>,
 <code>session.submit_input</code>), after any <code>user_before_input</code> transform. A writer
 rejects a file part whose artifact reference is malformed. The artifact a file
 part names stays in the tree's store for as long as an event references it,
@@ -6956,8 +6966,8 @@ summary and its recent messages. The <code>native_window</code> checkpoint, a wi
 without a summary, is read but no longer written. Neither checkpoint path
 rereads files.</p>
 <h2 id="subscriptions">Subscriptions<a class="headerlink" href="#subscriptions" title="Permanent link">&para;</a></h2>
-<p><code>events.subscribe</code> returns retained events after the optional cursor and
-starts <code>events.subscription</code> notifications. With <code>limit</code>, it returns at most
+<p><code>event.subscribe</code> returns retained events after the optional cursor and
+starts <code>event.subscription</code> notifications. With <code>limit</code>, it returns at most
 that many events; when more remain it sets <code>has_more: true</code> and starts no
 notifications, and the client asks again with the last returned <code>seq</code> as the
 cursor. Only the final page (no <code>has_more</code>) subscribes, atomically with its
@@ -6999,7 +7009,7 @@ and goes live like a final page. Its <code>window</code> holds:</p>
   since the latest compaction, and inputs still queued. A client folds them
   before the events, so its state ends where a full replay's would;</li>
 <li><code>older_cursor</code>: the sequence of the answer's first event, which
-  <code>events.page</code> takes as <code>before</code>, or <code>null</code> when the answer starts at the
+  <code>event.page</code> takes as <code>before</code>, or <code>null</code> when the answer starts at the
   beginning of the log;</li>
 <li><code>gap</code>, when the newest run alone is larger than the budget: the answer
   then holds the run's start through its first input, a gap, and the run's
@@ -7027,7 +7037,7 @@ the same sequence for, and adds the answer's: every other event of the
 newer header is the same in the older one. A new header comes whole when
 the page starts at the log's beginning (<code>older_cursor</code> <code>null</code>): it is
 empty.</p>
-<p>To a client of 1.64.0 or newer, the display view sends a tool result's
+<p>The display view sends a tool result's
 display text that repeats its <code>output</code> once: the text of a <code>text</code>,
 <code>markdown</code>, or <code>code</code> block or of a <code>terminal</code> segment, or the <code>lines</code> of a
 <code>file_excerpt</code>, is empty in the event, and the answer's <code>spans</code> lists
@@ -7040,8 +7050,8 @@ Live events and <code>event.read</code> are sent whole.</p>
 client that subscribes a session before <code>session.resume</code> has answered (to
 show it at once) knows from it whether it already follows the tail or has
 a snapshot to subscribe again once the session is its own.</p>
-<p><code>events.unsubscribe</code> ends the connection's live tail for a session: no further
-<code>events.subscription</code> or <code>events.plugin</code> notification for it is sent, and the
+<p><code>event.unsubscribe</code> ends the connection's live tail for a session: no further
+<code>event.subscription</code> or <code>event.plugin</code> notification for it is sent, and the
 shared client drops messages already in flight and stops recovering it until it
 subscribes again. A session no connection has a tail on can be evicted from the
 daemon's memory, so a long-lived client releases sessions it no longer shows.

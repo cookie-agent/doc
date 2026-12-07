@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ShareLifetime"],"fn":["daemon_has_shares","link_address","looks_private","page_base","share_address"]};
+window.SIDEBAR_ITEMS = {"enum":["ShareLifetime"],"fn":["link_address","looks_private","page_base","share_address"]};
