@@ -6499,11 +6499,10 @@ runs stay on that preset. Each later run looks the delegated agent up by ID in
 the live configuration, falling back to the default agent when it is gone.</p>
 <h2 id="internal-agents">Internal agents<a class="headerlink" href="#internal-agents" title="Permanent link">&para;</a></h2>
 <p>The harness runs three internal agents, from the <a href="#official-agents">official agents</a>
-unless you wrote your own. They are tool-less model calls with a
-strict text-only output contract, and they emit their own event family
+unless you wrote your own. They emit their own event family
 (<code>internal_agent_started</code>, <code>internal_agent_finished</code>, ...). Compaction and
-title are stateless; the approval reviewer keeps one conversation per
-session.</p>
+title are stateless, text-only calls. The approval reviewer keeps one
+conversation per session and can use a single <a href="#the-approval-reviewer">read-grant tool</a>.</p>
 <table>
 <thead>
 <tr>
@@ -6645,8 +6644,21 @@ marker. A subagent's conversation opens with its root's user messages up to
 the delegation and each ancestor's instructions, since only the root's
 user messages authorise its calls. Text inside any entry cannot open or
 close a block: every <code>&lt;</code> in it becomes <code>&amp;lt;</code>.</p>
-<p>The reviewer answers <code>{"decision":"allow"|"deny"|"ask","reason":"…"}</code>. The
-one-sentence reason is recorded on the evaluation as <code>rationale</code>, shown to
+<p>For a pending native <code>read</code> of a canonical Unix path, a tool-capable reviewer
+can also answer with its private <code>grant_permission</code> tool instead of JSON. It supplies a literal absolute
+ancestor directory as <code>path</code>, and a one-sentence <code>reason</code>. For example, if the
+task calls for inspecting generated files in <code>/tmp/job-results</code>, the reviewer
+can allow that directory rather than reviewing each file individually. It may
+do so on the first request if the user's task justifies it.</p>
+<p>This approves the current read and covers later canonical reads strictly below
+that directory on the same attached runtime, <strong>only until the run ends</strong>. A
+permission rule change in the session invalidates the grant. It does not apply
+in Ask mode, override an explicit deny, or bypass the loop guard. Writes,
+commands, symlink routes, and files outside the directory keep their usual
+approval checks. The grant is not saved as a permission rule or passed to
+subagents; the approval record notes when it is created and reused.</p>
+<p>Otherwise the reviewer answers <code>{"decision":"allow"|"deny"|"ask","reason":"…"}</code>.
+The one-sentence reason is recorded on the evaluation as <code>rationale</code>, shown to
 you ("The reviewer asks: …" on an escalated call, and in the info row of a
 call resolved without you), and given to the agent on a denial as
 <code>{"kind":"tool_denied","source":"approval_reviewer","reason":…}</code>. A missing
