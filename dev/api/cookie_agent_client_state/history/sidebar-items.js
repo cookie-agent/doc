@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CutState"],"struct":["CutResult","HistoryState"]};
+window.SIDEBAR_ITEMS = {"constant":["PAGE_READS"],"enum":["CutState"],"struct":["CutResult","HistoryState"]};
