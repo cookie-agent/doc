@@ -2073,6 +2073,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../engine/restart_recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Restart Recovery [restart_recovery]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../engine/context_compaction/" class="md-nav__link">
         
   
@@ -2454,10 +2477,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_26" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_27" >
         
           
-          <label class="md-nav__link" for="__nav_9_26" id="__nav_9_26_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_9_27" id="__nav_9_27_label" tabindex="0">
             
   
   
@@ -2470,8 +2493,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_26_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_26">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_27_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_27">
             <span class="md-nav__icon md-icon"></span>
             tui.toml
           </label>
@@ -4512,6 +4535,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#10-implementation-notes-phase-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Implementation notes (phase 1)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5264,6 +5296,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#10-implementation-notes-phase-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Implementation notes (phase 1)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5284,8 +5325,10 @@
 
 
 <h1 id="restart-recovery-and-the-queue-box">Restart recovery and the queue box<a class="headerlink" href="#restart-recovery-and-the-queue-box" title="Permanent link">&para;</a></h1>
-<p>Status: <strong>approved</strong> (2026-12-08), with the user's decisions in
-<a href="#9-decisions">section 9</a>; not yet implemented.</p>
+<p>Status: <strong>phase 1 implemented</strong> (2026-12-08; client protocol 3.0.0, plugin
+protocol 3.0.0), with the user's decisions in <a href="#9-decisions">section 9</a> and
+the implementation notes in <a href="#10-implementation-notes-phase-1">section 10</a>;
+phase 2 (the general queue box and the client UI) is not yet implemented.</p>
 <h2 id="1-problem">1. Problem<a class="headerlink" href="#1-problem" title="Permanent link">&para;</a></h2>
 <p>When the daemon goes down with a run in flight, the run ends in one of two
 ways:</p>
@@ -5559,13 +5602,13 @@ turns the scan off: everything is repaired on first open, and nothing is
 resumed automatically.</p>
 <h2 id="8-protocols-history-and-tests">8. Protocols, history, and tests<a class="headerlink" href="#8-protocols-history-and-tests" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Client protocol (minor):</strong> <code>HeldReason::Restarted { how, background_calls,
+<li><strong>Client protocol (major, 3.0.0; see section 10):</strong> <code>HeldReason::Restarted { how, background_calls,
   subagents }</code> (an open enum, so older clients show "held");
   <code>ProducerOwner::Restart</code>; <code>SessionMeta.queue</code> and <code>session.queue.read</code>
   (section 5); notice dismissal on <code>session.queue.dismiss</code>; the listing's interrupted state as
   <code>SessionMeta.held</code> set to <code>restarted</code> with <code>how: unknown</code> before
   adoption.</li>
-<li><strong>Plugin protocol (minor):</strong> the same event shapes.</li>
+<li><strong>Plugin protocol (major, 3.0.0):</strong> the same event shapes.</li>
 <li><strong>History:</strong> additive events (<code>automatic_runs_held</code> with the new reason,
   and the notice as a producer message), so the history format does not
   change. Queued messages survive by keeping the existing queued-input
@@ -5685,6 +5728,103 @@ crash, and with <code>shutdown()</code> for the clean path):</p>
 </tr>
 </tbody>
 </table>
+<h2 id="10-implementation-notes-phase-1">10. Implementation notes (phase 1)<a class="headerlink" href="#10-implementation-notes-phase-1" title="Permanent link">&para;</a></h2>
+<p>Where the implementation differs from the text above, this section wins.</p>
+<ul>
+<li>
+<p><strong>Client and plugin protocol 3.0.0, not a minor</strong> (the user, 2026-12-08).
+  <code>ProducerOwner</code> was a closed enum, and a reader fails on an event whose
+  known kind holds a value it cannot read, so adding <code>restart</code> breaks every
+  2.x client and plugin: the compatibility checker requires a major. The
+  user chose the major and, in the same bump, made <code>ProducerOwner</code> open: a
+  kind a reader does not know reads as <code>ProducerOwner::Unknown</code> (a
+  <code>#[serde(other)]</code> variant, left out of the schema, which carries
+  <code>x-open</code>), so later owner kinds are minor changes. The wire fields keep
+  their type rather than becoming <code>Open&lt;ProducerOwner&gt;</code>, since no reader
+  passes an owner on that it could not write back; the engine never writes
+  <code>unknown</code>. The 1.38.0 changelog entry, which said older clients read
+  <code>acp_agent</code> as an unknown payload, is corrected.</p>
+</li>
+<li>
+<p><strong>Phase 0</strong> (two engine tests on the unchanged tree, in place of a
+  scratch daemon; a store left mid-run for the crash, <code>shutdown()</code> for the
+  clean path). After a <strong>crash</strong>, the list showed the root <code>running</code> until
+  it was opened. Adopting it appended <code>run_finished</code> <code>interrupted</code> ("daemon
+  restart", origin <code>engine:recovery</code>) and held nothing. The fold voided the
+  queued message with no event, and the steered message the run never
+  reached was lost. After a <strong>clean shutdown</strong> mid-run, the run ended
+  <code>cancelled</code> under <code>engine:model-loop</code> and nothing was held. The queued
+  and steered messages were gone, and the list showed <code>cancelled</code>. On
+  adoption the producer claims were released, and the report the run had
+  claimed and one that arrived during it started a new run at once, which
+  completed without the user's messages.</p>
+</li>
+<li><strong>How a restart's end is told apart.</strong> A crash's run ends <code>interrupted</code>
+  with reason <code>daemon restart</code>, as before. A clean shutdown's cancel is now
+  recorded under the origin <code>engine:shutdown</code> (it was <code>engine:model-loop</code>),
+  so no event gains a field. <code>cookie_agent_protocol::restart_end(origin,
+  outcome)</code> is the one test every reader uses: the queue fold, the run
+  streak, the engine, and <code>client_state</code>.</li>
+<li><strong>Where the hold is recorded.</strong> A clean shutdown records the hold and the
+  notice right after the cancel, on the session's actor, before the store
+  closes. A crash records them when adoption reconciles the dead run. That
+  step also repairs a clean shutdown whose hold failed to land, since it
+  checks the latest run's end and the notice's idempotency key
+  (<code>restart:&lt;run ID&gt;</code>), not how it got there.</li>
+<li><strong>Shutdown cancels runs before it closes admission.</strong> Before, it closed
+  admission first. A run that called into admission in between then failed
+  while it was not yet cancelled, so its end went through the closed
+  admission path and was lost, and the next start repaired it as a crash.
+  Now every active run is cancelled first, then once more after the
+  admission tasks stop.</li>
+<li><strong>The notice's wording.</strong> The shutdown variant says the turn's unfinished
+  tool calls "were interrupted", since a clean shutdown cancels them rather
+  than returning <code>restart_interrupted</code>. The subagent line leaves out "each
+  reported to you as interrupted", which the engine cannot promise for every
+  ending. With nothing killed it ends with "Check where you left off before
+  you go on." The background calls named are those whose job the cut-off
+  run's history left open since the previous restart, read from the log.
+  Subagents are the children still running in their log, or whose latest
+  run a restart ended since the parent's run started.</li>
+<li><strong>One run, in order.</strong> Producer messages are admitted with the notice
+  sorted first. The carried input then follows as one <code>user_input_submitted</code>
+  per message, under the origin of the client that sent it, in the order
+  they were sent (queued and steered interleaved by sequence number). The
+  composer's text comes last. A run a producer starts (Resume) takes the
+  carried input too.</li>
+<li><strong>Carrying the queue.</strong> <code>QueuedInputs</code> gains a <code>carried</code> flag (serde
+  default, so older state files read): a restart's end keeps the entries,
+  and the next <code>run_started</code> takes all of them whatever its
+  <code>client_run_id</code>. The steered inputs the run never reached are the run
+  fold's pending <code>user_input_admitted</code> records, kept on the latest run as
+  <code>carried</code>. The state file version rose to 16. <code>client_state</code> does the
+  same for the composer rows, so clients neither void nor restore them.
+  While the queue is carried, it does not drain on its own.</li>
+<li><strong>A subagent's carried input</strong> is not held, as D7 says, and starts no run
+  on its own: it goes with the run its parent wakes it to.</li>
+<li><strong>The run streak.</strong> A restart's hold and the resume that clears it keep
+  the failure count from before them, and the ended run counts neither way,
+  so a failure of the resumed run counts on from there. Any submitted user
+  input still starts the count over, the carried input included.</li>
+<li><strong>The listing's guess</strong> lives in <code>SessionStore::for_clients</code>, which every
+  list and session read passes through: a root whose entry says <code>running</code>
+  and that this process does not own.</li>
+<li><strong>The scan</strong> (<code>Engine::spawn_restart_scan</code>, started by <code>cookie daemon</code>
+  once it is ready) reads the journals of every month from the window's
+  start onward, not only the two the list keeps. Besides the <code>running</code>
+  roots it adopts, it collects the roots in the window whose entry is held
+  <code>restarted</code>, which a clean shutdown left, so that <code>auto_resume</code> resumes
+  those too. Resumes run concurrently with no limit (D10). The scan reads
+  <code>[restart_recovery]</code> once per start.</li>
+<li><strong>Dismissal.</strong> <code>session.queue.dismiss { session, message }</code> →
+  <code>{ dismissed }</code>. It records <code>producer_message_discarded</code> under the
+  client's origin. It answers <code>dismissed: false</code> for a notice already
+  admitted, claimed, or discarded, and refuses any other message with
+  "only the restart notice can be dismissed". The hold stays.</li>
+<li><strong>Not in phase 1:</strong> <code>SessionMeta.queue</code>, <code>session.queue.read</code>, and every
+  client change beyond the held reason's label and the carried composer
+  rows (the banner, the icon, the dismiss control). These are phase 2.</li>
+</ul>
 
 
 

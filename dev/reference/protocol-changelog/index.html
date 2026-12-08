@@ -2073,6 +2073,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../engine/restart_recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Restart Recovery [restart_recovery]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../engine/context_compaction/" class="md-nav__link">
         
   
@@ -2454,10 +2477,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_26" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_27" >
         
           
-          <label class="md-nav__link" for="__nav_9_26" id="__nav_9_26_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_9_27" id="__nav_9_27_label" tabindex="0">
             
   
   
@@ -2470,8 +2493,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_26_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_26">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_27_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_27">
             <span class="md-nav__icon md-icon"></span>
             tui.toml
           </label>
@@ -2756,6 +2779,15 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#300" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.0.0
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#200" class="md-nav__link">
@@ -6202,6 +6234,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#300" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.0.0
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#200" class="md-nav__link">
     <span class="md-ellipsis">
       2.0.0
@@ -7332,6 +7373,34 @@
 (<code>cookie_agent_protocol::CLIENT_PROTOCOL_VERSION</code>). From 1.0.0 a minor only
 adds and a major breaks; before it, every minor could break the wire (see the
 <a href="../../specs/compatibility-v1/">compatibility spec</a> section 3).</p>
+<h2 id="300">3.0.0<a class="headerlink" href="#300" title="Permanent link">&para;</a></h2>
+<p>A major: clients and plugins of 2.x no longer connect, because events gain a
+producer owner they cannot read. Every 3.x peer has everything 2.0 had.</p>
+<ul>
+<li><strong>Breaking:</strong> <code>ProducerOwner</code> (the <code>producer_owner</code> of
+  <code>producer_message_accepted</code>, <code>producer_message_discarded</code>, and
+  <code>ProducerRegistration</code>) gains <code>restart {}</code>, the engine's restart notice,
+  one per run a daemon restart cut off. <code>ProducerOwner</code> was a closed enum,
+  so a 2.x reader fails on the whole event.</li>
+<li><strong><code>ProducerOwner</code> is open from now on</strong> (<code>x-open</code>): a kind a reader does
+  not know reads as <code>ProducerOwner::Unknown</code>, so a new owner kind is a minor
+  change. A known kind with a malformed body is still an error.</li>
+<li><code>HeldReason::Restarted { how, background_calls, subagents }</code>
+  (<code>type: "restarted"</code>; <code>how</code> is the open enum <code>crash</code>, <code>shutdown</code>, or
+  <code>unknown</code>): a run a daemon restart ended holds its root session. Its
+  resume keeps the failure count from before the restart.</li>
+<li><code>session.queue.dismiss</code> <code>{ session, message }</code> → <code>{ dismissed }</code>:
+  discards a waiting restart notice; any other message is refused.</li>
+<li>A run that ends <code>interrupted</code> with reason <code>daemon restart</code>, or
+  <code>cancelled</code> by the origin <code>engine:shutdown</code>, no longer voids the queued
+  inputs: <code>QueuedInputs</code> carries them, and the next run takes them all.
+  <code>cookie_agent_protocol::restart_end</code> tells such an end apart.</li>
+<li><code>session.list</code> lists a root whose entry says <code>running</code> with no live run
+  as <code>interrupted</code>, held <code>restarted</code> with <code>how: "unknown"</code>.</li>
+</ul>
+<p>See <a href="../protocol/#restart-recovery">Restart recovery</a> and the
+<a href="../../specs/restart-recovery/">spec</a> (phase 1). The plugin protocol is 3.0.0
+too, for the same events.</p>
 <h2 id="200">2.0.0<a class="headerlink" href="#200" title="Permanent link">&para;</a></h2>
 <p>The first major since the freeze: clients of 1.x no longer connect, and
 every 2.x peer has everything 1.x added, so clients drop their 1.x version
@@ -8314,9 +8383,12 @@ gates.</p>
 <li>Work an ACP agent starts on its own (<a href="../../specs/acp-v2/">ACP v2 spec</a>
   sections 6 and 7), such as Claude Code's follow-up after a background
   command, is a run started by a producer message of the new owner
-  <code>acp_agent { agent }</code> (description "Woke on its own"). An older client
-  reads the <code>producer_message_accepted</code> event as an unknown payload. Plugin
-  protocol 1.20.0 carries the owner in events the same way.</li>
+  <code>acp_agent { agent }</code> (description "Woke on its own"). Plugin protocol
+  1.20.0 carries the owner in events the same way. <em>Correction (3.0.0):</em>
+  this said an older client reads such an event as an unknown payload. It
+  does not: <code>ProducerOwner</code> was closed, and a known event whose body a reader
+  cannot read is an error, so a client before 1.38.0 failed on it. The
+  change needed a major; 3.0.0 made <code>ProducerOwner</code> open.</li>
 </ul>
 <h2 id="1370">1.37.0<a class="headerlink" href="#1370" title="Permanent link">&para;</a></h2>
 <ul>

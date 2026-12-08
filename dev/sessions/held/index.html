@@ -2147,6 +2147,29 @@
   
   
     <li class="md-nav__item">
+      <a href="../../engine/restart_recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Restart Recovery [restart_recovery]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../engine/context_compaction/" class="md-nav__link">
         
   
@@ -2528,10 +2551,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_26" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_27" >
         
           
-          <label class="md-nav__link" for="__nav_9_26" id="__nav_9_26_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_9_27" id="__nav_9_27_label" tabindex="0">
             
   
   
@@ -2544,8 +2567,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_26_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9_26">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_27_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_27">
             <span class="md-nav__icon md-icon"></span>
             tui.toml
           </label>
@@ -5186,8 +5209,16 @@ again and again.</p>
   as long as the failures in a row stay within <code>[model_retry]
   standard_retries</code> (3 by default; negative never holds). Past that, the
   session is held, and a push notification says so.</li>
+<li><strong>A daemon restart cut off its run</strong>, by a crash or by a clean shutdown
+  (<code>cookie daemon restart</code>, or stopping the daemon). The session is held so
+  that nothing restarts on its own while background calls and subagents the
+  restart killed may have left things half done, and the agent is told what
+  ended with a restart notice. A crash records the hold when the session is
+  next opened, or at startup when the daemon scans for such sessions; a
+  clean shutdown records it before the daemon stops. A subagent the restart
+  cut off is not held: its parent's notice names it, and the parent decides
+  whether to wake it. See <a href="../../engine/restart_recovery/">Restart recovery</a>.</li>
 </ul>
-<p>A run that a daemon restart interrupted is neither: it resumes as before.</p>
 <h2 id="while-it-is-held">While it is held<a class="headerlink" href="#while-it-is-held" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Nothing starts a run of the session on its own, and goal reminders stop.</li>
@@ -5198,8 +5229,9 @@ again and again.</p>
   fire into it is skipped (<code>session held</code>), and mail from any agent other
   than its parent is refused.</li>
 </ul>
-<p>The transcript records why (<em>Automatic runs held: stopped by you</em> or
-<em>failed 4 times in a row: ...</em>), and the session's line says what waits.
+<p>The transcript records why (<em>Automatic runs held: stopped by you</em>,
+<em>failed 4 times in a row: ...</em>, or <em>interrupted by a daemon restart</em>), and
+the session's line says what waits.
 In the session list a held session sorts with the active ones and shows a
 pause: before its title on the web (red when its runs kept failing, its
 tooltip saying why), and <code>⏸</code> after its title in the TUI.</p>
@@ -5213,7 +5245,13 @@ tooltip saying why), and <code>⏸</code> after its title in the TUI.</p>
   with it.</li>
 <li><strong>A subagent's parent</strong> resumes it by sending it a message.</li>
 </ul>
-<p>Clients use <code>session.held.resume</code> (client protocol 1.34.0); see
+<p>After a restart, that run takes the restart notice first, then the
+messages that waited in the order they arrived, then the messages you had
+queued or steered that the cut-off run never reached, then your new text.
+The notice alone can be dismissed before you resume (<code>session.queue.dismiss</code>);
+everything else goes with the next run.</p>
+<p>Clients use <code>session.held.resume</code> (client protocol 1.34.0) and
+<code>session.queue.dismiss</code> (client protocol 3.0.0); see
 <a href="../../reference/protocol/#held-sessions">Held sessions</a> in the protocol
 reference.</p>
 

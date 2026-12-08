@@ -693,100 +693,103 @@
 <a href=#693 id=693 data-nosnippet>693</a>        }
 <a href=#694 id=694 data-nosnippet>694</a>        <span class="comment">// Why the agent's own work started: never the user's word.
 <a href=#695 id=695 data-nosnippet>695</a>        </span>ProducerOwner::AcpAgent { agent } =&gt; <span class="prelude-val">Some</span>(<span class="macro">format!</span>(<span class="string">"[{agent} started work on its own]"</span>)),
-<a href=#696 id=696 data-nosnippet>696</a>        ProducerOwner::Delegation { .. }
-<a href=#697 id=697 data-nosnippet>697</a>        | ProducerOwner::Goal { .. }
-<a href=#698 id=698 data-nosnippet>698</a>        | ProducerOwner::GoalControl { .. }
-<a href=#699 id=699 data-nosnippet>699</a>        | ProducerOwner::Tool { .. } =&gt; <span class="prelude-val">None</span>,
-<a href=#700 id=700 data-nosnippet>700</a>    }
-<a href=#701 id=701 data-nosnippet>701</a>}
-<a href=#702 id=702 data-nosnippet>702</a>
-<a href=#703 id=703 data-nosnippet>703</a><span class="doccomment">/// The outcome a trajectory entry names for `termination`: `denied` when the
-<a href=#704 id=704 data-nosnippet>704</a>/// call failed as a tool denial, whatever its recorded outcome.
-<a href=#705 id=705 data-nosnippet>705</a></span><span class="kw">fn </span>termination_outcome(termination: <span class="kw-2">&amp;</span>cookie_agent_protocol::ToolCallTermination) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
-<a href=#706 id=706 data-nosnippet>706</a>    <span class="kw">let </span>denied = termination.error.as_ref().is_some_and(|error| {
-<a href=#707 id=707 data-nosnippet>707</a>        serde_json::from_str::&lt;Value&gt;(error.message.as_str())
-<a href=#708 id=708 data-nosnippet>708</a>            .ok()
-<a href=#709 id=709 data-nosnippet>709</a>            .and_then(|value| value.get(<span class="string">"kind"</span>).and_then(Value::as_str).map(str::to_owned))
-<a href=#710 id=710 data-nosnippet>710</a>            .is_some_and(|kind| kind == <span class="string">"tool_denied"</span>)
-<a href=#711 id=711 data-nosnippet>711</a>    });
-<a href=#712 id=712 data-nosnippet>712</a>    <span class="kw">match </span>termination.outcome {
-<a href=#713 id=713 data-nosnippet>713</a>        <span class="kw">_ if </span>denied =&gt; <span class="string">"denied"</span>,
-<a href=#714 id=714 data-nosnippet>714</a>        ToolTerminationOutcome::Completed =&gt; <span class="string">"completed"</span>,
-<a href=#715 id=715 data-nosnippet>715</a>        ToolTerminationOutcome::Failed =&gt; <span class="string">"failed"</span>,
-<a href=#716 id=716 data-nosnippet>716</a>        ToolTerminationOutcome::Cancelled | ToolTerminationOutcome::Interrupted =&gt; <span class="string">"cancelled"</span>,
-<a href=#717 id=717 data-nosnippet>717</a>    }
-<a href=#718 id=718 data-nosnippet>718</a>}
-<a href=#719 id=719 data-nosnippet>719</a>
-<a href=#720 id=720 data-nosnippet>720</a><span class="doccomment">/// A call that ended `outcome` as a trajectory entry, or `None` for a
-<a href=#721 id=721 data-nosnippet>721</a>/// read-only one (section 4.4).
-<a href=#722 id=722 data-nosnippet>722</a></span><span class="kw">fn </span>trajectory_text(call: <span class="kw-2">&amp;</span>CallFacts, outcome: <span class="kw-2">&amp;</span>str) -&gt; <span class="prelude-ty">Option</span>&lt;String&gt; {
-<a href=#723 id=723 data-nosnippet>723</a>    <span class="kw">let </span>name = call.name.as_deref().unwrap_or(<span class="string">"unknown"</span>);
-<a href=#724 id=724 data-nosnippet>724</a>    <span class="kw">if </span>READ_ONLY_TOOLS.contains(<span class="kw-2">&amp;</span>name) {
-<a href=#725 id=725 data-nosnippet>725</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#726 id=726 data-nosnippet>726</a>    }
-<a href=#727 id=727 data-nosnippet>727</a>    <span class="kw">let </span>summary = call
-<a href=#728 id=728 data-nosnippet>728</a>        .arguments
-<a href=#729 id=729 data-nosnippet>729</a>        .as_ref()
-<a href=#730 id=730 data-nosnippet>730</a>        .map(|arguments| summarize_arguments(name, arguments))
-<a href=#731 id=731 data-nosnippet>731</a>        .unwrap_or_default();
-<a href=#732 id=732 data-nosnippet>732</a>    <span class="kw">let </span><span class="kw-2">mut </span>text = <span class="macro">format!</span>(
-<a href=#733 id=733 data-nosnippet>733</a>        <span class="string">"[tool call] {name}{}: {outcome}"</span>,
-<a href=#734 id=734 data-nosnippet>734</a>        source_label(call.source.as_ref())
-<a href=#735 id=735 data-nosnippet>735</a>    );
-<a href=#736 id=736 data-nosnippet>736</a>    <span class="kw">if </span>!summary.is_empty() {
-<a href=#737 id=737 data-nosnippet>737</a>        text.push(<span class="string">'\n'</span>);
-<a href=#738 id=738 data-nosnippet>738</a>        text.push_str(<span class="kw-2">&amp;</span>summary);
-<a href=#739 id=739 data-nosnippet>739</a>    }
-<a href=#740 id=740 data-nosnippet>740</a>    <span class="prelude-val">Some</span>(escape_untrusted(<span class="kw-2">&amp;</span>cap_tokens(<span class="kw-2">&amp;</span>text, TRAJECTORY_TOKEN_CAP)).into_owned())
-<a href=#741 id=741 data-nosnippet>741</a>}
-<a href=#742 id=742 data-nosnippet>742</a>
-<a href=#743 id=743 data-nosnippet>743</a><span class="doccomment">/// A call's arguments as a trajectory entry keeps them (section 4.4): an
-<a href=#744 id=744 data-nosnippet>744</a>/// MCP tool's, like any other tool's, are its canonical argument object,
-<a href=#745 id=745 data-nosnippet>745</a>/// which the entry's cap cuts.
-<a href=#746 id=746 data-nosnippet>746</a>/// `filePath`, `oldString`, and `newString` are the names `read`, `write`,
-<a href=#747 id=747 data-nosnippet>747</a>/// and `edit` took before 2026-11, which a runtime not yet updated still
-<a href=#748 id=748 data-nosnippet>748</a>/// publishes.
-<a href=#749 id=749 data-nosnippet>749</a></span><span class="kw">fn </span>summarize_arguments(name: <span class="kw-2">&amp;</span>str, arguments: <span class="kw-2">&amp;</span>Value) -&gt; String {
-<a href=#750 id=750 data-nosnippet>750</a>    <span class="kw">let </span>string = |key: <span class="kw-2">&amp;</span>str| arguments.get(key).and_then(Value::as_str);
-<a href=#751 id=751 data-nosnippet>751</a>    <span class="kw">let </span>path = || {
-<a href=#752 id=752 data-nosnippet>752</a>        string(<span class="string">"path"</span>)
-<a href=#753 id=753 data-nosnippet>753</a>            .or_else(|| string(<span class="string">"filePath"</span>))
-<a href=#754 id=754 data-nosnippet>754</a>            .unwrap_or(<span class="string">"?"</span>)
-<a href=#755 id=755 data-nosnippet>755</a>            .to_owned()
-<a href=#756 id=756 data-nosnippet>756</a>    };
-<a href=#757 id=757 data-nosnippet>757</a>    <span class="kw">match </span>name {
-<a href=#758 id=758 data-nosnippet>758</a>        <span class="string">"bash" </span><span class="kw">if </span>string(<span class="string">"command"</span>).is_some() =&gt; {
-<a href=#759 id=759 data-nosnippet>759</a>            <span class="macro">format!</span>(<span class="string">"command: {}"</span>, string(<span class="string">"command"</span>).unwrap_or_default())
-<a href=#760 id=760 data-nosnippet>760</a>        }
-<a href=#761 id=761 data-nosnippet>761</a>        <span class="string">"write" </span>=&gt; {
-<a href=#762 id=762 data-nosnippet>762</a>            <span class="kw">let </span>content = string(<span class="string">"content"</span>).unwrap_or_default();
-<a href=#763 id=763 data-nosnippet>763</a>            <span class="macro">format!</span>(
-<a href=#764 id=764 data-nosnippet>764</a>                <span class="string">"path: {} ({} bytes)\n{}"</span>,
-<a href=#765 id=765 data-nosnippet>765</a>                path(),
-<a href=#766 id=766 data-nosnippet>766</a>                content.len(),
-<a href=#767 id=767 data-nosnippet>767</a>                first_lines(content, WRITE_LINES)
-<a href=#768 id=768 data-nosnippet>768</a>            )
-<a href=#769 id=769 data-nosnippet>769</a>        }
-<a href=#770 id=770 data-nosnippet>770</a>        <span class="string">"edit" </span>=&gt; <span class="macro">format!</span>(
-<a href=#771 id=771 data-nosnippet>771</a>            <span class="string">"path: {}\nold:\n{}\nnew:\n{}"</span>,
-<a href=#772 id=772 data-nosnippet>772</a>            path(),
-<a href=#773 id=773 data-nosnippet>773</a>            first_lines(
-<a href=#774 id=774 data-nosnippet>774</a>                string(<span class="string">"old_string"</span>)
-<a href=#775 id=775 data-nosnippet>775</a>                    .or_else(|| string(<span class="string">"oldString"</span>))
-<a href=#776 id=776 data-nosnippet>776</a>                    .unwrap_or_default(),
-<a href=#777 id=777 data-nosnippet>777</a>                EDIT_LINES
-<a href=#778 id=778 data-nosnippet>778</a>            ),
-<a href=#779 id=779 data-nosnippet>779</a>            first_lines(
-<a href=#780 id=780 data-nosnippet>780</a>                string(<span class="string">"new_string"</span>)
-<a href=#781 id=781 data-nosnippet>781</a>                    .or_else(|| string(<span class="string">"newString"</span>))
-<a href=#782 id=782 data-nosnippet>782</a>                    .unwrap_or_default(),
-<a href=#783 id=783 data-nosnippet>783</a>                EDIT_LINES
-<a href=#784 id=784 data-nosnippet>784</a>            )
-<a href=#785 id=785 data-nosnippet>785</a>        ),
-<a href=#786 id=786 data-nosnippet>786</a>        <span class="kw">_ </span>=&gt; canonical_json(arguments).to_string(),
-<a href=#787 id=787 data-nosnippet>787</a>    }
-<a href=#788 id=788 data-nosnippet>788</a>}
-<a href=#789 id=789 data-nosnippet>789</a>
-<a href=#790 id=790 data-nosnippet>790</a><span class="attr">#[cfg(test)]
-<a href=#791 id=791 data-nosnippet>791</a></span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">mod </span>tests;
+<a href=#696 id=696 data-nosnippet>696</a>        <span class="comment">// A kind of owner from a newer build: never the user's word.
+<a href=#697 id=697 data-nosnippet>697</a>        </span>ProducerOwner::Unknown =&gt; <span class="prelude-val">Some</span>(<span class="string">"[message from an unknown producer]"</span>.to_owned()),
+<a href=#698 id=698 data-nosnippet>698</a>        ProducerOwner::Delegation { .. }
+<a href=#699 id=699 data-nosnippet>699</a>        | ProducerOwner::Goal { .. }
+<a href=#700 id=700 data-nosnippet>700</a>        | ProducerOwner::GoalControl { .. }
+<a href=#701 id=701 data-nosnippet>701</a>        | ProducerOwner::Restart {}
+<a href=#702 id=702 data-nosnippet>702</a>        | ProducerOwner::Tool { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#703 id=703 data-nosnippet>703</a>    }
+<a href=#704 id=704 data-nosnippet>704</a>}
+<a href=#705 id=705 data-nosnippet>705</a>
+<a href=#706 id=706 data-nosnippet>706</a><span class="doccomment">/// The outcome a trajectory entry names for `termination`: `denied` when the
+<a href=#707 id=707 data-nosnippet>707</a>/// call failed as a tool denial, whatever its recorded outcome.
+<a href=#708 id=708 data-nosnippet>708</a></span><span class="kw">fn </span>termination_outcome(termination: <span class="kw-2">&amp;</span>cookie_agent_protocol::ToolCallTermination) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
+<a href=#709 id=709 data-nosnippet>709</a>    <span class="kw">let </span>denied = termination.error.as_ref().is_some_and(|error| {
+<a href=#710 id=710 data-nosnippet>710</a>        serde_json::from_str::&lt;Value&gt;(error.message.as_str())
+<a href=#711 id=711 data-nosnippet>711</a>            .ok()
+<a href=#712 id=712 data-nosnippet>712</a>            .and_then(|value| value.get(<span class="string">"kind"</span>).and_then(Value::as_str).map(str::to_owned))
+<a href=#713 id=713 data-nosnippet>713</a>            .is_some_and(|kind| kind == <span class="string">"tool_denied"</span>)
+<a href=#714 id=714 data-nosnippet>714</a>    });
+<a href=#715 id=715 data-nosnippet>715</a>    <span class="kw">match </span>termination.outcome {
+<a href=#716 id=716 data-nosnippet>716</a>        <span class="kw">_ if </span>denied =&gt; <span class="string">"denied"</span>,
+<a href=#717 id=717 data-nosnippet>717</a>        ToolTerminationOutcome::Completed =&gt; <span class="string">"completed"</span>,
+<a href=#718 id=718 data-nosnippet>718</a>        ToolTerminationOutcome::Failed =&gt; <span class="string">"failed"</span>,
+<a href=#719 id=719 data-nosnippet>719</a>        ToolTerminationOutcome::Cancelled | ToolTerminationOutcome::Interrupted =&gt; <span class="string">"cancelled"</span>,
+<a href=#720 id=720 data-nosnippet>720</a>    }
+<a href=#721 id=721 data-nosnippet>721</a>}
+<a href=#722 id=722 data-nosnippet>722</a>
+<a href=#723 id=723 data-nosnippet>723</a><span class="doccomment">/// A call that ended `outcome` as a trajectory entry, or `None` for a
+<a href=#724 id=724 data-nosnippet>724</a>/// read-only one (section 4.4).
+<a href=#725 id=725 data-nosnippet>725</a></span><span class="kw">fn </span>trajectory_text(call: <span class="kw-2">&amp;</span>CallFacts, outcome: <span class="kw-2">&amp;</span>str) -&gt; <span class="prelude-ty">Option</span>&lt;String&gt; {
+<a href=#726 id=726 data-nosnippet>726</a>    <span class="kw">let </span>name = call.name.as_deref().unwrap_or(<span class="string">"unknown"</span>);
+<a href=#727 id=727 data-nosnippet>727</a>    <span class="kw">if </span>READ_ONLY_TOOLS.contains(<span class="kw-2">&amp;</span>name) {
+<a href=#728 id=728 data-nosnippet>728</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#729 id=729 data-nosnippet>729</a>    }
+<a href=#730 id=730 data-nosnippet>730</a>    <span class="kw">let </span>summary = call
+<a href=#731 id=731 data-nosnippet>731</a>        .arguments
+<a href=#732 id=732 data-nosnippet>732</a>        .as_ref()
+<a href=#733 id=733 data-nosnippet>733</a>        .map(|arguments| summarize_arguments(name, arguments))
+<a href=#734 id=734 data-nosnippet>734</a>        .unwrap_or_default();
+<a href=#735 id=735 data-nosnippet>735</a>    <span class="kw">let </span><span class="kw-2">mut </span>text = <span class="macro">format!</span>(
+<a href=#736 id=736 data-nosnippet>736</a>        <span class="string">"[tool call] {name}{}: {outcome}"</span>,
+<a href=#737 id=737 data-nosnippet>737</a>        source_label(call.source.as_ref())
+<a href=#738 id=738 data-nosnippet>738</a>    );
+<a href=#739 id=739 data-nosnippet>739</a>    <span class="kw">if </span>!summary.is_empty() {
+<a href=#740 id=740 data-nosnippet>740</a>        text.push(<span class="string">'\n'</span>);
+<a href=#741 id=741 data-nosnippet>741</a>        text.push_str(<span class="kw-2">&amp;</span>summary);
+<a href=#742 id=742 data-nosnippet>742</a>    }
+<a href=#743 id=743 data-nosnippet>743</a>    <span class="prelude-val">Some</span>(escape_untrusted(<span class="kw-2">&amp;</span>cap_tokens(<span class="kw-2">&amp;</span>text, TRAJECTORY_TOKEN_CAP)).into_owned())
+<a href=#744 id=744 data-nosnippet>744</a>}
+<a href=#745 id=745 data-nosnippet>745</a>
+<a href=#746 id=746 data-nosnippet>746</a><span class="doccomment">/// A call's arguments as a trajectory entry keeps them (section 4.4): an
+<a href=#747 id=747 data-nosnippet>747</a>/// MCP tool's, like any other tool's, are its canonical argument object,
+<a href=#748 id=748 data-nosnippet>748</a>/// which the entry's cap cuts.
+<a href=#749 id=749 data-nosnippet>749</a>/// `filePath`, `oldString`, and `newString` are the names `read`, `write`,
+<a href=#750 id=750 data-nosnippet>750</a>/// and `edit` took before 2026-11, which a runtime not yet updated still
+<a href=#751 id=751 data-nosnippet>751</a>/// publishes.
+<a href=#752 id=752 data-nosnippet>752</a></span><span class="kw">fn </span>summarize_arguments(name: <span class="kw-2">&amp;</span>str, arguments: <span class="kw-2">&amp;</span>Value) -&gt; String {
+<a href=#753 id=753 data-nosnippet>753</a>    <span class="kw">let </span>string = |key: <span class="kw-2">&amp;</span>str| arguments.get(key).and_then(Value::as_str);
+<a href=#754 id=754 data-nosnippet>754</a>    <span class="kw">let </span>path = || {
+<a href=#755 id=755 data-nosnippet>755</a>        string(<span class="string">"path"</span>)
+<a href=#756 id=756 data-nosnippet>756</a>            .or_else(|| string(<span class="string">"filePath"</span>))
+<a href=#757 id=757 data-nosnippet>757</a>            .unwrap_or(<span class="string">"?"</span>)
+<a href=#758 id=758 data-nosnippet>758</a>            .to_owned()
+<a href=#759 id=759 data-nosnippet>759</a>    };
+<a href=#760 id=760 data-nosnippet>760</a>    <span class="kw">match </span>name {
+<a href=#761 id=761 data-nosnippet>761</a>        <span class="string">"bash" </span><span class="kw">if </span>string(<span class="string">"command"</span>).is_some() =&gt; {
+<a href=#762 id=762 data-nosnippet>762</a>            <span class="macro">format!</span>(<span class="string">"command: {}"</span>, string(<span class="string">"command"</span>).unwrap_or_default())
+<a href=#763 id=763 data-nosnippet>763</a>        }
+<a href=#764 id=764 data-nosnippet>764</a>        <span class="string">"write" </span>=&gt; {
+<a href=#765 id=765 data-nosnippet>765</a>            <span class="kw">let </span>content = string(<span class="string">"content"</span>).unwrap_or_default();
+<a href=#766 id=766 data-nosnippet>766</a>            <span class="macro">format!</span>(
+<a href=#767 id=767 data-nosnippet>767</a>                <span class="string">"path: {} ({} bytes)\n{}"</span>,
+<a href=#768 id=768 data-nosnippet>768</a>                path(),
+<a href=#769 id=769 data-nosnippet>769</a>                content.len(),
+<a href=#770 id=770 data-nosnippet>770</a>                first_lines(content, WRITE_LINES)
+<a href=#771 id=771 data-nosnippet>771</a>            )
+<a href=#772 id=772 data-nosnippet>772</a>        }
+<a href=#773 id=773 data-nosnippet>773</a>        <span class="string">"edit" </span>=&gt; <span class="macro">format!</span>(
+<a href=#774 id=774 data-nosnippet>774</a>            <span class="string">"path: {}\nold:\n{}\nnew:\n{}"</span>,
+<a href=#775 id=775 data-nosnippet>775</a>            path(),
+<a href=#776 id=776 data-nosnippet>776</a>            first_lines(
+<a href=#777 id=777 data-nosnippet>777</a>                string(<span class="string">"old_string"</span>)
+<a href=#778 id=778 data-nosnippet>778</a>                    .or_else(|| string(<span class="string">"oldString"</span>))
+<a href=#779 id=779 data-nosnippet>779</a>                    .unwrap_or_default(),
+<a href=#780 id=780 data-nosnippet>780</a>                EDIT_LINES
+<a href=#781 id=781 data-nosnippet>781</a>            ),
+<a href=#782 id=782 data-nosnippet>782</a>            first_lines(
+<a href=#783 id=783 data-nosnippet>783</a>                string(<span class="string">"new_string"</span>)
+<a href=#784 id=784 data-nosnippet>784</a>                    .or_else(|| string(<span class="string">"newString"</span>))
+<a href=#785 id=785 data-nosnippet>785</a>                    .unwrap_or_default(),
+<a href=#786 id=786 data-nosnippet>786</a>                EDIT_LINES
+<a href=#787 id=787 data-nosnippet>787</a>            )
+<a href=#788 id=788 data-nosnippet>788</a>        ),
+<a href=#789 id=789 data-nosnippet>789</a>        <span class="kw">_ </span>=&gt; canonical_json(arguments).to_string(),
+<a href=#790 id=790 data-nosnippet>790</a>    }
+<a href=#791 id=791 data-nosnippet>791</a>}
+<a href=#792 id=792 data-nosnippet>792</a>
+<a href=#793 id=793 data-nosnippet>793</a><span class="attr">#[cfg(test)]
+<a href=#794 id=794 data-nosnippet>794</a></span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">mod </span>tests;
 </code></pre></div></section></main></body></html>
