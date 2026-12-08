@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["assistant_footer","thought_label"]};
+window.SIDEBAR_ITEMS = {"fn":["assistant_footer","assistant_metrics","thought_label"]};
