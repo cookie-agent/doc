@@ -10,516 +10,620 @@
 <a href=#10 id=10 data-nosnippet>10</a>//! click on the open session's row, or on any row's chevron, switches
 <a href=#11 id=11 data-nosnippet>11</a>//! between the two, and the browser remembers the choice per session.
 <a href=#12 id=12 data-nosnippet>12</a>
-<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">use </span>std::collections::HashSet;
+<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">use </span>std::collections::{HashMap, HashSet};
 <a href=#14 id=14 data-nosnippet>14</a>
-<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span>cookie_agent_protocol::{
-<a href=#16 id=16 data-nosnippet>16</a>    SessionId, SessionMeta, SessionOrigin, SessionStatus, SessionTree, ToolCallId,
-<a href=#17 id=17 data-nosnippet>17</a>};
-<a href=#18 id=18 data-nosnippet>18</a>
-<a href=#19 id=19 data-nosnippet>19</a><span class="doccomment">/// The `localStorage` key of whether `session_id`'s tree is expanded.
-<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">pub fn </span>expanded_key(session_id: SessionId) -&gt; String {
-<a href=#21 id=21 data-nosnippet>21</a>    <span class="macro">format!</span>(<span class="string">"cookie.tree:{session_id}"</span>)
-<a href=#22 id=22 data-nosnippet>22</a>}
-<a href=#23 id=23 data-nosnippet>23</a>
-<a href=#24 id=24 data-nosnippet>24</a><span class="doccomment">/// Whether the value stored under [`expanded_key`] expands the tree: only
-<a href=#25 id=25 data-nosnippet>25</a>/// `expanded` does, so a tree starts collapsed.
-<a href=#26 id=26 data-nosnippet>26</a></span><span class="kw">pub fn </span>expanded_from_storage(stored: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;) -&gt; bool {
-<a href=#27 id=27 data-nosnippet>27</a>    stored == <span class="prelude-val">Some</span>(<span class="string">"expanded"</span>)
-<a href=#28 id=28 data-nosnippet>28</a>}
-<a href=#29 id=29 data-nosnippet>29</a>
-<a href=#30 id=30 data-nosnippet>30</a><span class="doccomment">/// One row of the tree.
-<a href=#31 id=31 data-nosnippet>31</a></span><span class="attr">#[derive(Clone, Debug, PartialEq)]
-<a href=#32 id=32 data-nosnippet>32</a></span><span class="kw">pub struct </span>TreeRow {
-<a href=#33 id=33 data-nosnippet>33</a>    <span class="kw">pub </span>session_id: SessionId,
-<a href=#34 id=34 data-nosnippet>34</a>    <span class="kw">pub </span>depth: usize,
-<a href=#35 id=35 data-nosnippet>35</a>    <span class="doccomment">/// The agent's name.
-<a href=#36 id=36 data-nosnippet>36</a>    </span><span class="kw">pub </span>agent: String,
-<a href=#37 id=37 data-nosnippet>37</a>    <span class="doccomment">/// What it was asked: the session's title.
-<a href=#38 id=38 data-nosnippet>38</a>    </span><span class="kw">pub </span>task: String,
-<a href=#39 id=39 data-nosnippet>39</a>    <span class="doccomment">/// The short handle the model refers to it by.
-<a href=#40 id=40 data-nosnippet>40</a>    </span><span class="kw">pub </span>handle: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#41 id=41 data-nosnippet>41</a>    <span class="kw">pub </span>status: SessionStatus,
-<a href=#42 id=42 data-nosnippet>42</a>    <span class="doccomment">/// What its mark shows, as a session row's does.
-<a href=#43 id=43 data-nosnippet>43</a>    </span><span class="kw">pub </span>activity: cookie_agent_client_state::activity::SessionActivity,
-<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">pub </span>has_children: bool,
-<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">pub </span>collapsed: bool,
-<a href=#46 id=46 data-nosnippet>46</a>    <span class="doccomment">/// Shown only to place a running subagent under it: it does not run
-<a href=#47 id=47 data-nosnippet>47</a>    /// itself, and the tree is collapsed.
-<a href=#48 id=48 data-nosnippet>48</a>    </span><span class="kw">pub </span>dimmed: bool,
-<a href=#49 id=49 data-nosnippet>49</a>}
-<a href=#50 id=50 data-nosnippet>50</a>
-<a href=#51 id=51 data-nosnippet>51</a><span class="doccomment">/// The rows of the expanded `tree`, depth first, without the children of
-<a href=#52 id=52 data-nosnippet>52</a>/// the sessions the user folded.
-<a href=#53 id=53 data-nosnippet>53</a></span><span class="kw">pub fn </span>tree_rows(tree: <span class="kw-2">&amp;</span>SessionTree, collapsed: <span class="kw-2">&amp;</span>HashSet&lt;SessionId&gt;) -&gt; Vec&lt;TreeRow&gt; {
-<a href=#54 id=54 data-nosnippet>54</a>    <span class="kw">let </span><span class="kw-2">mut </span>rows = Vec::new();
-<a href=#55 id=55 data-nosnippet>55</a>    push_rows(tree, <span class="number">0</span>, collapsed, <span class="kw-2">&amp;mut </span>rows);
-<a href=#56 id=56 data-nosnippet>56</a>    rows
-<a href=#57 id=57 data-nosnippet>57</a>}
-<a href=#58 id=58 data-nosnippet>58</a>
-<a href=#59 id=59 data-nosnippet>59</a><span class="kw">fn </span>push_rows(
-<a href=#60 id=60 data-nosnippet>60</a>    tree: <span class="kw-2">&amp;</span>SessionTree,
-<a href=#61 id=61 data-nosnippet>61</a>    depth: usize,
-<a href=#62 id=62 data-nosnippet>62</a>    collapsed: <span class="kw-2">&amp;</span>HashSet&lt;SessionId&gt;,
-<a href=#63 id=63 data-nosnippet>63</a>    rows: <span class="kw-2">&amp;mut </span>Vec&lt;TreeRow&gt;,
-<a href=#64 id=64 data-nosnippet>64</a>) {
-<a href=#65 id=65 data-nosnippet>65</a>    <span class="kw">let </span>session_id = tree.session.session_id;
-<a href=#66 id=66 data-nosnippet>66</a>    <span class="kw">let </span>folded = collapsed.contains(<span class="kw-2">&amp;</span>session_id);
-<a href=#67 id=67 data-nosnippet>67</a>    rows.push(row(tree, depth, folded, <span class="bool-val">false</span>));
-<a href=#68 id=68 data-nosnippet>68</a>    <span class="kw">if </span>!folded {
-<a href=#69 id=69 data-nosnippet>69</a>        <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
-<a href=#70 id=70 data-nosnippet>70</a>            push_rows(child, depth + <span class="number">1</span>, collapsed, rows);
-<a href=#71 id=71 data-nosnippet>71</a>        }
-<a href=#72 id=72 data-nosnippet>72</a>    }
-<a href=#73 id=73 data-nosnippet>73</a>}
-<a href=#74 id=74 data-nosnippet>74</a>
-<a href=#75 id=75 data-nosnippet>75</a><span class="kw">fn </span>row(tree: <span class="kw-2">&amp;</span>SessionTree, depth: usize, collapsed: bool, dimmed: bool) -&gt; TreeRow {
-<a href=#76 id=76 data-nosnippet>76</a>    TreeRow {
-<a href=#77 id=77 data-nosnippet>77</a>        session_id: tree.session.session_id,
-<a href=#78 id=78 data-nosnippet>78</a>        depth,
-<a href=#79 id=79 data-nosnippet>79</a>        agent: tree.session.creation_selection.agent.to_string(),
-<a href=#80 id=80 data-nosnippet>80</a>        task: task(<span class="kw-2">&amp;</span>tree.session),
-<a href=#81 id=81 data-nosnippet>81</a>        handle: tree.session.short_id.clone(),
-<a href=#82 id=82 data-nosnippet>82</a>        status: tree.session.status,
-<a href=#83 id=83 data-nosnippet>83</a>        activity: cookie_agent_client_state::activity::session_activity(<span class="kw-2">&amp;</span>tree.session),
-<a href=#84 id=84 data-nosnippet>84</a>        has_children: !tree.children.is_empty(),
-<a href=#85 id=85 data-nosnippet>85</a>        collapsed,
-<a href=#86 id=86 data-nosnippet>86</a>        dimmed,
-<a href=#87 id=87 data-nosnippet>87</a>    }
-<a href=#88 id=88 data-nosnippet>88</a>}
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span>cookie_agent_client_state::rows::session_sort_key;
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span>cookie_agent_protocol::{
+<a href=#17 id=17 data-nosnippet>17</a>    SessionId, SessionMeta, SessionOrigin, SessionStatus, SessionTree, ToolCallId,
+<a href=#18 id=18 data-nosnippet>18</a>};
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// The `localStorage` key of whether `session_id`'s tree is expanded.
+<a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">pub fn </span>expanded_key(session_id: SessionId) -&gt; String {
+<a href=#22 id=22 data-nosnippet>22</a>    <span class="macro">format!</span>(<span class="string">"cookie.tree:{session_id}"</span>)
+<a href=#23 id=23 data-nosnippet>23</a>}
+<a href=#24 id=24 data-nosnippet>24</a>
+<a href=#25 id=25 data-nosnippet>25</a><span class="doccomment">/// Whether the value stored under [`expanded_key`] expands the tree: only
+<a href=#26 id=26 data-nosnippet>26</a>/// `expanded` does, so a tree starts collapsed.
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub fn </span>expanded_from_storage(stored: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;) -&gt; bool {
+<a href=#28 id=28 data-nosnippet>28</a>    stored == <span class="prelude-val">Some</span>(<span class="string">"expanded"</span>)
+<a href=#29 id=29 data-nosnippet>29</a>}
+<a href=#30 id=30 data-nosnippet>30</a>
+<a href=#31 id=31 data-nosnippet>31</a><span class="doccomment">/// One row of the tree.
+<a href=#32 id=32 data-nosnippet>32</a></span><span class="attr">#[derive(Clone, Debug, PartialEq)]
+<a href=#33 id=33 data-nosnippet>33</a></span><span class="kw">pub struct </span>TreeRow {
+<a href=#34 id=34 data-nosnippet>34</a>    <span class="kw">pub </span>session_id: SessionId,
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">pub </span>depth: usize,
+<a href=#36 id=36 data-nosnippet>36</a>    <span class="doccomment">/// The agent's name.
+<a href=#37 id=37 data-nosnippet>37</a>    </span><span class="kw">pub </span>agent: String,
+<a href=#38 id=38 data-nosnippet>38</a>    <span class="doccomment">/// What it was asked: the session's title.
+<a href=#39 id=39 data-nosnippet>39</a>    </span><span class="kw">pub </span>task: String,
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="doccomment">/// The short handle the model refers to it by.
+<a href=#41 id=41 data-nosnippet>41</a>    </span><span class="kw">pub </span>handle: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#42 id=42 data-nosnippet>42</a>    <span class="kw">pub </span>status: SessionStatus,
+<a href=#43 id=43 data-nosnippet>43</a>    <span class="doccomment">/// The timestamp actually used to order this row among its siblings.
+<a href=#44 id=44 data-nosnippet>44</a>    </span><span class="kw">pub </span>sort_time: jiff::Timestamp,
+<a href=#45 id=45 data-nosnippet>45</a>    <span class="doccomment">/// What its mark shows, as a session row's does.
+<a href=#46 id=46 data-nosnippet>46</a>    </span><span class="kw">pub </span>activity: cookie_agent_client_state::activity::SessionActivity,
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="kw">pub </span>has_children: bool,
+<a href=#48 id=48 data-nosnippet>48</a>    <span class="kw">pub </span>collapsed: bool,
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="doccomment">/// Shown only to place a running subagent under it: it does not run
+<a href=#50 id=50 data-nosnippet>50</a>    /// itself, and the tree is collapsed.
+<a href=#51 id=51 data-nosnippet>51</a>    </span><span class="kw">pub </span>dimmed: bool,
+<a href=#52 id=52 data-nosnippet>52</a>}
+<a href=#53 id=53 data-nosnippet>53</a>
+<a href=#54 id=54 data-nosnippet>54</a><span class="doccomment">/// The metadata and unread hold the sidebar orders and draws its rows by.
+<a href=#55 id=55 data-nosnippet>55</a>/// The viewed tree also has the daemon's announcements since its last read.
+<a href=#56 id=56 data-nosnippet>56</a></span><span class="attr">#[derive(Clone, Copy, Default)]
+<a href=#57 id=57 data-nosnippet>57</a></span><span class="kw">pub struct </span>TreeOrder&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="kw">pub </span>held_unread: <span class="prelude-ty">Option</span>&lt;SessionId&gt;,
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">pub </span>live_metas: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>HashMap&lt;SessionId, SessionMeta&gt;&gt;,
+<a href=#60 id=60 data-nosnippet>60</a>}
+<a href=#61 id=61 data-nosnippet>61</a>
+<a href=#62 id=62 data-nosnippet>62</a><span class="kw">impl </span>TreeOrder&lt;<span class="lifetime">'_</span>&gt; {
+<a href=#63 id=63 data-nosnippet>63</a>    <span class="kw">fn </span>live_meta(<span class="kw-2">&amp;</span><span class="self">self</span>, snapshot: <span class="kw-2">&amp;</span>SessionMeta) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>SessionMeta&gt; {
+<a href=#64 id=64 data-nosnippet>64</a>        <span class="self">self</span>.live_metas
+<a href=#65 id=65 data-nosnippet>65</a>            .and_then(|metas| metas.get(<span class="kw-2">&amp;</span>snapshot.session_id))
+<a href=#66 id=66 data-nosnippet>66</a>            .filter(|live| live.last_event_seq &gt;= snapshot.last_event_seq)
+<a href=#67 id=67 data-nosnippet>67</a>    }
+<a href=#68 id=68 data-nosnippet>68</a>
+<a href=#69 id=69 data-nosnippet>69</a>    <span class="kw">fn </span>meta&lt;<span class="lifetime">'a</span>&gt;(<span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>, tree: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionTree) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionMeta {
+<a href=#70 id=70 data-nosnippet>70</a>        <span class="self">self</span>.live_meta(<span class="kw-2">&amp;</span>tree.session).unwrap_or(<span class="kw-2">&amp;</span>tree.session)
+<a href=#71 id=71 data-nosnippet>71</a>    }
+<a href=#72 id=72 data-nosnippet>72</a>
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="doccomment">/// Keep live metadata as the viewed tree becomes a cached row tree,
+<a href=#74 id=74 data-nosnippet>74</a>    /// where it will no longer have the viewed tree's announcements.
+<a href=#75 id=75 data-nosnippet>75</a>    </span><span class="kw">pub fn </span>retain_live_metas(<span class="self">self</span>, tree: <span class="kw-2">&amp;mut </span>SessionTree) {
+<a href=#76 id=76 data-nosnippet>76</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(live) = <span class="self">self</span>.live_meta(<span class="kw-2">&amp;</span>tree.session) {
+<a href=#77 id=77 data-nosnippet>77</a>            tree.session = live.clone();
+<a href=#78 id=78 data-nosnippet>78</a>        }
+<a href=#79 id=79 data-nosnippet>79</a>        <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;mut </span>tree.children {
+<a href=#80 id=80 data-nosnippet>80</a>            <span class="self">self</span>.retain_live_metas(child);
+<a href=#81 id=81 data-nosnippet>81</a>        }
+<a href=#82 id=82 data-nosnippet>82</a>    }
+<a href=#83 id=83 data-nosnippet>83</a>
+<a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">fn </span>children&lt;<span class="lifetime">'a</span>&gt;(<span class="kw-2">&amp;</span><span class="lifetime">'a </span><span class="self">self</span>, tree: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionTree) -&gt; Vec&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionTree&gt; {
+<a href=#85 id=85 data-nosnippet>85</a>        <span class="kw">let </span><span class="kw-2">mut </span>children = tree.children.iter().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#86 id=86 data-nosnippet>86</a>        children.sort_by_key(|child| session_sort_key(<span class="self">self</span>.meta(child), <span class="self">self</span>.held_unread));
+<a href=#87 id=87 data-nosnippet>87</a>        children
+<a href=#88 id=88 data-nosnippet>88</a>    }
 <a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a><span class="doccomment">/// The rows of the collapsed `tree`, depth first: the subagents that run
-<a href=#91 id=91 data-nosnippet>91</a>/// and `viewed` (the session the page shows), each under its ancestors,
-<a href=#92 id=92 data-nosnippet>92</a>/// which are dimmed unless they run (or are viewed) too. The root's row is
-<a href=#93 id=93 data-nosnippet>93</a>/// first when anything shows; nothing shows when nothing runs.
-<a href=#94 id=94 data-nosnippet>94</a></span><span class="kw">pub fn </span>running_rows(tree: <span class="kw-2">&amp;</span>SessionTree, viewed: <span class="prelude-ty">Option</span>&lt;SessionId&gt;) -&gt; Vec&lt;TreeRow&gt; {
-<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">let </span><span class="kw-2">mut </span>rows = Vec::new();
-<a href=#96 id=96 data-nosnippet>96</a>    push_running(tree, <span class="number">0</span>, viewed, <span class="kw-2">&amp;mut </span>rows);
-<a href=#97 id=97 data-nosnippet>97</a>    rows
-<a href=#98 id=98 data-nosnippet>98</a>}
-<a href=#99 id=99 data-nosnippet>99</a>
-<a href=#100 id=100 data-nosnippet>100</a><span class="doccomment">/// Pushes `tree`'s rows when it, or a session below it, runs or is
-<a href=#101 id=101 data-nosnippet>101</a>/// viewed; whether it pushed any.
-<a href=#102 id=102 data-nosnippet>102</a></span><span class="kw">fn </span>push_running(
-<a href=#103 id=103 data-nosnippet>103</a>    tree: <span class="kw-2">&amp;</span>SessionTree,
-<a href=#104 id=104 data-nosnippet>104</a>    depth: usize,
-<a href=#105 id=105 data-nosnippet>105</a>    viewed: <span class="prelude-ty">Option</span>&lt;SessionId&gt;,
-<a href=#106 id=106 data-nosnippet>106</a>    rows: <span class="kw-2">&amp;mut </span>Vec&lt;TreeRow&gt;,
-<a href=#107 id=107 data-nosnippet>107</a>) -&gt; bool {
-<a href=#108 id=108 data-nosnippet>108</a>    <span class="kw">let </span>at = rows.len();
-<a href=#109 id=109 data-nosnippet>109</a>    <span class="kw">let </span>shown_below = tree.children.iter().fold(Vec::new(), |<span class="kw-2">mut </span>below, child| {
-<a href=#110 id=110 data-nosnippet>110</a>        push_running(child, depth + <span class="number">1</span>, viewed, <span class="kw-2">&amp;mut </span>below);
-<a href=#111 id=111 data-nosnippet>111</a>        below
-<a href=#112 id=112 data-nosnippet>112</a>    });
-<a href=#113 id=113 data-nosnippet>113</a>    <span class="comment">// The root's own state does not count: its row is the session's.
-<a href=#114 id=114 data-nosnippet>114</a>    </span><span class="kw">let </span>shown_itself = depth &gt; <span class="number">0
-<a href=#115 id=115 data-nosnippet>115</a>        </span>&amp;&amp; (tree.session.status == SessionStatus::Running
-<a href=#116 id=116 data-nosnippet>116</a>            || viewed == <span class="prelude-val">Some</span>(tree.session.session_id));
-<a href=#117 id=117 data-nosnippet>117</a>    <span class="kw">if </span>!shown_itself &amp;&amp; shown_below.is_empty() {
-<a href=#118 id=118 data-nosnippet>118</a>        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#119 id=119 data-nosnippet>119</a>    }
-<a href=#120 id=120 data-nosnippet>120</a>    rows.insert(at, row(tree, depth, <span class="bool-val">false</span>, !shown_itself &amp;&amp; depth &gt; <span class="number">0</span>));
-<a href=#121 id=121 data-nosnippet>121</a>    rows.extend(shown_below);
-<a href=#122 id=122 data-nosnippet>122</a>    <span class="bool-val">true
-<a href=#123 id=123 data-nosnippet>123</a></span>}
-<a href=#124 id=124 data-nosnippet>124</a>
-<a href=#125 id=125 data-nosnippet>125</a><span class="kw">fn </span>task(session: <span class="kw-2">&amp;</span>SessionMeta) -&gt; String {
-<a href=#126 id=126 data-nosnippet>126</a>    session
-<a href=#127 id=127 data-nosnippet>127</a>        .title
-<a href=#128 id=128 data-nosnippet>128</a>        .as_ref()
-<a href=#129 id=129 data-nosnippet>129</a>        .map_or_else(|| <span class="string">"untitled"</span>.to_owned(), ToString::to_string)
-<a href=#130 id=130 data-nosnippet>130</a>}
+<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">fn </span>row(<span class="kw-2">&amp;</span><span class="self">self</span>, tree: <span class="kw-2">&amp;</span>SessionTree, depth: usize, collapsed: bool, dimmed: bool) -&gt; TreeRow {
+<a href=#91 id=91 data-nosnippet>91</a>        <span class="kw">let </span>session = <span class="self">self</span>.meta(tree);
+<a href=#92 id=92 data-nosnippet>92</a>        <span class="kw">let </span>(<span class="kw">_</span>, std::cmp::Reverse(sort_time)) = session_sort_key(session, <span class="self">self</span>.held_unread);
+<a href=#93 id=93 data-nosnippet>93</a>        TreeRow {
+<a href=#94 id=94 data-nosnippet>94</a>            session_id: session.session_id,
+<a href=#95 id=95 data-nosnippet>95</a>            depth,
+<a href=#96 id=96 data-nosnippet>96</a>            agent: session.creation_selection.agent.to_string(),
+<a href=#97 id=97 data-nosnippet>97</a>            task: task(session),
+<a href=#98 id=98 data-nosnippet>98</a>            handle: session.short_id.clone(),
+<a href=#99 id=99 data-nosnippet>99</a>            status: session.status,
+<a href=#100 id=100 data-nosnippet>100</a>            sort_time,
+<a href=#101 id=101 data-nosnippet>101</a>            activity: cookie_agent_client_state::activity::session_activity(session),
+<a href=#102 id=102 data-nosnippet>102</a>            has_children: !tree.children.is_empty(),
+<a href=#103 id=103 data-nosnippet>103</a>            collapsed,
+<a href=#104 id=104 data-nosnippet>104</a>            dimmed,
+<a href=#105 id=105 data-nosnippet>105</a>        }
+<a href=#106 id=106 data-nosnippet>106</a>    }
+<a href=#107 id=107 data-nosnippet>107</a>
+<a href=#108 id=108 data-nosnippet>108</a>    <span class="doccomment">/// The rows of the expanded `tree`, depth first, without the children
+<a href=#109 id=109 data-nosnippet>109</a>    /// of the sessions the user folded.
+<a href=#110 id=110 data-nosnippet>110</a>    </span><span class="kw">pub fn </span>tree_rows(<span class="self">self</span>, tree: <span class="kw-2">&amp;</span>SessionTree, collapsed: <span class="kw-2">&amp;</span>HashSet&lt;SessionId&gt;) -&gt; Vec&lt;TreeRow&gt; {
+<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw">let </span><span class="kw-2">mut </span>rows = Vec::new();
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="self">self</span>.push_rows(tree, <span class="number">0</span>, collapsed, <span class="kw-2">&amp;mut </span>rows);
+<a href=#113 id=113 data-nosnippet>113</a>        rows
+<a href=#114 id=114 data-nosnippet>114</a>    }
+<a href=#115 id=115 data-nosnippet>115</a>
+<a href=#116 id=116 data-nosnippet>116</a>    <span class="kw">fn </span>push_rows(
+<a href=#117 id=117 data-nosnippet>117</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#118 id=118 data-nosnippet>118</a>        tree: <span class="kw-2">&amp;</span>SessionTree,
+<a href=#119 id=119 data-nosnippet>119</a>        depth: usize,
+<a href=#120 id=120 data-nosnippet>120</a>        collapsed: <span class="kw-2">&amp;</span>HashSet&lt;SessionId&gt;,
+<a href=#121 id=121 data-nosnippet>121</a>        rows: <span class="kw-2">&amp;mut </span>Vec&lt;TreeRow&gt;,
+<a href=#122 id=122 data-nosnippet>122</a>    ) {
+<a href=#123 id=123 data-nosnippet>123</a>        <span class="kw">let </span>folded = collapsed.contains(<span class="kw-2">&amp;</span>tree.session.session_id);
+<a href=#124 id=124 data-nosnippet>124</a>        rows.push(<span class="self">self</span>.row(tree, depth, folded, <span class="bool-val">false</span>));
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="kw">if </span>!folded {
+<a href=#126 id=126 data-nosnippet>126</a>            <span class="kw">for </span>child <span class="kw">in </span><span class="self">self</span>.children(tree) {
+<a href=#127 id=127 data-nosnippet>127</a>                <span class="self">self</span>.push_rows(child, depth + <span class="number">1</span>, collapsed, rows);
+<a href=#128 id=128 data-nosnippet>128</a>            }
+<a href=#129 id=129 data-nosnippet>129</a>        }
+<a href=#130 id=130 data-nosnippet>130</a>    }
 <a href=#131 id=131 data-nosnippet>131</a>
-<a href=#132 id=132 data-nosnippet>132</a><span class="doccomment">/// A subagent's name in the title bar: its agent and its task.
-<a href=#133 id=133 data-nosnippet>133</a></span><span class="kw">pub fn </span>subagent_label(session: <span class="kw-2">&amp;</span>SessionMeta) -&gt; String {
-<a href=#134 id=134 data-nosnippet>134</a>    <span class="macro">format!</span>(<span class="string">"{}: {}"</span>, session.creation_selection.agent, task(session))
-<a href=#135 id=135 data-nosnippet>135</a>}
-<a href=#136 id=136 data-nosnippet>136</a>
-<a href=#137 id=137 data-nosnippet>137</a><span class="doccomment">/// The sessions from `tree`'s root down to `session_id`, both included;
-<a href=#138 id=138 data-nosnippet>138</a>/// empty when the tree does not hold it.
-<a href=#139 id=139 data-nosnippet>139</a></span><span class="kw">pub fn </span>path(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; Vec&lt;<span class="kw-2">&amp;</span>SessionMeta&gt; {
-<a href=#140 id=140 data-nosnippet>140</a>    <span class="kw">if </span>tree.session.session_id == session_id {
-<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">return </span><span class="macro">vec!</span>[<span class="kw-2">&amp;</span>tree.session];
-<a href=#142 id=142 data-nosnippet>142</a>    }
-<a href=#143 id=143 data-nosnippet>143</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
-<a href=#144 id=144 data-nosnippet>144</a>        <span class="kw">let </span><span class="kw-2">mut </span>below = path(child, session_id);
-<a href=#145 id=145 data-nosnippet>145</a>        <span class="kw">if </span>!below.is_empty() {
-<a href=#146 id=146 data-nosnippet>146</a>            below.insert(<span class="number">0</span>, <span class="kw-2">&amp;</span>tree.session);
-<a href=#147 id=147 data-nosnippet>147</a>            <span class="kw">return </span>below;
-<a href=#148 id=148 data-nosnippet>148</a>        }
-<a href=#149 id=149 data-nosnippet>149</a>    }
-<a href=#150 id=150 data-nosnippet>150</a>    Vec::new()
-<a href=#151 id=151 data-nosnippet>151</a>}
-<a href=#152 id=152 data-nosnippet>152</a>
-<a href=#153 id=153 data-nosnippet>153</a><span class="doccomment">/// The subagents `parent` started, by the delegate call that started each.
-<a href=#154 id=154 data-nosnippet>154</a></span><span class="kw">pub fn </span>delegates_of(tree: <span class="kw-2">&amp;</span>SessionTree, parent: SessionId) -&gt; Vec&lt;(ToolCallId, <span class="kw-2">&amp;</span>SessionMeta)&gt; {
-<a href=#155 id=155 data-nosnippet>155</a>    <span class="kw">let </span><span class="kw-2">mut </span>found = Vec::new();
-<a href=#156 id=156 data-nosnippet>156</a>    collect_delegates(tree, parent, <span class="kw-2">&amp;mut </span>found);
-<a href=#157 id=157 data-nosnippet>157</a>    found
-<a href=#158 id=158 data-nosnippet>158</a>}
-<a href=#159 id=159 data-nosnippet>159</a>
-<a href=#160 id=160 data-nosnippet>160</a><span class="kw">fn </span>collect_delegates&lt;<span class="lifetime">'a</span>&gt;(
-<a href=#161 id=161 data-nosnippet>161</a>    tree: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionTree,
-<a href=#162 id=162 data-nosnippet>162</a>    parent: SessionId,
-<a href=#163 id=163 data-nosnippet>163</a>    found: <span class="kw-2">&amp;mut </span>Vec&lt;(ToolCallId, <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionMeta)&gt;,
-<a href=#164 id=164 data-nosnippet>164</a>) {
-<a href=#165 id=165 data-nosnippet>165</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
-<a href=#166 id=166 data-nosnippet>166</a>        <span class="kw">if let </span>SessionOrigin::Delegated {
-<a href=#167 id=167 data-nosnippet>167</a>            parent_session_id,
-<a href=#168 id=168 data-nosnippet>168</a>            parent_tool_call_id,
-<a href=#169 id=169 data-nosnippet>169</a>            ..
-<a href=#170 id=170 data-nosnippet>170</a>        } = <span class="kw-2">&amp;</span>child.session.origin
-<a href=#171 id=171 data-nosnippet>171</a>            &amp;&amp; <span class="kw-2">*</span>parent_session_id == parent
-<a href=#172 id=172 data-nosnippet>172</a>        {
-<a href=#173 id=173 data-nosnippet>173</a>            found.push((<span class="kw-2">*</span>parent_tool_call_id, <span class="kw-2">&amp;</span>child.session));
-<a href=#174 id=174 data-nosnippet>174</a>        }
-<a href=#175 id=175 data-nosnippet>175</a>        collect_delegates(child, parent, found);
-<a href=#176 id=176 data-nosnippet>176</a>    }
-<a href=#177 id=177 data-nosnippet>177</a>}
-<a href=#178 id=178 data-nosnippet>178</a>
-<a href=#179 id=179 data-nosnippet>179</a><span class="doccomment">/// What a running subagent is doing, as a delegate call's row says it.
-<a href=#180 id=180 data-nosnippet>180</a></span><span class="attr">#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-<a href=#181 id=181 data-nosnippet>181</a></span><span class="kw">pub enum </span>Activity {
-<a href=#182 id=182 data-nosnippet>182</a>    <span class="doccomment">/// An agent's question waits for the user's answer.
-<a href=#183 id=183 data-nosnippet>183</a>    </span>WaitingForAnswer,
-<a href=#184 id=184 data-nosnippet>184</a>    WaitingForApproval,
-<a href=#185 id=185 data-nosnippet>185</a>    <span class="doccomment">/// Running a tool call.
-<a href=#186 id=186 data-nosnippet>186</a>    </span>RunningTool,
-<a href=#187 id=187 data-nosnippet>187</a>    <span class="doccomment">/// Its model is answering.
-<a href=#188 id=188 data-nosnippet>188</a>    </span>Thinking,
-<a href=#189 id=189 data-nosnippet>189</a>}
-<a href=#190 id=190 data-nosnippet>190</a>
-<a href=#191 id=191 data-nosnippet>191</a><span class="kw">impl </span>Activity {
-<a href=#192 id=192 data-nosnippet>192</a>    <span class="doccomment">/// What the subagent's session state says it does: a question waiting
-<a href=#193 id=193 data-nosnippet>193</a>    /// for the user outranks an approval, which outranks a running tool,
-<a href=#194 id=194 data-nosnippet>194</a>    /// which outranks the run itself. `None` for a subagent that is not
-<a href=#195 id=195 data-nosnippet>195</a>    /// running.
-<a href=#196 id=196 data-nosnippet>196</a>    </span><span class="kw">pub fn </span>of(
-<a href=#197 id=197 data-nosnippet>197</a>        running: bool,
-<a href=#198 id=198 data-nosnippet>198</a>        tool_running: bool,
-<a href=#199 id=199 data-nosnippet>199</a>        approval_waiting: bool,
-<a href=#200 id=200 data-nosnippet>200</a>        question_waiting: bool,
-<a href=#201 id=201 data-nosnippet>201</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#202 id=202 data-nosnippet>202</a>        <span class="kw">if </span>question_waiting {
-<a href=#203 id=203 data-nosnippet>203</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::WaitingForAnswer)
-<a href=#204 id=204 data-nosnippet>204</a>        } <span class="kw">else if </span>approval_waiting {
-<a href=#205 id=205 data-nosnippet>205</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::WaitingForApproval)
-<a href=#206 id=206 data-nosnippet>206</a>        } <span class="kw">else if </span>tool_running {
-<a href=#207 id=207 data-nosnippet>207</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::RunningTool)
-<a href=#208 id=208 data-nosnippet>208</a>        } <span class="kw">else if </span>running {
-<a href=#209 id=209 data-nosnippet>209</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::Thinking)
-<a href=#210 id=210 data-nosnippet>210</a>        } <span class="kw">else </span>{
-<a href=#211 id=211 data-nosnippet>211</a>            <span class="prelude-val">None
-<a href=#212 id=212 data-nosnippet>212</a>        </span>}
-<a href=#213 id=213 data-nosnippet>213</a>    }
-<a href=#214 id=214 data-nosnippet>214</a>
-<a href=#215 id=215 data-nosnippet>215</a>    <span class="kw">pub const fn </span>label(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
-<a href=#216 id=216 data-nosnippet>216</a>        <span class="kw">match </span><span class="self">self </span>{
-<a href=#217 id=217 data-nosnippet>217</a>            <span class="self">Self</span>::WaitingForAnswer =&gt; <span class="string">"waiting for your answer"</span>,
-<a href=#218 id=218 data-nosnippet>218</a>            <span class="self">Self</span>::WaitingForApproval =&gt; <span class="string">"waiting for approval"</span>,
-<a href=#219 id=219 data-nosnippet>219</a>            <span class="self">Self</span>::RunningTool =&gt; <span class="string">"running a tool"</span>,
-<a href=#220 id=220 data-nosnippet>220</a>            <span class="self">Self</span>::Thinking =&gt; <span class="string">"thinking"</span>,
-<a href=#221 id=221 data-nosnippet>221</a>        }
-<a href=#222 id=222 data-nosnippet>222</a>    }
-<a href=#223 id=223 data-nosnippet>223</a>}
-<a href=#224 id=224 data-nosnippet>224</a>
-<a href=#225 id=225 data-nosnippet>225</a><span class="doccomment">/// The metadata of `session_id` in `tree`.
-<a href=#226 id=226 data-nosnippet>226</a></span><span class="kw">pub fn </span>find(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>SessionMeta&gt; {
-<a href=#227 id=227 data-nosnippet>227</a>    <span class="kw">if </span>tree.session.session_id == session_id {
-<a href=#228 id=228 data-nosnippet>228</a>        <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>tree.session);
-<a href=#229 id=229 data-nosnippet>229</a>    }
-<a href=#230 id=230 data-nosnippet>230</a>    tree.children
-<a href=#231 id=231 data-nosnippet>231</a>        .iter()
-<a href=#232 id=232 data-nosnippet>232</a>        .find_map(|child| find(child, session_id))
-<a href=#233 id=233 data-nosnippet>233</a>}
-<a href=#234 id=234 data-nosnippet>234</a>
-<a href=#235 id=235 data-nosnippet>235</a><span class="doccomment">/// Whether `session_id` is `tree`'s root or one of its descendants.
-<a href=#236 id=236 data-nosnippet>236</a></span><span class="kw">pub fn </span>contains(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; bool {
-<a href=#237 id=237 data-nosnippet>237</a>    tree.session.session_id == session_id
-<a href=#238 id=238 data-nosnippet>238</a>        || tree
-<a href=#239 id=239 data-nosnippet>239</a>            .children
-<a href=#240 id=240 data-nosnippet>240</a>            .iter()
-<a href=#241 id=241 data-nosnippet>241</a>            .any(|child| contains(child, session_id))
-<a href=#242 id=242 data-nosnippet>242</a>}
-<a href=#243 id=243 data-nosnippet>243</a>
-<a href=#244 id=244 data-nosnippet>244</a><span class="doccomment">/// Pushes the ID of `tree`'s root and of every descendant onto `ids`.
-<a href=#245 id=245 data-nosnippet>245</a></span><span class="kw">pub fn </span>collect_session_ids(tree: <span class="kw-2">&amp;</span>SessionTree, ids: <span class="kw-2">&amp;mut </span>Vec&lt;SessionId&gt;) {
-<a href=#246 id=246 data-nosnippet>246</a>    ids.push(tree.session.session_id);
-<a href=#247 id=247 data-nosnippet>247</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
-<a href=#248 id=248 data-nosnippet>248</a>        collect_session_ids(child, ids);
-<a href=#249 id=249 data-nosnippet>249</a>    }
-<a href=#250 id=250 data-nosnippet>250</a>}
-<a href=#251 id=251 data-nosnippet>251</a>
-<a href=#252 id=252 data-nosnippet>252</a><span class="attr">#[cfg(test)]
-<a href=#253 id=253 data-nosnippet>253</a></span><span class="kw">mod </span>tests {
-<a href=#254 id=254 data-nosnippet>254</a>    <span class="kw">use </span>std::collections::HashSet;
-<a href=#255 id=255 data-nosnippet>255</a>
-<a href=#256 id=256 data-nosnippet>256</a>    <span class="kw">use </span>cookie_agent_protocol::{SessionId, SessionMeta, SessionStatus, SessionTree};
-<a href=#257 id=257 data-nosnippet>257</a>
-<a href=#258 id=258 data-nosnippet>258</a>    <span class="kw">use super</span>::{
-<a href=#259 id=259 data-nosnippet>259</a>        Activity, contains, delegates_of, expanded_from_storage, expanded_key, path, running_rows,
-<a href=#260 id=260 data-nosnippet>260</a>        subagent_label, tree_rows,
-<a href=#261 id=261 data-nosnippet>261</a>    };
-<a href=#262 id=262 data-nosnippet>262</a>
-<a href=#263 id=263 data-nosnippet>263</a>    <span class="kw">fn </span>meta(agent: <span class="kw-2">&amp;</span>str, status: SessionStatus) -&gt; SessionMeta {
-<a href=#264 id=264 data-nosnippet>264</a>        <span class="kw">let </span><span class="kw-2">mut </span>meta: SessionMeta = serde_json::from_value(<span class="macro">serde_json::json!</span>({
-<a href=#265 id=265 data-nosnippet>265</a>            <span class="string">"session_id"</span>: SessionId::new_v7(),
-<a href=#266 id=266 data-nosnippet>266</a>            <span class="string">"origin"</span>: {<span class="string">"type"</span>: <span class="string">"root"</span>},
-<a href=#267 id=267 data-nosnippet>267</a>            <span class="string">"short_id"</span>: null,
-<a href=#268 id=268 data-nosnippet>268</a>            <span class="string">"cwd_identity"</span>: <span class="string">"/repo"</span>,
-<a href=#269 id=269 data-nosnippet>269</a>            <span class="string">"title"</span>: null,
-<a href=#270 id=270 data-nosnippet>270</a>            <span class="string">"last_agent_activity"</span>: null,
-<a href=#271 id=271 data-nosnippet>271</a>            <span class="string">"creation_selection"</span>: {
-<a href=#272 id=272 data-nosnippet>272</a>                <span class="string">"agent"</span>: agent,
-<a href=#273 id=273 data-nosnippet>273</a>                <span class="string">"model"</span>: {<span class="string">"model"</span>: <span class="string">"custom.local/test"</span>, <span class="string">"variant"</span>: null},
-<a href=#274 id=274 data-nosnippet>274</a>            },
-<a href=#275 id=275 data-nosnippet>275</a>            <span class="string">"runtime_revision"</span>: <span class="string">"sha256:1111111111111111111111111111111111111111111111111111111111111111"</span>,
-<a href=#276 id=276 data-nosnippet>276</a>            <span class="string">"catalog_revision"</span>: <span class="string">"sha256:2222222222222222222222222222222222222222222222222222222222222222"</span>,
-<a href=#277 id=277 data-nosnippet>277</a>            <span class="string">"provider_state_revision"</span>: <span class="string">"sha256:3333333333333333333333333333333333333333333333333333333333333333"</span>,
-<a href=#278 id=278 data-nosnippet>278</a>            <span class="string">"model_revision"</span>: <span class="string">"sha256:4444444444444444444444444444444444444444444444444444444444444444"</span>,
-<a href=#279 id=279 data-nosnippet>279</a>            <span class="string">"agent_revision"</span>: <span class="string">"sha256:5555555555555555555555555555555555555555555555555555555555555555"</span>,
-<a href=#280 id=280 data-nosnippet>280</a>            <span class="string">"recipe_registry_revision"</span>: <span class="string">"sha256:6666666666666666666666666666666666666666666666666666666666666666"</span>,
-<a href=#281 id=281 data-nosnippet>281</a>            <span class="string">"manifest_revision"</span>: <span class="string">"sha256:7777777777777777777777777777777777777777777777777777777777777777"</span>,
-<a href=#282 id=282 data-nosnippet>282</a>            <span class="string">"title_updated_seq"</span>: <span class="number">0</span>,
-<a href=#283 id=283 data-nosnippet>283</a>            <span class="string">"last_event_seq"</span>: <span class="number">1</span>,
-<a href=#284 id=284 data-nosnippet>284</a>            <span class="string">"last_activity"</span>: <span class="string">"2026-10-20T00:00:00Z"</span>,
-<a href=#285 id=285 data-nosnippet>285</a>            <span class="string">"status"</span>: <span class="string">"idle"</span>,
-<a href=#286 id=286 data-nosnippet>286</a>            <span class="string">"skipped_events"</span>: [],
-<a href=#287 id=287 data-nosnippet>287</a>        }))
-<a href=#288 id=288 data-nosnippet>288</a>        .expect(<span class="string">"session meta"</span>);
-<a href=#289 id=289 data-nosnippet>289</a>        meta.status = status;
-<a href=#290 id=290 data-nosnippet>290</a>        meta
-<a href=#291 id=291 data-nosnippet>291</a>    }
-<a href=#292 id=292 data-nosnippet>292</a>
-<a href=#293 id=293 data-nosnippet>293</a>    <span class="kw">fn </span>node(agent: <span class="kw-2">&amp;</span>str, status: SessionStatus, children: Vec&lt;SessionTree&gt;) -&gt; SessionTree {
-<a href=#294 id=294 data-nosnippet>294</a>        SessionTree {
-<a href=#295 id=295 data-nosnippet>295</a>            session: meta(agent, status),
-<a href=#296 id=296 data-nosnippet>296</a>            children,
-<a href=#297 id=297 data-nosnippet>297</a>        }
-<a href=#298 id=298 data-nosnippet>298</a>    }
-<a href=#299 id=299 data-nosnippet>299</a>
-<a href=#300 id=300 data-nosnippet>300</a>    <span class="attr">#[test]
-<a href=#301 id=301 data-nosnippet>301</a>    </span><span class="kw">fn </span>rows_follow_the_tree_and_folding_hides_children() {
-<a href=#302 id=302 data-nosnippet>302</a>        <span class="kw">let </span>tree = node(
-<a href=#303 id=303 data-nosnippet>303</a>            <span class="string">"primary"</span>,
-<a href=#304 id=304 data-nosnippet>304</a>            SessionStatus::Idle,
-<a href=#305 id=305 data-nosnippet>305</a>            <span class="macro">vec!</span>[node(
-<a href=#306 id=306 data-nosnippet>306</a>                <span class="string">"worker"</span>,
-<a href=#307 id=307 data-nosnippet>307</a>                SessionStatus::Running,
-<a href=#308 id=308 data-nosnippet>308</a>                <span class="macro">vec!</span>[node(<span class="string">"helper"</span>, SessionStatus::Completed, Vec::new())],
-<a href=#309 id=309 data-nosnippet>309</a>            )],
-<a href=#310 id=310 data-nosnippet>310</a>        );
-<a href=#311 id=311 data-nosnippet>311</a>        <span class="kw">let </span>rows = tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::new());
-<a href=#312 id=312 data-nosnippet>312</a>        <span class="macro">assert_eq!</span>(
-<a href=#313 id=313 data-nosnippet>313</a>            rows.iter()
-<a href=#314 id=314 data-nosnippet>314</a>                .map(|row| (row.depth, row.agent.as_str(), row.task.as_str()))
-<a href=#315 id=315 data-nosnippet>315</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#316 id=316 data-nosnippet>316</a>            [
-<a href=#317 id=317 data-nosnippet>317</a>                (<span class="number">0</span>, <span class="string">"primary"</span>, <span class="string">"untitled"</span>),
-<a href=#318 id=318 data-nosnippet>318</a>                (<span class="number">1</span>, <span class="string">"worker"</span>, <span class="string">"untitled"</span>),
-<a href=#319 id=319 data-nosnippet>319</a>                (<span class="number">2</span>, <span class="string">"helper"</span>, <span class="string">"untitled"</span>),
-<a href=#320 id=320 data-nosnippet>320</a>            ]
-<a href=#321 id=321 data-nosnippet>321</a>        );
-<a href=#322 id=322 data-nosnippet>322</a>        <span class="macro">assert!</span>(rows[<span class="number">1</span>].status == SessionStatus::Running &amp;&amp; rows[<span class="number">1</span>].has_children);
-<a href=#323 id=323 data-nosnippet>323</a>        <span class="kw">let </span>worker = tree.children[<span class="number">0</span>].session.session_id;
-<a href=#324 id=324 data-nosnippet>324</a>        <span class="kw">let </span>folded = tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::from([worker]));
-<a href=#325 id=325 data-nosnippet>325</a>        <span class="macro">assert_eq!</span>(folded.len(), <span class="number">2</span>);
-<a href=#326 id=326 data-nosnippet>326</a>        <span class="macro">assert!</span>(folded[<span class="number">1</span>].collapsed);
-<a href=#327 id=327 data-nosnippet>327</a>        <span class="macro">assert!</span>(contains(
-<a href=#328 id=328 data-nosnippet>328</a>            <span class="kw-2">&amp;</span>tree,
-<a href=#329 id=329 data-nosnippet>329</a>            tree.children[<span class="number">0</span>].children[<span class="number">0</span>].session.session_id
-<a href=#330 id=330 data-nosnippet>330</a>        ));
-<a href=#331 id=331 data-nosnippet>331</a>        <span class="macro">assert!</span>(!contains(<span class="kw-2">&amp;</span>tree, SessionId::new_v7()));
-<a href=#332 id=332 data-nosnippet>332</a>    }
-<a href=#333 id=333 data-nosnippet>333</a>
-<a href=#334 id=334 data-nosnippet>334</a>    <span class="doccomment">/// The (depth, agent, dimmed) of `rows` below the root.
-<a href=#335 id=335 data-nosnippet>335</a>    </span><span class="kw">fn </span>shown(rows: <span class="kw-2">&amp;</span>[<span class="kw">super</span>::TreeRow]) -&gt; Vec&lt;(usize, <span class="kw-2">&amp;</span>str, bool)&gt; {
-<a href=#336 id=336 data-nosnippet>336</a>        rows.iter()
-<a href=#337 id=337 data-nosnippet>337</a>            .filter(|row| row.depth &gt; <span class="number">0</span>)
-<a href=#338 id=338 data-nosnippet>338</a>            .map(|row| (row.depth, row.agent.as_str(), row.dimmed))
-<a href=#339 id=339 data-nosnippet>339</a>            .collect()
-<a href=#340 id=340 data-nosnippet>340</a>    }
-<a href=#341 id=341 data-nosnippet>341</a>
-<a href=#342 id=342 data-nosnippet>342</a>    <span class="attr">#[test]
-<a href=#343 id=343 data-nosnippet>343</a>    </span><span class="kw">fn </span>a_collapsed_tree_shows_running_subagents_under_dimmed_ancestors() {
-<a href=#344 id=344 data-nosnippet>344</a>        <span class="comment">// primary ─ planner (completed) ─ coder (running)
-<a href=#345 id=345 data-nosnippet>345</a>        //         │                     └ tester (completed)
-<a href=#346 id=346 data-nosnippet>346</a>        //         ├ reviewer (failed)
-<a href=#347 id=347 data-nosnippet>347</a>        //         └ scout (running) ─ reader (completed)
-<a href=#348 id=348 data-nosnippet>348</a>        </span><span class="kw">let </span>tree = node(
-<a href=#349 id=349 data-nosnippet>349</a>            <span class="string">"primary"</span>,
-<a href=#350 id=350 data-nosnippet>350</a>            SessionStatus::Idle,
-<a href=#351 id=351 data-nosnippet>351</a>            <span class="macro">vec!</span>[
-<a href=#352 id=352 data-nosnippet>352</a>                node(
-<a href=#353 id=353 data-nosnippet>353</a>                    <span class="string">"planner"</span>,
-<a href=#354 id=354 data-nosnippet>354</a>                    SessionStatus::Completed,
-<a href=#355 id=355 data-nosnippet>355</a>                    <span class="macro">vec!</span>[
-<a href=#356 id=356 data-nosnippet>356</a>                        node(<span class="string">"coder"</span>, SessionStatus::Running, Vec::new()),
-<a href=#357 id=357 data-nosnippet>357</a>                        node(<span class="string">"tester"</span>, SessionStatus::Completed, Vec::new()),
-<a href=#358 id=358 data-nosnippet>358</a>                    ],
-<a href=#359 id=359 data-nosnippet>359</a>                ),
-<a href=#360 id=360 data-nosnippet>360</a>                node(<span class="string">"reviewer"</span>, SessionStatus::Failed, Vec::new()),
-<a href=#361 id=361 data-nosnippet>361</a>                node(
-<a href=#362 id=362 data-nosnippet>362</a>                    <span class="string">"scout"</span>,
-<a href=#363 id=363 data-nosnippet>363</a>                    SessionStatus::Running,
-<a href=#364 id=364 data-nosnippet>364</a>                    <span class="macro">vec!</span>[node(<span class="string">"reader"</span>, SessionStatus::Completed, Vec::new())],
-<a href=#365 id=365 data-nosnippet>365</a>                ),
-<a href=#366 id=366 data-nosnippet>366</a>            ],
-<a href=#367 id=367 data-nosnippet>367</a>        );
-<a href=#368 id=368 data-nosnippet>368</a>        <span class="kw">let </span>rows = running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">None</span>);
-<a href=#369 id=369 data-nosnippet>369</a>        <span class="macro">assert_eq!</span>(rows[<span class="number">0</span>].depth, <span class="number">0</span>, <span class="string">"the root leads"</span>);
-<a href=#370 id=370 data-nosnippet>370</a>        <span class="macro">assert_eq!</span>(
-<a href=#371 id=371 data-nosnippet>371</a>            shown(<span class="kw-2">&amp;</span>rows),
-<a href=#372 id=372 data-nosnippet>372</a>            [
-<a href=#373 id=373 data-nosnippet>373</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">true</span>),
-<a href=#374 id=374 data-nosnippet>374</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
-<a href=#375 id=375 data-nosnippet>375</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
-<a href=#376 id=376 data-nosnippet>376</a>            ]
-<a href=#377 id=377 data-nosnippet>377</a>        );
-<a href=#378 id=378 data-nosnippet>378</a>        <span class="comment">// The viewed session shows too, though it finished.
-<a href=#379 id=379 data-nosnippet>379</a>        </span><span class="kw">let </span>reviewer = tree.children[<span class="number">1</span>].session.session_id;
-<a href=#380 id=380 data-nosnippet>380</a>        <span class="macro">assert_eq!</span>(
-<a href=#381 id=381 data-nosnippet>381</a>            shown(<span class="kw-2">&amp;</span>running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">Some</span>(reviewer))),
-<a href=#382 id=382 data-nosnippet>382</a>            [
-<a href=#383 id=383 data-nosnippet>383</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">true</span>),
-<a href=#384 id=384 data-nosnippet>384</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
-<a href=#385 id=385 data-nosnippet>385</a>                (<span class="number">1</span>, <span class="string">"reviewer"</span>, <span class="bool-val">false</span>),
-<a href=#386 id=386 data-nosnippet>386</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
-<a href=#387 id=387 data-nosnippet>387</a>            ]
-<a href=#388 id=388 data-nosnippet>388</a>        );
-<a href=#389 id=389 data-nosnippet>389</a>        <span class="comment">// Expanded, everything shows and nothing is dimmed.
-<a href=#390 id=390 data-nosnippet>390</a>        </span><span class="macro">assert_eq!</span>(
-<a href=#391 id=391 data-nosnippet>391</a>            shown(<span class="kw-2">&amp;</span>tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::new())),
-<a href=#392 id=392 data-nosnippet>392</a>            [
-<a href=#393 id=393 data-nosnippet>393</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">false</span>),
-<a href=#394 id=394 data-nosnippet>394</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
-<a href=#395 id=395 data-nosnippet>395</a>                (<span class="number">2</span>, <span class="string">"tester"</span>, <span class="bool-val">false</span>),
-<a href=#396 id=396 data-nosnippet>396</a>                (<span class="number">1</span>, <span class="string">"reviewer"</span>, <span class="bool-val">false</span>),
-<a href=#397 id=397 data-nosnippet>397</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
-<a href=#398 id=398 data-nosnippet>398</a>                (<span class="number">2</span>, <span class="string">"reader"</span>, <span class="bool-val">false</span>),
-<a href=#399 id=399 data-nosnippet>399</a>            ]
-<a href=#400 id=400 data-nosnippet>400</a>        );
-<a href=#401 id=401 data-nosnippet>401</a>    }
-<a href=#402 id=402 data-nosnippet>402</a>
-<a href=#403 id=403 data-nosnippet>403</a>    <span class="attr">#[test]
-<a href=#404 id=404 data-nosnippet>404</a>    </span><span class="kw">fn </span>a_collapsed_tree_with_nothing_running_shows_nothing() {
-<a href=#405 id=405 data-nosnippet>405</a>        <span class="kw">let </span>tree = node(
-<a href=#406 id=406 data-nosnippet>406</a>            <span class="string">"primary"</span>,
-<a href=#407 id=407 data-nosnippet>407</a>            SessionStatus::Running,
-<a href=#408 id=408 data-nosnippet>408</a>            <span class="macro">vec!</span>[node(
-<a href=#409 id=409 data-nosnippet>409</a>                <span class="string">"worker"</span>,
-<a href=#410 id=410 data-nosnippet>410</a>                SessionStatus::Completed,
-<a href=#411 id=411 data-nosnippet>411</a>                <span class="macro">vec!</span>[node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new())],
-<a href=#412 id=412 data-nosnippet>412</a>            )],
-<a href=#413 id=413 data-nosnippet>413</a>        );
-<a href=#414 id=414 data-nosnippet>414</a>        <span class="macro">assert!</span>(
-<a href=#415 id=415 data-nosnippet>415</a>            running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">None</span>).is_empty(),
-<a href=#416 id=416 data-nosnippet>416</a>            <span class="string">"the root's run does not count"
-<a href=#417 id=417 data-nosnippet>417</a>        </span>);
-<a href=#418 id=418 data-nosnippet>418</a>        <span class="macro">assert!</span>(running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">Some</span>(tree.session.session_id)).is_empty());
-<a href=#419 id=419 data-nosnippet>419</a>        <span class="macro">assert!</span>(running_rows(<span class="kw-2">&amp;</span>node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new()), <span class="prelude-val">None</span>).is_empty());
-<a href=#420 id=420 data-nosnippet>420</a>    }
-<a href=#421 id=421 data-nosnippet>421</a>
-<a href=#422 id=422 data-nosnippet>422</a>    <span class="attr">#[test]
-<a href=#423 id=423 data-nosnippet>423</a>    </span><span class="kw">fn </span>a_tree_starts_collapsed_until_expanded_is_stored() {
-<a href=#424 id=424 data-nosnippet>424</a>        <span class="macro">assert!</span>(expanded_from_storage(<span class="prelude-val">Some</span>(<span class="string">"expanded"</span>)));
-<a href=#425 id=425 data-nosnippet>425</a>        <span class="macro">assert!</span>(!expanded_from_storage(<span class="prelude-val">Some</span>(<span class="string">"collapsed"</span>)));
-<a href=#426 id=426 data-nosnippet>426</a>        <span class="macro">assert!</span>(!expanded_from_storage(<span class="prelude-val">None</span>));
-<a href=#427 id=427 data-nosnippet>427</a>        <span class="kw">let </span>session_id = SessionId::new_v7();
-<a href=#428 id=428 data-nosnippet>428</a>        <span class="macro">assert_eq!</span>(
-<a href=#429 id=429 data-nosnippet>429</a>            expanded_key(session_id),
-<a href=#430 id=430 data-nosnippet>430</a>            <span class="macro">format!</span>(<span class="string">"cookie.tree:{session_id}"</span>)
-<a href=#431 id=431 data-nosnippet>431</a>        );
-<a href=#432 id=432 data-nosnippet>432</a>    }
-<a href=#433 id=433 data-nosnippet>433</a>
-<a href=#434 id=434 data-nosnippet>434</a>    <span class="doccomment">/// `child` as delegated by `parent`'s call `call`.
-<a href=#435 id=435 data-nosnippet>435</a>    </span><span class="kw">fn </span>delegated(<span class="kw-2">mut </span>child: SessionTree, parent: <span class="kw-2">&amp;</span>SessionTree, call: <span class="kw-2">&amp;</span>str) -&gt; SessionTree {
-<a href=#436 id=436 data-nosnippet>436</a>        child.session.origin = serde_json::from_value(<span class="macro">serde_json::json!</span>({
-<a href=#437 id=437 data-nosnippet>437</a>            <span class="string">"type"</span>: <span class="string">"delegated"</span>,
-<a href=#438 id=438 data-nosnippet>438</a>            <span class="string">"root_session_id"</span>: parent.session.session_id,
-<a href=#439 id=439 data-nosnippet>439</a>            <span class="string">"parent_session_id"</span>: parent.session.session_id,
-<a href=#440 id=440 data-nosnippet>440</a>            <span class="string">"parent_run_id"</span>: uuid::Uuid::now_v7(),
-<a href=#441 id=441 data-nosnippet>441</a>            <span class="string">"parent_tool_call_id"</span>: call,
-<a href=#442 id=442 data-nosnippet>442</a>            <span class="string">"invocation_id"</span>: uuid::Uuid::now_v7(),
-<a href=#443 id=443 data-nosnippet>443</a>            <span class="string">"depth"</span>: <span class="number">1</span>,
-<a href=#444 id=444 data-nosnippet>444</a>        }))
-<a href=#445 id=445 data-nosnippet>445</a>        .expect(<span class="string">"a delegated origin"</span>);
-<a href=#446 id=446 data-nosnippet>446</a>        child
-<a href=#447 id=447 data-nosnippet>447</a>    }
-<a href=#448 id=448 data-nosnippet>448</a>
-<a href=#449 id=449 data-nosnippet>449</a>    <span class="attr">#[test]
-<a href=#450 id=450 data-nosnippet>450</a>    </span><span class="kw">fn </span>the_path_leads_from_the_root_to_a_subagent() {
-<a href=#451 id=451 data-nosnippet>451</a>        <span class="kw">let </span><span class="kw-2">mut </span>tree = node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new());
-<a href=#452 id=452 data-nosnippet>452</a>        <span class="kw">let </span><span class="kw-2">mut </span>worker = node(<span class="string">"worker"</span>, SessionStatus::Running, Vec::new());
-<a href=#453 id=453 data-nosnippet>453</a>        worker.session.title =
-<a href=#454 id=454 data-nosnippet>454</a>            <span class="prelude-val">Some</span>(cookie_agent_protocol::SessionTitle::new(<span class="string">"check tests"</span>).expect(<span class="string">"a title"</span>));
-<a href=#455 id=455 data-nosnippet>455</a>        <span class="kw">let </span>helper = node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new());
-<a href=#456 id=456 data-nosnippet>456</a>        <span class="kw">let </span>helper_id = helper.session.session_id;
-<a href=#457 id=457 data-nosnippet>457</a>        worker.children.push(helper);
-<a href=#458 id=458 data-nosnippet>458</a>        tree.children.push(worker);
-<a href=#459 id=459 data-nosnippet>459</a>        <span class="kw">let </span>labels = path(<span class="kw-2">&amp;</span>tree, helper_id)
-<a href=#460 id=460 data-nosnippet>460</a>            .into_iter()
-<a href=#461 id=461 data-nosnippet>461</a>            .map(|session| session.creation_selection.agent.to_string())
-<a href=#462 id=462 data-nosnippet>462</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#463 id=463 data-nosnippet>463</a>        <span class="macro">assert_eq!</span>(labels, [<span class="string">"primary"</span>, <span class="string">"worker"</span>, <span class="string">"helper"</span>]);
-<a href=#464 id=464 data-nosnippet>464</a>        <span class="macro">assert_eq!</span>(
-<a href=#465 id=465 data-nosnippet>465</a>            subagent_label(<span class="kw-2">&amp;</span>tree.children[<span class="number">0</span>].session),
-<a href=#466 id=466 data-nosnippet>466</a>            <span class="string">"worker: check tests"
-<a href=#467 id=467 data-nosnippet>467</a>        </span>);
-<a href=#468 id=468 data-nosnippet>468</a>        <span class="macro">assert_eq!</span>(path(<span class="kw-2">&amp;</span>tree, tree.session.session_id).len(), <span class="number">1</span>);
-<a href=#469 id=469 data-nosnippet>469</a>        <span class="macro">assert!</span>(path(<span class="kw-2">&amp;</span>tree, SessionId::new_v7()).is_empty());
-<a href=#470 id=470 data-nosnippet>470</a>    }
-<a href=#471 id=471 data-nosnippet>471</a>
-<a href=#472 id=472 data-nosnippet>472</a>    <span class="attr">#[test]
-<a href=#473 id=473 data-nosnippet>473</a>    </span><span class="kw">fn </span>a_delegate_call_finds_the_subagent_it_started() {
-<a href=#474 id=474 data-nosnippet>474</a>        <span class="kw">let </span>(call_7, call_9) = (
-<a href=#475 id=475 data-nosnippet>475</a>            uuid::Uuid::now_v7().to_string(),
-<a href=#476 id=476 data-nosnippet>476</a>            uuid::Uuid::now_v7().to_string(),
-<a href=#477 id=477 data-nosnippet>477</a>        );
-<a href=#478 id=478 data-nosnippet>478</a>        <span class="kw">let </span><span class="kw-2">mut </span>tree = node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new());
-<a href=#479 id=479 data-nosnippet>479</a>        <span class="kw">let </span>child = delegated(
-<a href=#480 id=480 data-nosnippet>480</a>            node(<span class="string">"worker"</span>, SessionStatus::Running, Vec::new()),
-<a href=#481 id=481 data-nosnippet>481</a>            <span class="kw-2">&amp;</span>tree,
-<a href=#482 id=482 data-nosnippet>482</a>            <span class="kw-2">&amp;</span>call_7,
-<a href=#483 id=483 data-nosnippet>483</a>        );
-<a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">let </span>grandchild = delegated(
-<a href=#485 id=485 data-nosnippet>485</a>            node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new()),
-<a href=#486 id=486 data-nosnippet>486</a>            <span class="kw-2">&amp;</span>child,
-<a href=#487 id=487 data-nosnippet>487</a>            <span class="kw-2">&amp;</span>call_9,
-<a href=#488 id=488 data-nosnippet>488</a>        );
-<a href=#489 id=489 data-nosnippet>489</a>        <span class="kw">let </span><span class="kw-2">mut </span>child = child;
-<a href=#490 id=490 data-nosnippet>490</a>        child.children.push(grandchild);
-<a href=#491 id=491 data-nosnippet>491</a>        <span class="kw">let </span>child_id = child.session.session_id;
-<a href=#492 id=492 data-nosnippet>492</a>        tree.children.push(child);
-<a href=#493 id=493 data-nosnippet>493</a>        <span class="kw">let </span>found = delegates_of(<span class="kw-2">&amp;</span>tree, tree.session.session_id);
-<a href=#494 id=494 data-nosnippet>494</a>        <span class="macro">assert_eq!</span>(found.len(), <span class="number">1</span>);
-<a href=#495 id=495 data-nosnippet>495</a>        <span class="macro">assert_eq!</span>(found[<span class="number">0</span>].<span class="number">0</span>.to_string(), call_7);
-<a href=#496 id=496 data-nosnippet>496</a>        <span class="macro">assert_eq!</span>(found[<span class="number">0</span>].<span class="number">1</span>.session_id, child_id);
-<a href=#497 id=497 data-nosnippet>497</a>        <span class="macro">assert_eq!</span>(delegates_of(<span class="kw-2">&amp;</span>tree, child_id)[<span class="number">0</span>].<span class="number">0</span>.to_string(), call_9);
-<a href=#498 id=498 data-nosnippet>498</a>    }
-<a href=#499 id=499 data-nosnippet>499</a>
-<a href=#500 id=500 data-nosnippet>500</a>    <span class="attr">#[test]
-<a href=#501 id=501 data-nosnippet>501</a>    </span><span class="kw">fn </span>a_question_outranks_an_approval_which_outranks_a_tool_and_thinking() {
-<a href=#502 id=502 data-nosnippet>502</a>        <span class="macro">assert_eq!</span>(
-<a href=#503 id=503 data-nosnippet>503</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>),
-<a href=#504 id=504 data-nosnippet>504</a>            <span class="prelude-val">Some</span>(Activity::WaitingForAnswer)
-<a href=#505 id=505 data-nosnippet>505</a>        );
-<a href=#506 id=506 data-nosnippet>506</a>        <span class="macro">assert_eq!</span>(
-<a href=#507 id=507 data-nosnippet>507</a>            Activity::WaitingForAnswer.label(),
-<a href=#508 id=508 data-nosnippet>508</a>            <span class="string">"waiting for your answer"
-<a href=#509 id=509 data-nosnippet>509</a>        </span>);
-<a href=#510 id=510 data-nosnippet>510</a>        <span class="macro">assert_eq!</span>(
-<a href=#511 id=511 data-nosnippet>511</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">false</span>),
-<a href=#512 id=512 data-nosnippet>512</a>            <span class="prelude-val">Some</span>(Activity::WaitingForApproval)
-<a href=#513 id=513 data-nosnippet>513</a>        );
-<a href=#514 id=514 data-nosnippet>514</a>        <span class="macro">assert_eq!</span>(
-<a href=#515 id=515 data-nosnippet>515</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>),
-<a href=#516 id=516 data-nosnippet>516</a>            <span class="prelude-val">Some</span>(Activity::RunningTool)
-<a href=#517 id=517 data-nosnippet>517</a>        );
-<a href=#518 id=518 data-nosnippet>518</a>        <span class="macro">assert_eq!</span>(
-<a href=#519 id=519 data-nosnippet>519</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>),
-<a href=#520 id=520 data-nosnippet>520</a>            <span class="prelude-val">Some</span>(Activity::Thinking)
-<a href=#521 id=521 data-nosnippet>521</a>        );
-<a href=#522 id=522 data-nosnippet>522</a>        <span class="macro">assert_eq!</span>(Activity::of(<span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>), <span class="prelude-val">None</span>);
-<a href=#523 id=523 data-nosnippet>523</a>    }
-<a href=#524 id=524 data-nosnippet>524</a>}
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="doccomment">/// The rows of the collapsed `tree`, depth first: the subagents that
+<a href=#133 id=133 data-nosnippet>133</a>    /// run and `viewed` (the session the page shows), each under its
+<a href=#134 id=134 data-nosnippet>134</a>    /// ancestors, which are dimmed unless they run (or are viewed) too.
+<a href=#135 id=135 data-nosnippet>135</a>    /// The root's row is first when anything shows.
+<a href=#136 id=136 data-nosnippet>136</a>    </span><span class="kw">pub fn </span>running_rows(<span class="self">self</span>, tree: <span class="kw-2">&amp;</span>SessionTree, viewed: <span class="prelude-ty">Option</span>&lt;SessionId&gt;) -&gt; Vec&lt;TreeRow&gt; {
+<a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">let </span><span class="kw-2">mut </span>rows = Vec::new();
+<a href=#138 id=138 data-nosnippet>138</a>        <span class="self">self</span>.push_running(tree, <span class="number">0</span>, viewed, <span class="kw-2">&amp;mut </span>rows);
+<a href=#139 id=139 data-nosnippet>139</a>        rows
+<a href=#140 id=140 data-nosnippet>140</a>    }
+<a href=#141 id=141 data-nosnippet>141</a>
+<a href=#142 id=142 data-nosnippet>142</a>    <span class="kw">fn </span>push_running(
+<a href=#143 id=143 data-nosnippet>143</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#144 id=144 data-nosnippet>144</a>        tree: <span class="kw-2">&amp;</span>SessionTree,
+<a href=#145 id=145 data-nosnippet>145</a>        depth: usize,
+<a href=#146 id=146 data-nosnippet>146</a>        viewed: <span class="prelude-ty">Option</span>&lt;SessionId&gt;,
+<a href=#147 id=147 data-nosnippet>147</a>        rows: <span class="kw-2">&amp;mut </span>Vec&lt;TreeRow&gt;,
+<a href=#148 id=148 data-nosnippet>148</a>    ) {
+<a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">let </span><span class="kw-2">mut </span>shown_below = Vec::new();
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw">for </span>child <span class="kw">in </span><span class="self">self</span>.children(tree) {
+<a href=#151 id=151 data-nosnippet>151</a>            <span class="self">self</span>.push_running(child, depth + <span class="number">1</span>, viewed, <span class="kw-2">&amp;mut </span>shown_below);
+<a href=#152 id=152 data-nosnippet>152</a>        }
+<a href=#153 id=153 data-nosnippet>153</a>        <span class="comment">// The root's own state does not count: its row is the session's.
+<a href=#154 id=154 data-nosnippet>154</a>        </span><span class="kw">let </span>shown_itself = depth &gt; <span class="number">0
+<a href=#155 id=155 data-nosnippet>155</a>            </span>&amp;&amp; (<span class="self">self</span>.meta(tree).status == SessionStatus::Running
+<a href=#156 id=156 data-nosnippet>156</a>                || viewed == <span class="prelude-val">Some</span>(tree.session.session_id));
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">if </span>shown_itself || !shown_below.is_empty() {
+<a href=#158 id=158 data-nosnippet>158</a>            rows.push(<span class="self">self</span>.row(tree, depth, <span class="bool-val">false</span>, !shown_itself &amp;&amp; depth &gt; <span class="number">0</span>));
+<a href=#159 id=159 data-nosnippet>159</a>            rows.extend(shown_below);
+<a href=#160 id=160 data-nosnippet>160</a>        }
+<a href=#161 id=161 data-nosnippet>161</a>    }
+<a href=#162 id=162 data-nosnippet>162</a>}
+<a href=#163 id=163 data-nosnippet>163</a>
+<a href=#164 id=164 data-nosnippet>164</a><span class="kw">fn </span>task(session: <span class="kw-2">&amp;</span>SessionMeta) -&gt; String {
+<a href=#165 id=165 data-nosnippet>165</a>    session
+<a href=#166 id=166 data-nosnippet>166</a>        .title
+<a href=#167 id=167 data-nosnippet>167</a>        .as_ref()
+<a href=#168 id=168 data-nosnippet>168</a>        .map_or_else(|| <span class="string">"untitled"</span>.to_owned(), ToString::to_string)
+<a href=#169 id=169 data-nosnippet>169</a>}
+<a href=#170 id=170 data-nosnippet>170</a>
+<a href=#171 id=171 data-nosnippet>171</a><span class="doccomment">/// A subagent's name in the title bar: its agent and its task.
+<a href=#172 id=172 data-nosnippet>172</a></span><span class="kw">pub fn </span>subagent_label(session: <span class="kw-2">&amp;</span>SessionMeta) -&gt; String {
+<a href=#173 id=173 data-nosnippet>173</a>    <span class="macro">format!</span>(<span class="string">"{}: {}"</span>, session.creation_selection.agent, task(session))
+<a href=#174 id=174 data-nosnippet>174</a>}
+<a href=#175 id=175 data-nosnippet>175</a>
+<a href=#176 id=176 data-nosnippet>176</a><span class="doccomment">/// The sessions from `tree`'s root down to `session_id`, both included;
+<a href=#177 id=177 data-nosnippet>177</a>/// empty when the tree does not hold it.
+<a href=#178 id=178 data-nosnippet>178</a></span><span class="kw">pub fn </span>path(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; Vec&lt;<span class="kw-2">&amp;</span>SessionMeta&gt; {
+<a href=#179 id=179 data-nosnippet>179</a>    <span class="kw">if </span>tree.session.session_id == session_id {
+<a href=#180 id=180 data-nosnippet>180</a>        <span class="kw">return </span><span class="macro">vec!</span>[<span class="kw-2">&amp;</span>tree.session];
+<a href=#181 id=181 data-nosnippet>181</a>    }
+<a href=#182 id=182 data-nosnippet>182</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
+<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span><span class="kw-2">mut </span>below = path(child, session_id);
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">if </span>!below.is_empty() {
+<a href=#185 id=185 data-nosnippet>185</a>            below.insert(<span class="number">0</span>, <span class="kw-2">&amp;</span>tree.session);
+<a href=#186 id=186 data-nosnippet>186</a>            <span class="kw">return </span>below;
+<a href=#187 id=187 data-nosnippet>187</a>        }
+<a href=#188 id=188 data-nosnippet>188</a>    }
+<a href=#189 id=189 data-nosnippet>189</a>    Vec::new()
+<a href=#190 id=190 data-nosnippet>190</a>}
+<a href=#191 id=191 data-nosnippet>191</a>
+<a href=#192 id=192 data-nosnippet>192</a><span class="doccomment">/// The subagents `parent` started, by the delegate call that started each.
+<a href=#193 id=193 data-nosnippet>193</a></span><span class="kw">pub fn </span>delegates_of(tree: <span class="kw-2">&amp;</span>SessionTree, parent: SessionId) -&gt; Vec&lt;(ToolCallId, <span class="kw-2">&amp;</span>SessionMeta)&gt; {
+<a href=#194 id=194 data-nosnippet>194</a>    <span class="kw">let </span><span class="kw-2">mut </span>found = Vec::new();
+<a href=#195 id=195 data-nosnippet>195</a>    collect_delegates(tree, parent, <span class="kw-2">&amp;mut </span>found);
+<a href=#196 id=196 data-nosnippet>196</a>    found
+<a href=#197 id=197 data-nosnippet>197</a>}
+<a href=#198 id=198 data-nosnippet>198</a>
+<a href=#199 id=199 data-nosnippet>199</a><span class="kw">fn </span>collect_delegates&lt;<span class="lifetime">'a</span>&gt;(
+<a href=#200 id=200 data-nosnippet>200</a>    tree: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionTree,
+<a href=#201 id=201 data-nosnippet>201</a>    parent: SessionId,
+<a href=#202 id=202 data-nosnippet>202</a>    found: <span class="kw-2">&amp;mut </span>Vec&lt;(ToolCallId, <span class="kw-2">&amp;</span><span class="lifetime">'a </span>SessionMeta)&gt;,
+<a href=#203 id=203 data-nosnippet>203</a>) {
+<a href=#204 id=204 data-nosnippet>204</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
+<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">if let </span>SessionOrigin::Delegated {
+<a href=#206 id=206 data-nosnippet>206</a>            parent_session_id,
+<a href=#207 id=207 data-nosnippet>207</a>            parent_tool_call_id,
+<a href=#208 id=208 data-nosnippet>208</a>            ..
+<a href=#209 id=209 data-nosnippet>209</a>        } = <span class="kw-2">&amp;</span>child.session.origin
+<a href=#210 id=210 data-nosnippet>210</a>            &amp;&amp; <span class="kw-2">*</span>parent_session_id == parent
+<a href=#211 id=211 data-nosnippet>211</a>        {
+<a href=#212 id=212 data-nosnippet>212</a>            found.push((<span class="kw-2">*</span>parent_tool_call_id, <span class="kw-2">&amp;</span>child.session));
+<a href=#213 id=213 data-nosnippet>213</a>        }
+<a href=#214 id=214 data-nosnippet>214</a>        collect_delegates(child, parent, found);
+<a href=#215 id=215 data-nosnippet>215</a>    }
+<a href=#216 id=216 data-nosnippet>216</a>}
+<a href=#217 id=217 data-nosnippet>217</a>
+<a href=#218 id=218 data-nosnippet>218</a><span class="doccomment">/// What a running subagent is doing, as a delegate call's row says it.
+<a href=#219 id=219 data-nosnippet>219</a></span><span class="attr">#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+<a href=#220 id=220 data-nosnippet>220</a></span><span class="kw">pub enum </span>Activity {
+<a href=#221 id=221 data-nosnippet>221</a>    <span class="doccomment">/// An agent's question waits for the user's answer.
+<a href=#222 id=222 data-nosnippet>222</a>    </span>WaitingForAnswer,
+<a href=#223 id=223 data-nosnippet>223</a>    WaitingForApproval,
+<a href=#224 id=224 data-nosnippet>224</a>    <span class="doccomment">/// Running a tool call.
+<a href=#225 id=225 data-nosnippet>225</a>    </span>RunningTool,
+<a href=#226 id=226 data-nosnippet>226</a>    <span class="doccomment">/// Its model is answering.
+<a href=#227 id=227 data-nosnippet>227</a>    </span>Thinking,
+<a href=#228 id=228 data-nosnippet>228</a>}
+<a href=#229 id=229 data-nosnippet>229</a>
+<a href=#230 id=230 data-nosnippet>230</a><span class="kw">impl </span>Activity {
+<a href=#231 id=231 data-nosnippet>231</a>    <span class="doccomment">/// What the subagent's session state says it does: a question waiting
+<a href=#232 id=232 data-nosnippet>232</a>    /// for the user outranks an approval, which outranks a running tool,
+<a href=#233 id=233 data-nosnippet>233</a>    /// which outranks the run itself. `None` for a subagent that is not
+<a href=#234 id=234 data-nosnippet>234</a>    /// running.
+<a href=#235 id=235 data-nosnippet>235</a>    </span><span class="kw">pub fn </span>of(
+<a href=#236 id=236 data-nosnippet>236</a>        running: bool,
+<a href=#237 id=237 data-nosnippet>237</a>        tool_running: bool,
+<a href=#238 id=238 data-nosnippet>238</a>        approval_waiting: bool,
+<a href=#239 id=239 data-nosnippet>239</a>        question_waiting: bool,
+<a href=#240 id=240 data-nosnippet>240</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#241 id=241 data-nosnippet>241</a>        <span class="kw">if </span>question_waiting {
+<a href=#242 id=242 data-nosnippet>242</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::WaitingForAnswer)
+<a href=#243 id=243 data-nosnippet>243</a>        } <span class="kw">else if </span>approval_waiting {
+<a href=#244 id=244 data-nosnippet>244</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::WaitingForApproval)
+<a href=#245 id=245 data-nosnippet>245</a>        } <span class="kw">else if </span>tool_running {
+<a href=#246 id=246 data-nosnippet>246</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::RunningTool)
+<a href=#247 id=247 data-nosnippet>247</a>        } <span class="kw">else if </span>running {
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="prelude-val">Some</span>(<span class="self">Self</span>::Thinking)
+<a href=#249 id=249 data-nosnippet>249</a>        } <span class="kw">else </span>{
+<a href=#250 id=250 data-nosnippet>250</a>            <span class="prelude-val">None
+<a href=#251 id=251 data-nosnippet>251</a>        </span>}
+<a href=#252 id=252 data-nosnippet>252</a>    }
+<a href=#253 id=253 data-nosnippet>253</a>
+<a href=#254 id=254 data-nosnippet>254</a>    <span class="kw">pub const fn </span>label(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
+<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">match </span><span class="self">self </span>{
+<a href=#256 id=256 data-nosnippet>256</a>            <span class="self">Self</span>::WaitingForAnswer =&gt; <span class="string">"waiting for your answer"</span>,
+<a href=#257 id=257 data-nosnippet>257</a>            <span class="self">Self</span>::WaitingForApproval =&gt; <span class="string">"waiting for approval"</span>,
+<a href=#258 id=258 data-nosnippet>258</a>            <span class="self">Self</span>::RunningTool =&gt; <span class="string">"running a tool"</span>,
+<a href=#259 id=259 data-nosnippet>259</a>            <span class="self">Self</span>::Thinking =&gt; <span class="string">"thinking"</span>,
+<a href=#260 id=260 data-nosnippet>260</a>        }
+<a href=#261 id=261 data-nosnippet>261</a>    }
+<a href=#262 id=262 data-nosnippet>262</a>}
+<a href=#263 id=263 data-nosnippet>263</a>
+<a href=#264 id=264 data-nosnippet>264</a><span class="doccomment">/// The metadata of `session_id` in `tree`.
+<a href=#265 id=265 data-nosnippet>265</a></span><span class="kw">pub fn </span>find(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>SessionMeta&gt; {
+<a href=#266 id=266 data-nosnippet>266</a>    <span class="kw">if </span>tree.session.session_id == session_id {
+<a href=#267 id=267 data-nosnippet>267</a>        <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>tree.session);
+<a href=#268 id=268 data-nosnippet>268</a>    }
+<a href=#269 id=269 data-nosnippet>269</a>    tree.children
+<a href=#270 id=270 data-nosnippet>270</a>        .iter()
+<a href=#271 id=271 data-nosnippet>271</a>        .find_map(|child| find(child, session_id))
+<a href=#272 id=272 data-nosnippet>272</a>}
+<a href=#273 id=273 data-nosnippet>273</a>
+<a href=#274 id=274 data-nosnippet>274</a><span class="doccomment">/// Whether `session_id` is `tree`'s root or one of its descendants.
+<a href=#275 id=275 data-nosnippet>275</a></span><span class="kw">pub fn </span>contains(tree: <span class="kw-2">&amp;</span>SessionTree, session_id: SessionId) -&gt; bool {
+<a href=#276 id=276 data-nosnippet>276</a>    tree.session.session_id == session_id
+<a href=#277 id=277 data-nosnippet>277</a>        || tree
+<a href=#278 id=278 data-nosnippet>278</a>            .children
+<a href=#279 id=279 data-nosnippet>279</a>            .iter()
+<a href=#280 id=280 data-nosnippet>280</a>            .any(|child| contains(child, session_id))
+<a href=#281 id=281 data-nosnippet>281</a>}
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a><span class="doccomment">/// Pushes the ID of `tree`'s root and of every descendant onto `ids`.
+<a href=#284 id=284 data-nosnippet>284</a></span><span class="kw">pub fn </span>collect_session_ids(tree: <span class="kw-2">&amp;</span>SessionTree, ids: <span class="kw-2">&amp;mut </span>Vec&lt;SessionId&gt;) {
+<a href=#285 id=285 data-nosnippet>285</a>    ids.push(tree.session.session_id);
+<a href=#286 id=286 data-nosnippet>286</a>    <span class="kw">for </span>child <span class="kw">in </span><span class="kw-2">&amp;</span>tree.children {
+<a href=#287 id=287 data-nosnippet>287</a>        collect_session_ids(child, ids);
+<a href=#288 id=288 data-nosnippet>288</a>    }
+<a href=#289 id=289 data-nosnippet>289</a>}
+<a href=#290 id=290 data-nosnippet>290</a>
+<a href=#291 id=291 data-nosnippet>291</a><span class="attr">#[cfg(test)]
+<a href=#292 id=292 data-nosnippet>292</a></span><span class="kw">mod </span>tests {
+<a href=#293 id=293 data-nosnippet>293</a>    <span class="kw">use </span>std::collections::{HashMap, HashSet};
+<a href=#294 id=294 data-nosnippet>294</a>
+<a href=#295 id=295 data-nosnippet>295</a>    <span class="kw">use </span>cookie_agent_protocol::{SessionId, SessionMeta, SessionStatus, SessionTree};
+<a href=#296 id=296 data-nosnippet>296</a>
+<a href=#297 id=297 data-nosnippet>297</a>    <span class="kw">use super</span>::{
+<a href=#298 id=298 data-nosnippet>298</a>        Activity, TreeOrder, contains, delegates_of, expanded_from_storage, expanded_key, path,
+<a href=#299 id=299 data-nosnippet>299</a>        subagent_label,
+<a href=#300 id=300 data-nosnippet>300</a>    };
+<a href=#301 id=301 data-nosnippet>301</a>
+<a href=#302 id=302 data-nosnippet>302</a>    <span class="kw">fn </span>meta(agent: <span class="kw-2">&amp;</span>str, status: SessionStatus) -&gt; SessionMeta {
+<a href=#303 id=303 data-nosnippet>303</a>        <span class="kw">let </span><span class="kw-2">mut </span>meta: SessionMeta = serde_json::from_value(<span class="macro">serde_json::json!</span>({
+<a href=#304 id=304 data-nosnippet>304</a>            <span class="string">"session_id"</span>: SessionId::new_v7(),
+<a href=#305 id=305 data-nosnippet>305</a>            <span class="string">"origin"</span>: {<span class="string">"type"</span>: <span class="string">"root"</span>},
+<a href=#306 id=306 data-nosnippet>306</a>            <span class="string">"short_id"</span>: null,
+<a href=#307 id=307 data-nosnippet>307</a>            <span class="string">"cwd_identity"</span>: <span class="string">"/repo"</span>,
+<a href=#308 id=308 data-nosnippet>308</a>            <span class="string">"title"</span>: null,
+<a href=#309 id=309 data-nosnippet>309</a>            <span class="string">"last_agent_activity"</span>: null,
+<a href=#310 id=310 data-nosnippet>310</a>            <span class="string">"creation_selection"</span>: {
+<a href=#311 id=311 data-nosnippet>311</a>                <span class="string">"agent"</span>: agent,
+<a href=#312 id=312 data-nosnippet>312</a>                <span class="string">"model"</span>: {<span class="string">"model"</span>: <span class="string">"custom.local/test"</span>, <span class="string">"variant"</span>: null},
+<a href=#313 id=313 data-nosnippet>313</a>            },
+<a href=#314 id=314 data-nosnippet>314</a>            <span class="string">"runtime_revision"</span>: <span class="string">"sha256:1111111111111111111111111111111111111111111111111111111111111111"</span>,
+<a href=#315 id=315 data-nosnippet>315</a>            <span class="string">"catalog_revision"</span>: <span class="string">"sha256:2222222222222222222222222222222222222222222222222222222222222222"</span>,
+<a href=#316 id=316 data-nosnippet>316</a>            <span class="string">"provider_state_revision"</span>: <span class="string">"sha256:3333333333333333333333333333333333333333333333333333333333333333"</span>,
+<a href=#317 id=317 data-nosnippet>317</a>            <span class="string">"model_revision"</span>: <span class="string">"sha256:4444444444444444444444444444444444444444444444444444444444444444"</span>,
+<a href=#318 id=318 data-nosnippet>318</a>            <span class="string">"agent_revision"</span>: <span class="string">"sha256:5555555555555555555555555555555555555555555555555555555555555555"</span>,
+<a href=#319 id=319 data-nosnippet>319</a>            <span class="string">"recipe_registry_revision"</span>: <span class="string">"sha256:6666666666666666666666666666666666666666666666666666666666666666"</span>,
+<a href=#320 id=320 data-nosnippet>320</a>            <span class="string">"manifest_revision"</span>: <span class="string">"sha256:7777777777777777777777777777777777777777777777777777777777777777"</span>,
+<a href=#321 id=321 data-nosnippet>321</a>            <span class="string">"title_updated_seq"</span>: <span class="number">0</span>,
+<a href=#322 id=322 data-nosnippet>322</a>            <span class="string">"last_event_seq"</span>: <span class="number">1</span>,
+<a href=#323 id=323 data-nosnippet>323</a>            <span class="string">"last_activity"</span>: <span class="string">"2026-10-20T00:00:00Z"</span>,
+<a href=#324 id=324 data-nosnippet>324</a>            <span class="string">"status"</span>: <span class="string">"idle"</span>,
+<a href=#325 id=325 data-nosnippet>325</a>            <span class="string">"skipped_events"</span>: [],
+<a href=#326 id=326 data-nosnippet>326</a>        }))
+<a href=#327 id=327 data-nosnippet>327</a>        .expect(<span class="string">"session meta"</span>);
+<a href=#328 id=328 data-nosnippet>328</a>        meta.status = status;
+<a href=#329 id=329 data-nosnippet>329</a>        meta
+<a href=#330 id=330 data-nosnippet>330</a>    }
+<a href=#331 id=331 data-nosnippet>331</a>
+<a href=#332 id=332 data-nosnippet>332</a>    <span class="kw">fn </span>node(agent: <span class="kw-2">&amp;</span>str, status: SessionStatus, children: Vec&lt;SessionTree&gt;) -&gt; SessionTree {
+<a href=#333 id=333 data-nosnippet>333</a>        SessionTree {
+<a href=#334 id=334 data-nosnippet>334</a>            session: meta(agent, status),
+<a href=#335 id=335 data-nosnippet>335</a>            children,
+<a href=#336 id=336 data-nosnippet>336</a>        }
+<a href=#337 id=337 data-nosnippet>337</a>    }
+<a href=#338 id=338 data-nosnippet>338</a>
+<a href=#339 id=339 data-nosnippet>339</a>    <span class="attr">#[test]
+<a href=#340 id=340 data-nosnippet>340</a>    </span><span class="kw">fn </span>rows_follow_the_tree_and_folding_hides_children() {
+<a href=#341 id=341 data-nosnippet>341</a>        <span class="kw">let </span>tree = node(
+<a href=#342 id=342 data-nosnippet>342</a>            <span class="string">"primary"</span>,
+<a href=#343 id=343 data-nosnippet>343</a>            SessionStatus::Idle,
+<a href=#344 id=344 data-nosnippet>344</a>            <span class="macro">vec!</span>[node(
+<a href=#345 id=345 data-nosnippet>345</a>                <span class="string">"worker"</span>,
+<a href=#346 id=346 data-nosnippet>346</a>                SessionStatus::Running,
+<a href=#347 id=347 data-nosnippet>347</a>                <span class="macro">vec!</span>[node(<span class="string">"helper"</span>, SessionStatus::Completed, Vec::new())],
+<a href=#348 id=348 data-nosnippet>348</a>            )],
+<a href=#349 id=349 data-nosnippet>349</a>        );
+<a href=#350 id=350 data-nosnippet>350</a>        <span class="kw">let </span>rows = TreeOrder::default().tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::new());
+<a href=#351 id=351 data-nosnippet>351</a>        <span class="macro">assert_eq!</span>(
+<a href=#352 id=352 data-nosnippet>352</a>            rows.iter()
+<a href=#353 id=353 data-nosnippet>353</a>                .map(|row| (row.depth, row.agent.as_str(), row.task.as_str()))
+<a href=#354 id=354 data-nosnippet>354</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#355 id=355 data-nosnippet>355</a>            [
+<a href=#356 id=356 data-nosnippet>356</a>                (<span class="number">0</span>, <span class="string">"primary"</span>, <span class="string">"untitled"</span>),
+<a href=#357 id=357 data-nosnippet>357</a>                (<span class="number">1</span>, <span class="string">"worker"</span>, <span class="string">"untitled"</span>),
+<a href=#358 id=358 data-nosnippet>358</a>                (<span class="number">2</span>, <span class="string">"helper"</span>, <span class="string">"untitled"</span>),
+<a href=#359 id=359 data-nosnippet>359</a>            ]
+<a href=#360 id=360 data-nosnippet>360</a>        );
+<a href=#361 id=361 data-nosnippet>361</a>        <span class="macro">assert!</span>(rows[<span class="number">1</span>].status == SessionStatus::Running &amp;&amp; rows[<span class="number">1</span>].has_children);
+<a href=#362 id=362 data-nosnippet>362</a>        <span class="kw">let </span>worker = tree.children[<span class="number">0</span>].session.session_id;
+<a href=#363 id=363 data-nosnippet>363</a>        <span class="kw">let </span>folded = TreeOrder::default().tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::from([worker]));
+<a href=#364 id=364 data-nosnippet>364</a>        <span class="macro">assert_eq!</span>(folded.len(), <span class="number">2</span>);
+<a href=#365 id=365 data-nosnippet>365</a>        <span class="macro">assert!</span>(folded[<span class="number">1</span>].collapsed);
+<a href=#366 id=366 data-nosnippet>366</a>        <span class="macro">assert!</span>(contains(
+<a href=#367 id=367 data-nosnippet>367</a>            <span class="kw-2">&amp;</span>tree,
+<a href=#368 id=368 data-nosnippet>368</a>            tree.children[<span class="number">0</span>].children[<span class="number">0</span>].session.session_id
+<a href=#369 id=369 data-nosnippet>369</a>        ));
+<a href=#370 id=370 data-nosnippet>370</a>        <span class="macro">assert!</span>(!contains(<span class="kw-2">&amp;</span>tree, SessionId::new_v7()));
+<a href=#371 id=371 data-nosnippet>371</a>    }
+<a href=#372 id=372 data-nosnippet>372</a>
+<a href=#373 id=373 data-nosnippet>373</a>    <span class="doccomment">/// The (depth, agent, dimmed) of `rows` below the root.
+<a href=#374 id=374 data-nosnippet>374</a>    </span><span class="kw">fn </span>shown(rows: <span class="kw-2">&amp;</span>[<span class="kw">super</span>::TreeRow]) -&gt; Vec&lt;(usize, <span class="kw-2">&amp;</span>str, bool)&gt; {
+<a href=#375 id=375 data-nosnippet>375</a>        rows.iter()
+<a href=#376 id=376 data-nosnippet>376</a>            .filter(|row| row.depth &gt; <span class="number">0</span>)
+<a href=#377 id=377 data-nosnippet>377</a>            .map(|row| (row.depth, row.agent.as_str(), row.dimmed))
+<a href=#378 id=378 data-nosnippet>378</a>            .collect()
+<a href=#379 id=379 data-nosnippet>379</a>    }
+<a href=#380 id=380 data-nosnippet>380</a>
+<a href=#381 id=381 data-nosnippet>381</a>    <span class="attr">#[test]
+<a href=#382 id=382 data-nosnippet>382</a>    </span><span class="kw">fn </span>a_collapsed_tree_shows_running_subagents_under_dimmed_ancestors() {
+<a href=#383 id=383 data-nosnippet>383</a>        <span class="comment">// primary ─ planner (completed) ─ coder (running)
+<a href=#384 id=384 data-nosnippet>384</a>        //         │                     └ tester (completed)
+<a href=#385 id=385 data-nosnippet>385</a>        //         ├ reviewer (failed)
+<a href=#386 id=386 data-nosnippet>386</a>        //         └ scout (running) ─ reader (completed)
+<a href=#387 id=387 data-nosnippet>387</a>        </span><span class="kw">let </span>tree = node(
+<a href=#388 id=388 data-nosnippet>388</a>            <span class="string">"primary"</span>,
+<a href=#389 id=389 data-nosnippet>389</a>            SessionStatus::Idle,
+<a href=#390 id=390 data-nosnippet>390</a>            <span class="macro">vec!</span>[
+<a href=#391 id=391 data-nosnippet>391</a>                node(
+<a href=#392 id=392 data-nosnippet>392</a>                    <span class="string">"planner"</span>,
+<a href=#393 id=393 data-nosnippet>393</a>                    SessionStatus::Completed,
+<a href=#394 id=394 data-nosnippet>394</a>                    <span class="macro">vec!</span>[
+<a href=#395 id=395 data-nosnippet>395</a>                        node(<span class="string">"coder"</span>, SessionStatus::Running, Vec::new()),
+<a href=#396 id=396 data-nosnippet>396</a>                        node(<span class="string">"tester"</span>, SessionStatus::Completed, Vec::new()),
+<a href=#397 id=397 data-nosnippet>397</a>                    ],
+<a href=#398 id=398 data-nosnippet>398</a>                ),
+<a href=#399 id=399 data-nosnippet>399</a>                node(<span class="string">"reviewer"</span>, SessionStatus::Failed, Vec::new()),
+<a href=#400 id=400 data-nosnippet>400</a>                node(
+<a href=#401 id=401 data-nosnippet>401</a>                    <span class="string">"scout"</span>,
+<a href=#402 id=402 data-nosnippet>402</a>                    SessionStatus::Running,
+<a href=#403 id=403 data-nosnippet>403</a>                    <span class="macro">vec!</span>[node(<span class="string">"reader"</span>, SessionStatus::Completed, Vec::new())],
+<a href=#404 id=404 data-nosnippet>404</a>                ),
+<a href=#405 id=405 data-nosnippet>405</a>            ],
+<a href=#406 id=406 data-nosnippet>406</a>        );
+<a href=#407 id=407 data-nosnippet>407</a>        <span class="kw">let </span>rows = TreeOrder::default().running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">None</span>);
+<a href=#408 id=408 data-nosnippet>408</a>        <span class="macro">assert_eq!</span>(rows[<span class="number">0</span>].depth, <span class="number">0</span>, <span class="string">"the root leads"</span>);
+<a href=#409 id=409 data-nosnippet>409</a>        <span class="macro">assert_eq!</span>(
+<a href=#410 id=410 data-nosnippet>410</a>            shown(<span class="kw-2">&amp;</span>rows),
+<a href=#411 id=411 data-nosnippet>411</a>            [
+<a href=#412 id=412 data-nosnippet>412</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
+<a href=#413 id=413 data-nosnippet>413</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">true</span>),
+<a href=#414 id=414 data-nosnippet>414</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
+<a href=#415 id=415 data-nosnippet>415</a>            ]
+<a href=#416 id=416 data-nosnippet>416</a>        );
+<a href=#417 id=417 data-nosnippet>417</a>        <span class="comment">// The viewed session shows too, though it finished.
+<a href=#418 id=418 data-nosnippet>418</a>        </span><span class="kw">let </span>reviewer = tree.children[<span class="number">1</span>].session.session_id;
+<a href=#419 id=419 data-nosnippet>419</a>        <span class="macro">assert_eq!</span>(
+<a href=#420 id=420 data-nosnippet>420</a>            shown(<span class="kw-2">&amp;</span>TreeOrder::default().running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">Some</span>(reviewer))),
+<a href=#421 id=421 data-nosnippet>421</a>            [
+<a href=#422 id=422 data-nosnippet>422</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
+<a href=#423 id=423 data-nosnippet>423</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">true</span>),
+<a href=#424 id=424 data-nosnippet>424</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
+<a href=#425 id=425 data-nosnippet>425</a>                (<span class="number">1</span>, <span class="string">"reviewer"</span>, <span class="bool-val">false</span>),
+<a href=#426 id=426 data-nosnippet>426</a>            ]
+<a href=#427 id=427 data-nosnippet>427</a>        );
+<a href=#428 id=428 data-nosnippet>428</a>        <span class="comment">// Expanded, everything shows and nothing is dimmed.
+<a href=#429 id=429 data-nosnippet>429</a>        </span><span class="macro">assert_eq!</span>(
+<a href=#430 id=430 data-nosnippet>430</a>            shown(<span class="kw-2">&amp;</span>TreeOrder::default().tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>HashSet::new())),
+<a href=#431 id=431 data-nosnippet>431</a>            [
+<a href=#432 id=432 data-nosnippet>432</a>                (<span class="number">1</span>, <span class="string">"scout"</span>, <span class="bool-val">false</span>),
+<a href=#433 id=433 data-nosnippet>433</a>                (<span class="number">2</span>, <span class="string">"reader"</span>, <span class="bool-val">false</span>),
+<a href=#434 id=434 data-nosnippet>434</a>                (<span class="number">1</span>, <span class="string">"planner"</span>, <span class="bool-val">false</span>),
+<a href=#435 id=435 data-nosnippet>435</a>                (<span class="number">2</span>, <span class="string">"coder"</span>, <span class="bool-val">false</span>),
+<a href=#436 id=436 data-nosnippet>436</a>                (<span class="number">2</span>, <span class="string">"tester"</span>, <span class="bool-val">false</span>),
+<a href=#437 id=437 data-nosnippet>437</a>                (<span class="number">1</span>, <span class="string">"reviewer"</span>, <span class="bool-val">false</span>),
+<a href=#438 id=438 data-nosnippet>438</a>            ]
+<a href=#439 id=439 data-nosnippet>439</a>        );
+<a href=#440 id=440 data-nosnippet>440</a>    }
+<a href=#441 id=441 data-nosnippet>441</a>
+<a href=#442 id=442 data-nosnippet>442</a>    <span class="attr">#[test]
+<a href=#443 id=443 data-nosnippet>443</a>    </span><span class="kw">fn </span>live_child_metadata_and_unread_hold_order_siblings_and_their_timestamps() {
+<a href=#444 id=444 data-nosnippet>444</a>        <span class="kw">let </span>at = |seconds| jiff::Timestamp::from_second(seconds).unwrap();
+<a href=#445 id=445 data-nosnippet>445</a>        <span class="kw">let </span><span class="kw-2">mut </span>opened = node(<span class="string">"opened"</span>, SessionStatus::Completed, Vec::new());
+<a href=#446 id=446 data-nosnippet>446</a>        opened.session.unread = <span class="bool-val">true</span>;
+<a href=#447 id=447 data-nosnippet>447</a>        opened.session.last_incoming_message = <span class="prelude-val">Some</span>(at(<span class="number">10</span>));
+<a href=#448 id=448 data-nosnippet>448</a>        opened.session.last_activity = at(<span class="number">60</span>);
+<a href=#449 id=449 data-nosnippet>449</a>        <span class="kw">let </span>opened_id = opened.session.session_id;
+<a href=#450 id=450 data-nosnippet>450</a>        <span class="kw">let </span><span class="kw-2">mut </span>active = node(<span class="string">"active"</span>, SessionStatus::Running, Vec::new());
+<a href=#451 id=451 data-nosnippet>451</a>        active.session.last_incoming_message = <span class="prelude-val">Some</span>(at(<span class="number">20</span>));
+<a href=#452 id=452 data-nosnippet>452</a>        active.session.last_activity = at(<span class="number">40</span>);
+<a href=#453 id=453 data-nosnippet>453</a>        <span class="kw">let </span><span class="kw-2">mut </span>history = node(<span class="string">"history"</span>, SessionStatus::Completed, Vec::new());
+<a href=#454 id=454 data-nosnippet>454</a>        history.session.last_incoming_message = <span class="prelude-val">Some</span>(at(<span class="number">30</span>));
+<a href=#455 id=455 data-nosnippet>455</a>        history.session.last_activity = at(<span class="number">80</span>);
+<a href=#456 id=456 data-nosnippet>456</a>        <span class="kw">let </span>tree = node(
+<a href=#457 id=457 data-nosnippet>457</a>            <span class="string">"primary"</span>,
+<a href=#458 id=458 data-nosnippet>458</a>            SessionStatus::Idle,
+<a href=#459 id=459 data-nosnippet>459</a>            <span class="macro">vec!</span>[opened, history, active],
+<a href=#460 id=460 data-nosnippet>460</a>        );
+<a href=#461 id=461 data-nosnippet>461</a>        <span class="kw">let </span>collapsed = HashSet::new();
+<a href=#462 id=462 data-nosnippet>462</a>        <span class="kw">let </span>sidebar = |order: TreeOrder&lt;<span class="lifetime">'_</span>&gt;| {
+<a href=#463 id=463 data-nosnippet>463</a>            order
+<a href=#464 id=464 data-nosnippet>464</a>                .tree_rows(<span class="kw-2">&amp;</span>tree, <span class="kw-2">&amp;</span>collapsed)
+<a href=#465 id=465 data-nosnippet>465</a>                .into_iter()
+<a href=#466 id=466 data-nosnippet>466</a>                .filter(|row| row.depth == <span class="number">1</span>)
+<a href=#467 id=467 data-nosnippet>467</a>                .map(|row| (row.agent, row.sort_time.as_second()))
+<a href=#468 id=468 data-nosnippet>468</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
+<a href=#469 id=469 data-nosnippet>469</a>        };
+<a href=#470 id=470 data-nosnippet>470</a>        <span class="kw">let </span>expected =
+<a href=#471 id=471 data-nosnippet>471</a>            |entries: [(<span class="kw-2">&amp;</span>str, i64); <span class="number">3</span>]| entries.map(|(agent, at)| (agent.to_owned(), at));
+<a href=#472 id=472 data-nosnippet>472</a>        <span class="macro">assert_eq!</span>(
+<a href=#473 id=473 data-nosnippet>473</a>            sidebar(TreeOrder::default()),
+<a href=#474 id=474 data-nosnippet>474</a>            expected([(<span class="string">"active"</span>, <span class="number">20</span>), (<span class="string">"opened"</span>, <span class="number">10</span>), (<span class="string">"history"</span>, <span class="number">80</span>)])
+<a href=#475 id=475 data-nosnippet>475</a>        );
+<a href=#476 id=476 data-nosnippet>476</a>        <span class="comment">// The open goes read on arrival of the live update but holds its
+<a href=#477 id=477 data-nosnippet>477</a>        // priority, not a slot: a newer incoming message can move it.
+<a href=#478 id=478 data-nosnippet>478</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>read = tree.children[<span class="number">0</span>].session.clone();
+<a href=#479 id=479 data-nosnippet>479</a>        read.unread = <span class="bool-val">false</span>;
+<a href=#480 id=480 data-nosnippet>480</a>        read.last_incoming_message = <span class="prelude-val">Some</span>(at(<span class="number">25</span>));
+<a href=#481 id=481 data-nosnippet>481</a>        <span class="kw">let </span>live_metas = HashMap::from([(opened_id, read)]);
+<a href=#482 id=482 data-nosnippet>482</a>        <span class="kw">let </span>order = TreeOrder {
+<a href=#483 id=483 data-nosnippet>483</a>            held_unread: <span class="prelude-val">Some</span>(opened_id),
+<a href=#484 id=484 data-nosnippet>484</a>            live_metas: <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>live_metas),
+<a href=#485 id=485 data-nosnippet>485</a>        };
+<a href=#486 id=486 data-nosnippet>486</a>        <span class="macro">assert_eq!</span>(
+<a href=#487 id=487 data-nosnippet>487</a>            sidebar(order),
+<a href=#488 id=488 data-nosnippet>488</a>            expected([(<span class="string">"opened"</span>, <span class="number">25</span>), (<span class="string">"active"</span>, <span class="number">20</span>), (<span class="string">"history"</span>, <span class="number">80</span>)])
+<a href=#489 id=489 data-nosnippet>489</a>        );
+<a href=#490 id=490 data-nosnippet>490</a>        <span class="macro">assert_eq!</span>(
+<a href=#491 id=491 data-nosnippet>491</a>            sidebar(TreeOrder {
+<a href=#492 id=492 data-nosnippet>492</a>                held_unread: <span class="prelude-val">None</span>,
+<a href=#493 id=493 data-nosnippet>493</a>                ..order
+<a href=#494 id=494 data-nosnippet>494</a>            }),
+<a href=#495 id=495 data-nosnippet>495</a>            expected([(<span class="string">"active"</span>, <span class="number">20</span>), (<span class="string">"history"</span>, <span class="number">80</span>), (<span class="string">"opened"</span>, <span class="number">60</span>)])
+<a href=#496 id=496 data-nosnippet>496</a>        );
+<a href=#497 id=497 data-nosnippet>497</a>    }
+<a href=#498 id=498 data-nosnippet>498</a>
+<a href=#499 id=499 data-nosnippet>499</a>    <span class="attr">#[test]
+<a href=#500 id=500 data-nosnippet>500</a>    </span><span class="kw">fn </span>a_collapsed_tree_with_nothing_running_shows_nothing() {
+<a href=#501 id=501 data-nosnippet>501</a>        <span class="kw">let </span>tree = node(
+<a href=#502 id=502 data-nosnippet>502</a>            <span class="string">"primary"</span>,
+<a href=#503 id=503 data-nosnippet>503</a>            SessionStatus::Running,
+<a href=#504 id=504 data-nosnippet>504</a>            <span class="macro">vec!</span>[node(
+<a href=#505 id=505 data-nosnippet>505</a>                <span class="string">"worker"</span>,
+<a href=#506 id=506 data-nosnippet>506</a>                SessionStatus::Completed,
+<a href=#507 id=507 data-nosnippet>507</a>                <span class="macro">vec!</span>[node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new())],
+<a href=#508 id=508 data-nosnippet>508</a>            )],
+<a href=#509 id=509 data-nosnippet>509</a>        );
+<a href=#510 id=510 data-nosnippet>510</a>        <span class="macro">assert!</span>(
+<a href=#511 id=511 data-nosnippet>511</a>            TreeOrder::default().running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">None</span>).is_empty(),
+<a href=#512 id=512 data-nosnippet>512</a>            <span class="string">"the root's run does not count"
+<a href=#513 id=513 data-nosnippet>513</a>        </span>);
+<a href=#514 id=514 data-nosnippet>514</a>        <span class="macro">assert!</span>(
+<a href=#515 id=515 data-nosnippet>515</a>            TreeOrder::default()
+<a href=#516 id=516 data-nosnippet>516</a>                .running_rows(<span class="kw-2">&amp;</span>tree, <span class="prelude-val">Some</span>(tree.session.session_id))
+<a href=#517 id=517 data-nosnippet>517</a>                .is_empty()
+<a href=#518 id=518 data-nosnippet>518</a>        );
+<a href=#519 id=519 data-nosnippet>519</a>        <span class="macro">assert!</span>(
+<a href=#520 id=520 data-nosnippet>520</a>            TreeOrder::default()
+<a href=#521 id=521 data-nosnippet>521</a>                .running_rows(<span class="kw-2">&amp;</span>node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new()), <span class="prelude-val">None</span>)
+<a href=#522 id=522 data-nosnippet>522</a>                .is_empty()
+<a href=#523 id=523 data-nosnippet>523</a>        );
+<a href=#524 id=524 data-nosnippet>524</a>    }
+<a href=#525 id=525 data-nosnippet>525</a>
+<a href=#526 id=526 data-nosnippet>526</a>    <span class="attr">#[test]
+<a href=#527 id=527 data-nosnippet>527</a>    </span><span class="kw">fn </span>a_tree_starts_collapsed_until_expanded_is_stored() {
+<a href=#528 id=528 data-nosnippet>528</a>        <span class="macro">assert!</span>(expanded_from_storage(<span class="prelude-val">Some</span>(<span class="string">"expanded"</span>)));
+<a href=#529 id=529 data-nosnippet>529</a>        <span class="macro">assert!</span>(!expanded_from_storage(<span class="prelude-val">Some</span>(<span class="string">"collapsed"</span>)));
+<a href=#530 id=530 data-nosnippet>530</a>        <span class="macro">assert!</span>(!expanded_from_storage(<span class="prelude-val">None</span>));
+<a href=#531 id=531 data-nosnippet>531</a>        <span class="kw">let </span>session_id = SessionId::new_v7();
+<a href=#532 id=532 data-nosnippet>532</a>        <span class="macro">assert_eq!</span>(
+<a href=#533 id=533 data-nosnippet>533</a>            expanded_key(session_id),
+<a href=#534 id=534 data-nosnippet>534</a>            <span class="macro">format!</span>(<span class="string">"cookie.tree:{session_id}"</span>)
+<a href=#535 id=535 data-nosnippet>535</a>        );
+<a href=#536 id=536 data-nosnippet>536</a>    }
+<a href=#537 id=537 data-nosnippet>537</a>
+<a href=#538 id=538 data-nosnippet>538</a>    <span class="doccomment">/// `child` as delegated by `parent`'s call `call`.
+<a href=#539 id=539 data-nosnippet>539</a>    </span><span class="kw">fn </span>delegated(<span class="kw-2">mut </span>child: SessionTree, parent: <span class="kw-2">&amp;</span>SessionTree, call: <span class="kw-2">&amp;</span>str) -&gt; SessionTree {
+<a href=#540 id=540 data-nosnippet>540</a>        child.session.origin = serde_json::from_value(<span class="macro">serde_json::json!</span>({
+<a href=#541 id=541 data-nosnippet>541</a>            <span class="string">"type"</span>: <span class="string">"delegated"</span>,
+<a href=#542 id=542 data-nosnippet>542</a>            <span class="string">"root_session_id"</span>: parent.session.session_id,
+<a href=#543 id=543 data-nosnippet>543</a>            <span class="string">"parent_session_id"</span>: parent.session.session_id,
+<a href=#544 id=544 data-nosnippet>544</a>            <span class="string">"parent_run_id"</span>: uuid::Uuid::now_v7(),
+<a href=#545 id=545 data-nosnippet>545</a>            <span class="string">"parent_tool_call_id"</span>: call,
+<a href=#546 id=546 data-nosnippet>546</a>            <span class="string">"invocation_id"</span>: uuid::Uuid::now_v7(),
+<a href=#547 id=547 data-nosnippet>547</a>            <span class="string">"depth"</span>: <span class="number">1</span>,
+<a href=#548 id=548 data-nosnippet>548</a>        }))
+<a href=#549 id=549 data-nosnippet>549</a>        .expect(<span class="string">"a delegated origin"</span>);
+<a href=#550 id=550 data-nosnippet>550</a>        child
+<a href=#551 id=551 data-nosnippet>551</a>    }
+<a href=#552 id=552 data-nosnippet>552</a>
+<a href=#553 id=553 data-nosnippet>553</a>    <span class="attr">#[test]
+<a href=#554 id=554 data-nosnippet>554</a>    </span><span class="kw">fn </span>the_path_leads_from_the_root_to_a_subagent() {
+<a href=#555 id=555 data-nosnippet>555</a>        <span class="kw">let </span><span class="kw-2">mut </span>tree = node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new());
+<a href=#556 id=556 data-nosnippet>556</a>        <span class="kw">let </span><span class="kw-2">mut </span>worker = node(<span class="string">"worker"</span>, SessionStatus::Running, Vec::new());
+<a href=#557 id=557 data-nosnippet>557</a>        worker.session.title =
+<a href=#558 id=558 data-nosnippet>558</a>            <span class="prelude-val">Some</span>(cookie_agent_protocol::SessionTitle::new(<span class="string">"check tests"</span>).expect(<span class="string">"a title"</span>));
+<a href=#559 id=559 data-nosnippet>559</a>        <span class="kw">let </span>helper = node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new());
+<a href=#560 id=560 data-nosnippet>560</a>        <span class="kw">let </span>helper_id = helper.session.session_id;
+<a href=#561 id=561 data-nosnippet>561</a>        worker.children.push(helper);
+<a href=#562 id=562 data-nosnippet>562</a>        tree.children.push(worker);
+<a href=#563 id=563 data-nosnippet>563</a>        <span class="kw">let </span>labels = path(<span class="kw-2">&amp;</span>tree, helper_id)
+<a href=#564 id=564 data-nosnippet>564</a>            .into_iter()
+<a href=#565 id=565 data-nosnippet>565</a>            .map(|session| session.creation_selection.agent.to_string())
+<a href=#566 id=566 data-nosnippet>566</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#567 id=567 data-nosnippet>567</a>        <span class="macro">assert_eq!</span>(labels, [<span class="string">"primary"</span>, <span class="string">"worker"</span>, <span class="string">"helper"</span>]);
+<a href=#568 id=568 data-nosnippet>568</a>        <span class="macro">assert_eq!</span>(
+<a href=#569 id=569 data-nosnippet>569</a>            subagent_label(<span class="kw-2">&amp;</span>tree.children[<span class="number">0</span>].session),
+<a href=#570 id=570 data-nosnippet>570</a>            <span class="string">"worker: check tests"
+<a href=#571 id=571 data-nosnippet>571</a>        </span>);
+<a href=#572 id=572 data-nosnippet>572</a>        <span class="macro">assert_eq!</span>(path(<span class="kw-2">&amp;</span>tree, tree.session.session_id).len(), <span class="number">1</span>);
+<a href=#573 id=573 data-nosnippet>573</a>        <span class="macro">assert!</span>(path(<span class="kw-2">&amp;</span>tree, SessionId::new_v7()).is_empty());
+<a href=#574 id=574 data-nosnippet>574</a>    }
+<a href=#575 id=575 data-nosnippet>575</a>
+<a href=#576 id=576 data-nosnippet>576</a>    <span class="attr">#[test]
+<a href=#577 id=577 data-nosnippet>577</a>    </span><span class="kw">fn </span>a_delegate_call_finds_the_subagent_it_started() {
+<a href=#578 id=578 data-nosnippet>578</a>        <span class="kw">let </span>(call_7, call_9) = (
+<a href=#579 id=579 data-nosnippet>579</a>            uuid::Uuid::now_v7().to_string(),
+<a href=#580 id=580 data-nosnippet>580</a>            uuid::Uuid::now_v7().to_string(),
+<a href=#581 id=581 data-nosnippet>581</a>        );
+<a href=#582 id=582 data-nosnippet>582</a>        <span class="kw">let </span><span class="kw-2">mut </span>tree = node(<span class="string">"primary"</span>, SessionStatus::Idle, Vec::new());
+<a href=#583 id=583 data-nosnippet>583</a>        <span class="kw">let </span>child = delegated(
+<a href=#584 id=584 data-nosnippet>584</a>            node(<span class="string">"worker"</span>, SessionStatus::Running, Vec::new()),
+<a href=#585 id=585 data-nosnippet>585</a>            <span class="kw-2">&amp;</span>tree,
+<a href=#586 id=586 data-nosnippet>586</a>            <span class="kw-2">&amp;</span>call_7,
+<a href=#587 id=587 data-nosnippet>587</a>        );
+<a href=#588 id=588 data-nosnippet>588</a>        <span class="kw">let </span>grandchild = delegated(
+<a href=#589 id=589 data-nosnippet>589</a>            node(<span class="string">"helper"</span>, SessionStatus::Idle, Vec::new()),
+<a href=#590 id=590 data-nosnippet>590</a>            <span class="kw-2">&amp;</span>child,
+<a href=#591 id=591 data-nosnippet>591</a>            <span class="kw-2">&amp;</span>call_9,
+<a href=#592 id=592 data-nosnippet>592</a>        );
+<a href=#593 id=593 data-nosnippet>593</a>        <span class="kw">let </span><span class="kw-2">mut </span>child = child;
+<a href=#594 id=594 data-nosnippet>594</a>        child.children.push(grandchild);
+<a href=#595 id=595 data-nosnippet>595</a>        <span class="kw">let </span>child_id = child.session.session_id;
+<a href=#596 id=596 data-nosnippet>596</a>        tree.children.push(child);
+<a href=#597 id=597 data-nosnippet>597</a>        <span class="kw">let </span>found = delegates_of(<span class="kw-2">&amp;</span>tree, tree.session.session_id);
+<a href=#598 id=598 data-nosnippet>598</a>        <span class="macro">assert_eq!</span>(found.len(), <span class="number">1</span>);
+<a href=#599 id=599 data-nosnippet>599</a>        <span class="macro">assert_eq!</span>(found[<span class="number">0</span>].<span class="number">0</span>.to_string(), call_7);
+<a href=#600 id=600 data-nosnippet>600</a>        <span class="macro">assert_eq!</span>(found[<span class="number">0</span>].<span class="number">1</span>.session_id, child_id);
+<a href=#601 id=601 data-nosnippet>601</a>        <span class="macro">assert_eq!</span>(delegates_of(<span class="kw-2">&amp;</span>tree, child_id)[<span class="number">0</span>].<span class="number">0</span>.to_string(), call_9);
+<a href=#602 id=602 data-nosnippet>602</a>    }
+<a href=#603 id=603 data-nosnippet>603</a>
+<a href=#604 id=604 data-nosnippet>604</a>    <span class="attr">#[test]
+<a href=#605 id=605 data-nosnippet>605</a>    </span><span class="kw">fn </span>a_question_outranks_an_approval_which_outranks_a_tool_and_thinking() {
+<a href=#606 id=606 data-nosnippet>606</a>        <span class="macro">assert_eq!</span>(
+<a href=#607 id=607 data-nosnippet>607</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>),
+<a href=#608 id=608 data-nosnippet>608</a>            <span class="prelude-val">Some</span>(Activity::WaitingForAnswer)
+<a href=#609 id=609 data-nosnippet>609</a>        );
+<a href=#610 id=610 data-nosnippet>610</a>        <span class="macro">assert_eq!</span>(
+<a href=#611 id=611 data-nosnippet>611</a>            Activity::WaitingForAnswer.label(),
+<a href=#612 id=612 data-nosnippet>612</a>            <span class="string">"waiting for your answer"
+<a href=#613 id=613 data-nosnippet>613</a>        </span>);
+<a href=#614 id=614 data-nosnippet>614</a>        <span class="macro">assert_eq!</span>(
+<a href=#615 id=615 data-nosnippet>615</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">false</span>),
+<a href=#616 id=616 data-nosnippet>616</a>            <span class="prelude-val">Some</span>(Activity::WaitingForApproval)
+<a href=#617 id=617 data-nosnippet>617</a>        );
+<a href=#618 id=618 data-nosnippet>618</a>        <span class="macro">assert_eq!</span>(
+<a href=#619 id=619 data-nosnippet>619</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">true</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>),
+<a href=#620 id=620 data-nosnippet>620</a>            <span class="prelude-val">Some</span>(Activity::RunningTool)
+<a href=#621 id=621 data-nosnippet>621</a>        );
+<a href=#622 id=622 data-nosnippet>622</a>        <span class="macro">assert_eq!</span>(
+<a href=#623 id=623 data-nosnippet>623</a>            Activity::of(<span class="bool-val">true</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>),
+<a href=#624 id=624 data-nosnippet>624</a>            <span class="prelude-val">Some</span>(Activity::Thinking)
+<a href=#625 id=625 data-nosnippet>625</a>        );
+<a href=#626 id=626 data-nosnippet>626</a>        <span class="macro">assert_eq!</span>(Activity::of(<span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>, <span class="bool-val">false</span>), <span class="prelude-val">None</span>);
+<a href=#627 id=627 data-nosnippet>627</a>    }
+<a href=#628 id=628 data-nosnippet>628</a>}
 </code></pre></div></section></main></body></html>
