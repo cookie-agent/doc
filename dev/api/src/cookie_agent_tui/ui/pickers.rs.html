@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/tui/src/ui/pickers.rs`."><title>pickers.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="cookie_agent_tui" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">cookie_agent_tui/ui/</div>pickers.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Session/agent/provider picker presentation, filtering, and tree flattening.
 <a href=#2 id=2 data-nosnippet>2</a>
-<a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span>std::collections::{HashMap, HashSet};
+<a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span>std::collections::HashSet;
 <a href=#4 id=4 data-nosnippet>4</a>
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>cookie_agent_protocol::{
 <a href=#6 id=6 data-nosnippet>6</a>    AgentDescriptor, AvailableModelDescriptor, ModelSelection, ProviderDescriptor, SessionId,
@@ -15,7 +15,7 @@
 <a href=#15 id=15 data-nosnippet>15</a>    widgets::{List, ListItem, ListState},
 <a href=#16 id=16 data-nosnippet>16</a>};
 <a href=#17 id=17 data-nosnippet>17</a>
-<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use crate</span>::{state::SessionState, theme::Theme};
+<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">crate</span>::theme::Theme;
 <a href=#19 id=19 data-nosnippet>19</a>
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">super</span>::input::{<span class="self">self</span>, InputState, RenderedInput};
 <a href=#21 id=21 data-nosnippet>21</a>
@@ -179,12 +179,12 @@
 <a href=#179 id=179 data-nosnippet>179</a>        .into_iter()
 <a href=#180 id=180 data-nosnippet>180</a>        .filter(|session| session_matches(session, query))
 <a href=#181 id=181 data-nosnippet>181</a>        .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#182 id=182 data-nosnippet>182</a>    <span class="comment">// Pinned first; by the user's last activity, so a busy session keeps
+<a href=#182 id=182 data-nosnippet>182</a>    <span class="comment">// Pinned first, then newest created first, so a busy session keeps
 <a href=#183 id=183 data-nosnippet>183</a>    // its place.
 <a href=#184 id=184 data-nosnippet>184</a>    </span>sessions.sort_by_key(|session| {
 <a href=#185 id=185 data-nosnippet>185</a>        (
 <a href=#186 id=186 data-nosnippet>186</a>            !session.pinned,
-<a href=#187 id=187 data-nosnippet>187</a>            std::cmp::Reverse(cookie_agent_client_state::rows::ordering_activity(session)),
+<a href=#187 id=187 data-nosnippet>187</a>            std::cmp::Reverse(cookie_agent_client_state::rows::created_at(session)),
 <a href=#188 id=188 data-nosnippet>188</a>        )
 <a href=#189 id=189 data-nosnippet>189</a>    });
 <a href=#190 id=190 data-nosnippet>190</a>
@@ -194,7 +194,7 @@
 <a href=#194 id=194 data-nosnippet>194</a>        rows.push(SessionSearchRow::Header(PINNED_HEADER.to_owned()));
 <a href=#195 id=195 data-nosnippet>195</a>    }
 <a href=#196 id=196 data-nosnippet>196</a>    <span class="kw">for </span>session <span class="kw">in </span>sessions {
-<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">let </span>date = cookie_agent_client_state::rows::ordering_activity(session)
+<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">let </span>date = cookie_agent_client_state::rows::created_at(session)
 <a href=#198 id=198 data-nosnippet>198</a>            .to_zoned(time_zone.clone())
 <a href=#199 id=199 data-nosnippet>199</a>            .date();
 <a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">if </span>!session.pinned &amp;&amp; current_date != <span class="prelude-val">Some</span>(date) {
@@ -471,52 +471,29 @@
 <a href=#471 id=471 data-nosnippet>471</a>    tree: <span class="kw-2">&amp;</span>SessionTree,
 <a href=#472 id=472 data-nosnippet>472</a>    depth: usize,
 <a href=#473 id=473 data-nosnippet>473</a>    collapsed: <span class="kw-2">&amp;</span>HashSet&lt;SessionId&gt;,
-<a href=#474 id=474 data-nosnippet>474</a>    states: <span class="kw-2">&amp;</span>HashMap&lt;SessionId, SessionState&gt;,
-<a href=#475 id=475 data-nosnippet>475</a>    entries: <span class="kw-2">&amp;mut </span>Vec&lt;(SessionId, SessionMeta, usize)&gt;,
-<a href=#476 id=476 data-nosnippet>476</a>) {
-<a href=#477 id=477 data-nosnippet>477</a>    entries.push((tree.session.session_id, tree.session.clone(), depth));
-<a href=#478 id=478 data-nosnippet>478</a>    <span class="kw">if </span>!collapsed.contains(<span class="kw-2">&amp;</span>tree.session.session_id) {
-<a href=#479 id=479 data-nosnippet>479</a>        <span class="kw">let </span><span class="kw-2">mut </span>children = tree.children.iter().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#480 id=480 data-nosnippet>480</a>        <span class="comment">// A child this view has replayed knows its activity live; any other
-<a href=#481 id=481 data-nosnippet>481</a>        // (every child of a freshly opened session) has it from the engine's
-<a href=#482 id=482 data-nosnippet>482</a>        // fold of its log, carried in the tree's metadata.
-<a href=#483 id=483 data-nosnippet>483</a>        </span><span class="kw">let </span>activity = |child: <span class="kw-2">&amp;</span>SessionTree| {
-<a href=#484 id=484 data-nosnippet>484</a>            states
-<a href=#485 id=485 data-nosnippet>485</a>                .get(<span class="kw-2">&amp;</span>child.session.session_id)
-<a href=#486 id=486 data-nosnippet>486</a>                .and_then(|state| state.last_agent_activity)
-<a href=#487 id=487 data-nosnippet>487</a>                .or(child.session.last_agent_activity)
-<a href=#488 id=488 data-nosnippet>488</a>        };
-<a href=#489 id=489 data-nosnippet>489</a>        children.sort_by(|left, right| {
-<a href=#490 id=490 data-nosnippet>490</a>            <span class="kw">let </span>left_state = states.get(<span class="kw-2">&amp;</span>left.session.session_id);
-<a href=#491 id=491 data-nosnippet>491</a>            <span class="kw">let </span>right_state = states.get(<span class="kw-2">&amp;</span>right.session.session_id);
-<a href=#492 id=492 data-nosnippet>492</a>            activity(right)
-<a href=#493 id=493 data-nosnippet>493</a>                .cmp(<span class="kw-2">&amp;</span>activity(left))
-<a href=#494 id=494 data-nosnippet>494</a>                .then_with(|| {
-<a href=#495 id=495 data-nosnippet>495</a>                    <span class="kw">match </span>(
-<a href=#496 id=496 data-nosnippet>496</a>                        left_state.and_then(|state| state.created_at),
-<a href=#497 id=497 data-nosnippet>497</a>                        right_state.and_then(|state| state.created_at),
-<a href=#498 id=498 data-nosnippet>498</a>                    ) {
-<a href=#499 id=499 data-nosnippet>499</a>                        (<span class="prelude-val">Some</span>(left), <span class="prelude-val">Some</span>(right)) =&gt; left.cmp(<span class="kw-2">&amp;</span>right),
-<a href=#500 id=500 data-nosnippet>500</a>                        <span class="kw">_ </span>=&gt; left.session.session_id.cmp(<span class="kw-2">&amp;</span>right.session.session_id),
-<a href=#501 id=501 data-nosnippet>501</a>                    }
-<a href=#502 id=502 data-nosnippet>502</a>                })
-<a href=#503 id=503 data-nosnippet>503</a>                .then_with(|| left.session.session_id.cmp(<span class="kw-2">&amp;</span>right.session.session_id))
-<a href=#504 id=504 data-nosnippet>504</a>        });
-<a href=#505 id=505 data-nosnippet>505</a>        <span class="kw">for </span>child <span class="kw">in </span>children {
-<a href=#506 id=506 data-nosnippet>506</a>            flatten_tree(child, depth + <span class="number">1</span>, collapsed, states, entries);
-<a href=#507 id=507 data-nosnippet>507</a>        }
-<a href=#508 id=508 data-nosnippet>508</a>    }
-<a href=#509 id=509 data-nosnippet>509</a>}
-<a href=#510 id=510 data-nosnippet>510</a>
-<a href=#511 id=511 data-nosnippet>511</a><span class="kw">fn </span>inner_rect(area: Rect) -&gt; Rect {
-<a href=#512 id=512 data-nosnippet>512</a>    Rect::new(
-<a href=#513 id=513 data-nosnippet>513</a>        area.x.saturating_add(<span class="number">1</span>),
-<a href=#514 id=514 data-nosnippet>514</a>        area.y.saturating_add(<span class="number">1</span>),
-<a href=#515 id=515 data-nosnippet>515</a>        area.width.saturating_sub(<span class="number">2</span>),
-<a href=#516 id=516 data-nosnippet>516</a>        area.height.saturating_sub(<span class="number">2</span>),
-<a href=#517 id=517 data-nosnippet>517</a>    )
-<a href=#518 id=518 data-nosnippet>518</a>}
-<a href=#519 id=519 data-nosnippet>519</a>
-<a href=#520 id=520 data-nosnippet>520</a><span class="attr">#[cfg(test)]
-<a href=#521 id=521 data-nosnippet>521</a></span><span class="kw">mod </span>tests;
+<a href=#474 id=474 data-nosnippet>474</a>    entries: <span class="kw-2">&amp;mut </span>Vec&lt;(SessionId, SessionMeta, usize)&gt;,
+<a href=#475 id=475 data-nosnippet>475</a>) {
+<a href=#476 id=476 data-nosnippet>476</a>    entries.push((tree.session.session_id, tree.session.clone(), depth));
+<a href=#477 id=477 data-nosnippet>477</a>    <span class="kw">if </span>!collapsed.contains(<span class="kw-2">&amp;</span>tree.session.session_id) {
+<a href=#478 id=478 data-nosnippet>478</a>        <span class="comment">// Active subagents first, then newest created first, as in the
+<a href=#479 id=479 data-nosnippet>479</a>        // session list: only starting or ending work moves one.
+<a href=#480 id=480 data-nosnippet>480</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>children = tree.children.iter().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#481 id=481 data-nosnippet>481</a>        children.sort_by_key(|child| cookie_agent_client_state::rows::order_key(<span class="kw-2">&amp;</span>child.session));
+<a href=#482 id=482 data-nosnippet>482</a>        <span class="kw">for </span>child <span class="kw">in </span>children {
+<a href=#483 id=483 data-nosnippet>483</a>            flatten_tree(child, depth + <span class="number">1</span>, collapsed, entries);
+<a href=#484 id=484 data-nosnippet>484</a>        }
+<a href=#485 id=485 data-nosnippet>485</a>    }
+<a href=#486 id=486 data-nosnippet>486</a>}
+<a href=#487 id=487 data-nosnippet>487</a>
+<a href=#488 id=488 data-nosnippet>488</a><span class="kw">fn </span>inner_rect(area: Rect) -&gt; Rect {
+<a href=#489 id=489 data-nosnippet>489</a>    Rect::new(
+<a href=#490 id=490 data-nosnippet>490</a>        area.x.saturating_add(<span class="number">1</span>),
+<a href=#491 id=491 data-nosnippet>491</a>        area.y.saturating_add(<span class="number">1</span>),
+<a href=#492 id=492 data-nosnippet>492</a>        area.width.saturating_sub(<span class="number">2</span>),
+<a href=#493 id=493 data-nosnippet>493</a>        area.height.saturating_sub(<span class="number">2</span>),
+<a href=#494 id=494 data-nosnippet>494</a>    )
+<a href=#495 id=495 data-nosnippet>495</a>}
+<a href=#496 id=496 data-nosnippet>496</a>
+<a href=#497 id=497 data-nosnippet>497</a><span class="attr">#[cfg(test)]
+<a href=#498 id=498 data-nosnippet>498</a></span><span class="kw">mod </span>tests;
 </code></pre></div></section></main></body></html>
