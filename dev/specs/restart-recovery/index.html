@@ -4544,6 +4544,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#11-implementation-notes-phase-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      11. Implementation notes (phase 2)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5305,6 +5314,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#11-implementation-notes-phase-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      11. Implementation notes (phase 2)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5325,10 +5343,11 @@
 
 
 <h1 id="restart-recovery-and-the-queue-box">Restart recovery and the queue box<a class="headerlink" href="#restart-recovery-and-the-queue-box" title="Permanent link">&para;</a></h1>
-<p>Status: <strong>phase 1 implemented</strong> (2026-12-08; client protocol 3.0.0, plugin
-protocol 3.0.0), with the user's decisions in <a href="#9-decisions">section 9</a> and
-the implementation notes in <a href="#10-implementation-notes-phase-1">section 10</a>;
-phase 2 (the general queue box and the client UI) is not yet implemented.</p>
+<p>Status: <strong>implemented</strong> (2026-12-08; phase 1 in client and plugin protocol
+3.0.0, phase 2 in client protocol 3.1.0), with the user's decisions in
+<a href="#9-decisions">section 9</a> and the implementation notes in
+<a href="#10-implementation-notes-phase-1">section 10</a> and
+<a href="#11-implementation-notes-phase-2">section 11</a>.</p>
 <h2 id="1-problem">1. Problem<a class="headerlink" href="#1-problem" title="Permanent link">&para;</a></h2>
 <p>When the daemon goes down with a run in flight, the run ends in one of two
 ways:</p>
@@ -5825,6 +5844,78 @@ crash, and with <code>shutdown()</code> for the clean path):</p>
   client change beyond the held reason's label and the carried composer
   rows (the banner, the icon, the dismiss control). These are phase 2.</li>
 </ul>
+<h2 id="11-implementation-notes-phase-2">11. Implementation notes (phase 2)<a class="headerlink" href="#11-implementation-notes-phase-2" title="Permanent link">&para;</a></h2>
+<p>Where the implementation differs from the text above, this section wins.</p>
+<ul>
+<li><strong>Client protocol 3.1.0, a minor.</strong> It adds <code>SessionMeta.queue</code> and
+  <code>session.queue.read</code>. The plugin protocol carries no <code>SessionMeta</code> and
+  stays 3.0.0.</li>
+<li><strong>The names</strong> follow the naming rules' "one concept, one name":</li>
+<li>a <code>QueueItem</code>'s label is <code>title</code> (at most 96 characters);</li>
+<li>when it goes in is <code>mode</code> (<code>steer</code>, <code>queue</code>), the same values as
+    <code>session.submit_input</code>;</li>
+<li>its kind is the open enum <code>kind</code>;</li>
+<li>the user's item is named by <code>seq</code> (what <code>session.recall_input</code> takes),
+    a producer's by <code>message</code> (what <code>session.queue.read</code> and
+    <code>session.queue.dismiss</code> take);</li>
+<li>who sent it is <code>origin</code> or <code>producer_owner</code>, as on events;</li>
+<li>the flags are <code>take_back</code> and <code>dismiss</code>, and the delay is
+    <code>delayed_until</code>.</li>
+<li><strong>Where the queue is made.</strong> <code>SessionStore::for_clients</code> builds it from
+  the loaded log's fold (<code>engine_store::session::queue</code>), so every list,
+  read, and <code>sessions.changed</code> <code>upserted</code> carries the same list. An append
+  that changes it announces the session, compared against the list last
+  reported. It is live state: a session whose log the daemon has not
+  loaded lists an empty queue, so the session list shows none until the
+  session is opened, which loads it.</li>
+<li><strong>The order</strong> is the one section 5 asks for:</li>
+<li>the restart notice;</li>
+<li>while a run goes, the user's and the producers' steered items by
+     seq; with no run going, every producer message and the user's
+     messages admitted outside a run, by seq;</li>
+<li>while a run goes, the producers' queue-mode messages;</li>
+<li>the user's queued messages and the steered ones a restart carried
+     over, by seq.</li>
+</ul>
+<p>A producer message leaves the queue when a run admits or claims it, or
+  when it is consumed or dismissed. A steered message leaves when the run
+  submits it.
+- <strong>Take-back.</strong> The steered messages a restart carried over cannot be
+  taken back (<code>take_back</code> false): <code>session.recall_input</code> reaches only the
+  running run's steers and the queued lane.
+- <strong>The delay</strong> is the producer wake's backoff: the retry delay after
+  failed runs, and an ACP wake after failures. A cron job delays nothing in
+  the queue, because its fire is accepted when it happens.
+- <strong><code>session.queue.read</code></strong> reads producer messages only, which the queue
+  shows by title. The user's own text comes back whole with a take-back.
+- <strong>The restart notice's description</strong> says what the restart ended
+  (<code>Daemon restarted · 2 background calls, 1 subagent ended</code>), which makes
+  it its row's title.
+- <strong>No pending-input notifications existed to fold.</strong> The clients drew
+  their strips from the events (<code>user_input_admitted</code>,
+  <code>user_input_queued</code>, the recalls, and the producer events). Those events
+  stay, because the transcript and the history need them. What the clients
+  no longer use is their own fold of the pending lanes for the strip: the
+  TUI still reads it for the age of the oldest item in the strip's title
+  and for the status line's count. At the next major, the shared
+  <code>client_state</code> lane folds (<code>pending_inputs</code>, <code>queued_inputs</code>) are a
+  candidate for removal, with those two uses moved to the queue (a
+  timestamp on <code>QueueItem</code> would cover the age).
+- <strong>The TUI</strong> opens the full body in the goal-detail panel's read-only
+  view and lists every item in a panel that <code>+N more</code> opens, also reachable
+  as <code>/queue</code> (alias <code>/pending</code>). There, Enter opens or takes back an item
+  and <code>d</code> dismisses the notice. A row is the client's own when its origin
+  is the connection's, the rule the composer's restore uses. The <code>↻</code> mark
+  also shows in the delegation tree.
+- <strong>The web</strong> reads a delegated session's queue from the latest
+  <code>sessions.changed</code> upsert for the viewed tree. It opens the full body in
+  a sheet rendered as markdown; the notice's sheet has Dismiss too. Rows
+  with <code>delayed_until</code> count down to the start, and the same power-off mark
+  shows in the tree rows. The opened body is the producer's text as the
+  model gets it, wrapper included (<code>&lt;subagent_report …&gt;</code>).
+- <strong>Sorting</strong> needed no change: both clients already sort every held
+  session, restart holds and the listing's guess included, with the
+  sessions at work.</p>
 
 
 

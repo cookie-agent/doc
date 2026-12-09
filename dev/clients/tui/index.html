@@ -5820,6 +5820,10 @@ Esc in a step returns to the command list with the search intact.</p>
 <td>List and stop the selected session's background calls; see <a href="#background-calls">Background calls</a></td>
 </tr>
 <tr>
+<td><code>/queue</code> (also <code>pending</code>)</td>
+<td>List everything that waits for the selected session's model, to open, take back, or dismiss; see <a href="#steering-queueing-and-the-pending-strip">the pending strip</a></td>
+</tr>
+<tr>
 <td><code>/config</code></td>
 <td>Edit the daemon's <code>config.toml</code> and agent documents in your editor, create and delete agents, reload hand edits (<code>r</code> or <em>Reload from disk</em>), and restart the daemon (<code>R</code> or <em>Restart daemon</em>, highlighted while a part waits for a restart); see <a href="../../engine/configuration/#changes-while-the-daemon-runs">config.toml</a></td>
 </tr>
@@ -6035,13 +6039,36 @@ Not now, and Esc closes the panel.</p>
 <p>On an idle session both keys simply start a run. The daemon decides between
 starting, steering, and queueing atomically, so a run that another client starts
 or that ends while you type only changes which of those happens.</p>
-<p>The <code>Pending</code> strip shows both lanes: <code>⏳</code> rows are steered messages and <code>⏭</code>
-rows are queued ones. It shows up to three rows and folds additional entries
-into <code>+N more</code>. Several clients can share one daemon (see
-<a href="../../architecture/">Architecture</a>); a message another client sent is labelled
-with that client, such as <code>· tui-0192f3</code>. Click a row to take that message
-back into your composer for editing, another client's too, or press Up in an
-empty composer to take back your newest one.</p>
+<p>The <code>Pending</code> strip above the composer lists everything that came in for the
+session and has not reached its model yet, in the order the model will get
+it, whatever the session is doing: running, <a href="../../sessions/held/">held</a>, or
+about to start a run
+(<a href="../../specs/restart-recovery/">the queue box</a>). It draws
+the session's live queue, so every client shows the same rows. One row per
+item, each with a mark:</p>
+<ul>
+<li><code>⏳</code> your steered messages and <code>⏭</code> your queued ones. Several clients can
+  share one daemon (see <a href="../../architecture/">Architecture</a>); a message
+  another client sent is labelled with that client, such as
+  <code>· tui-0192f3</code>. Click the row to take the message back into your
+  composer for editing, another client's too, or press Up in an empty
+  composer to take back your newest one.</li>
+<li>The messages producers sent: <code>↻</code> the restart notice, <code>↩</code> a subagent's
+  report, <code>⚙</code> a background call's result, <code>✉</code> another agent's mail, <code>⏰</code> a
+  cron job's prompt, <code>⚡</code> a webhook's event, <code>◎</code> a goal reminder, and a
+  plugin's or a runtime's message with its source. Click the row to read
+  the whole message in a panel (Up/Down and PgUp/PgDn scroll it, Enter or
+  Esc closes it). They cannot be taken back into the composer, and only the
+  restart notice can be dismissed, with the <strong>dismiss</strong> control at the end
+  of its row; the next run then goes without it.</li>
+<li>A row whose run a retry's backoff delays says when that run starts
+  (<code>· starts in 2m</code>).</li>
+</ul>
+<p>The strip shows up to three rows; with more it shows two and <code>+N more</code>.
+Click <code>+N more</code>, or type <code>/queue</code>, to open a panel listing every item: Up
+and Down choose one, Enter (or a click) takes your message back or opens a
+producer's message, and <code>d</code> (or the row's <strong>dismiss</strong>) dismisses the
+restart notice.</p>
 <p>Queued messages run only after the current run completes normally. If the run
 fails or is cancelled, the queue is cleared, and each client gets its own unsent
 messages, steered or queued, back in its composer, as it does with steered
@@ -6053,6 +6080,10 @@ session is <a href="../../sessions/held/">held</a>, and the queued messages and 
 ones the run never reached wait for the next run, which Resume or your next
 message starts, after the restart notice (see
 <a href="../../engine/restart_recovery/">Restart recovery</a>).</p>
+<p>While a session is held, a banner above the strip says why, such as <code>Held —
+stopped by you</code>, and after a restart <code>↻ Interrupted by a daemon restart</code>.
+Click its <strong>resume</strong>, or press Enter in an empty composer, to resume it;
+the strip below lists what that run will send, the restart notice first.</p>
 <h2 id="selection-and-clipboard">Selection and clipboard<a class="headerlink" href="#selection-and-clipboard" title="Permanent link">&para;</a></h2>
 <p>Drag in the conversation or composer to select text. Ctrl-C copies the selected
 text and clears the selection; Ctrl-X cuts only a composer selection. With no
@@ -6087,7 +6118,9 @@ Enter or click a row to open one.</p>
 <li>After its title a row shows <code>✋</code> while an approval or a question waits
   for you in the session or one of its subagents, else <code>⏳</code> while a run
   goes, <code>⏸</code> while it is held, and <code>⏰</code> while something will start its next
-  run.</li>
+  run. A session a daemon restart interrupted shows an amber <code>↻</code> instead of
+  the pause, also while the daemon has not opened it since the restart;
+  the delegation tree shows it in the same place as <code>⏳</code>.</li>
 <li>A session a <a href="#scheduled-prompts">cron job</a> started leads with a clock,
   🕒, before its title, and an unread one with <code>●</code>: it finished, or waits
   on an approval or a question, while nobody was there to see it

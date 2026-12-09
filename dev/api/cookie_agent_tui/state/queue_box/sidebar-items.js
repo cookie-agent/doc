@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["VISIBLE_QUEUE_ROWS"],"enum":["QueueRowAction"],"fn":["glyph","held_banner","interrupted_by_restart","queue_rows","visible_rows"],"struct":["QueueRow"]};
