@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["SessionActivity"],"fn":["needs_you_label","session_activity","session_at_work","waiting_label"]};
+window.SIDEBAR_ITEMS = {"enum":["SessionActivity"],"fn":["needs_you_label","session_activity","session_at_work","session_has_live_work","session_waits_on_background_work","waiting_label"]};

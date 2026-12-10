@@ -2128,9 +2128,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#what-a-restart-does-to-a-running-session" class="md-nav__link">
+  <a href="#which-sessions-a-restart-holds" class="md-nav__link">
     <span class="md-ellipsis">
-      What a restart does to a running session
+      Which sessions a restart holds
     </span>
   </a>
   
@@ -5185,9 +5185,9 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#what-a-restart-does-to-a-running-session" class="md-nav__link">
+  <a href="#which-sessions-a-restart-holds" class="md-nav__link">
     <span class="md-ellipsis">
-      What a restart does to a running session
+      Which sessions a restart holds
     </span>
   </a>
   
@@ -5254,19 +5254,23 @@ defaults for omitted fields. Unknown fields fail. See
 </tr>
 </tbody>
 </table>
-<h2 id="what-a-restart-does-to-a-running-session">What a restart does to a running session<a class="headerlink" href="#what-a-restart-does-to-a-running-session" title="Permanent link">&para;</a></h2>
-<p>A run is <strong>ended by a restart</strong> when the daemon crashes or is killed
+<h2 id="which-sessions-a-restart-holds">Which sessions a restart holds<a class="headerlink" href="#which-sessions-a-restart-holds" title="Permanent link">&para;</a></h2>
+<p>A root run is <strong>ended by a restart</strong> when the daemon crashes or is killed
 mid-run (the run ends <code>interrupted</code>, "daemon restart", when the session is
 next adopted), or when the daemon shuts down cleanly mid-run, on a stop
 signal or <code>cookie daemon restart --now</code> (the run ends <code>cancelled</code>).</p>
-<p>When that happens to a root session:</p>
+<p>A root is also affected if its turn already finished but it was waiting on a
+background call or a subagent, including a child waiting on its own work.
+The outcome of its last turn does not change. A future cron fire, goal, or external
+registration alone does not trigger restart recovery.</p>
+<p>In either case, only the root is held:</p>
 <ul>
 <li>It is <a href="../../sessions/held/">held</a> with the reason <em>interrupted by a daemon
   restart</em>: no run starts on its own, goal reminders stop, plugins and
   runtimes are refused, a cron fire into it is skipped, and mail from
   agents other than its parent is refused. Reports from its own subagents,
   delegations, and background calls are taken and wait.</li>
-<li>Its agent gets a <strong>restart notice</strong>, once per cut-off run, that says how
+<li>Its agent gets a <strong>restart notice</strong>, once per interrupted turn or wait, that says how
   the daemon stopped and names the background calls and subagents the
   restart ended, at most ten of each with a count of the rest. For an ACP
   agent it adds that the agent's own process restarted too.</li>
@@ -5276,8 +5280,9 @@ signal or <code>cookie daemon restart --now</code> (the run ends <code>cancelled
 <p>A clean shutdown records the hold and the notice before the daemon stops; a
 crash records them when the daemon next adopts the session, at startup (see
 below) or when it is first opened.</p>
-<p>A subagent whose run a restart cut off is not held and gets no notice: its
-parent's notice names it, and the parent decides whether to wake it.</p>
+<p>A subagent whose run was cut off is interrupted, on both a clean shutdown
+and a crash. It gets neither a restart hold nor a continuation prompt.
+Its parent decides whether to contact it again.</p>
 <p><strong>Resume</strong>, or any message you send, clears the hold and starts one run.
 That run takes the notice first, then the messages that waited in the order
 they arrived, then your kept queued and steered messages in the order you
@@ -5290,19 +5295,19 @@ restart; the run the restart ended counts for nothing.</p>
 off, as a status task clients show (<em>Checking sessions a restart cut off</em>):</p>
 <ol>
 <li>It reads the activity journals of the months the window reaches back
-   to, and no session's log.</li>
-<li>It adopts each root whose latest journal entry says running and whose
-   last activity falls inside <code>scan_window</code>, which records its hold and
-   notice. No other session's log is opened.</li>
+   to, plus the markers for roots waiting on background calls or subagents.</li>
+<li>It adopts affected roots inside <code>scan_window</code> (by last activity or the
+   start of a marked wait), records each root's hold and notice, and
+   interrupts unfinished child turns. Unrelated trees are not opened.</li>
 <li>With <code>auto_resume = true</code>, it resumes every session it held this way,
    and every one a clean shutdown held inside the window, all at once.</li>
 </ol>
 <p>The scan runs once per start and reads <code>[restart_recovery]</code> then; a change
 applied while the daemon runs takes effect at the next start.</p>
-<p>Sessions outside the window are left alone at startup. The session list
-shows such a root as interrupted from its journal entry, without opening
-it, and the daemon holds it when it is first opened, whatever
-<code>auto_resume</code> says: a stale session is never resumed on its own.</p>
+<p>Sessions outside the window are left alone at startup. A root whose journal
+still says running is listed as interrupted without opening its log. A
+root that was waiting between turns keeps its recorded status. Both are
+repaired and held on first open; neither is resumed automatically.</p>
 
 
 
