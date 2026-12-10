@@ -6389,20 +6389,19 @@ Failed/disabled recovery notices are runless <code>diagnostic</code> events whos
 is the producer source and whose <code>kind</code> is <code>recovery_failed</code> or
 <code>recovery_disabled</code>, not persisted readiness/registration records.</p>
 <h2 id="event-details">Event details<a class="headerlink" href="#event-details" title="Permanent link">&para;</a></h2>
-<p><code>model_replay_evaluated</code> records, for one model attempt, the replay decision
-for each history entry of its request. Every attempt re-evaluates the whole
-history, so a long run would otherwise write a list that grows with every
-turn. When <code>base_attempt_id</code> is present, the event names an earlier attempt of
-the same run, with the same <code>resolved_model</code>, whose full list is an exact prefix
-of this attempt's list; <code>ordered_decisions</code> then holds only the decisions after
-that prefix. The full list is the base's full list followed by
-<code>ordered_decisions</code>. Without <code>base_attempt_id</code>, <code>ordered_decisions</code> is the full
-list, which is what a run's first evaluation writes, as does any attempt whose
-model changed or whose earlier decisions changed (compaction, a pinned turn,
-a late tool result). Readers that ignore the field see only new decisions for
-such an attempt. If an exact full list or delta exceeds 4,096 entries, the
-engine omits the audit event for that attempt and keeps the last written base.
-This does not change the model request or its replay decisions.</p>
+<p><code>model_replay_evaluated</code> now records only warnings about discarded replay
+artifacts, even if the model request succeeds. Clean attempts write nothing.
+Each warning names one example history index and its discard reason. The engine
+remembers recent model/reason pairs in the run so they are not logged on every
+attempt. A record carries at most 16 warnings and has no <code>base_attempt_id</code>.
+Failure to write this diagnostic does not fail the run or change its context.</p>
+<p>Older logs can contain routine decisions and <code>base_attempt_id</code>. In those logs,
+the base names an earlier attempt of the same run and model, and the full list
+is the base's list followed by this record's <code>ordered_decisions</code>. Without a
+base, the older writer stored the full list. These records remain readable.</p>
+<p>Model errors continue to be recorded on <code>attempt_abandoned</code>. The optional
+<a href="../../engine/configuration/#model-diagnostics">failed request capture</a> keeps the
+encoded body out of the event log.</p>
 <p><code>agent_md_loaded</code> is a run-scoped root-session event stamped
 <code>engine:agent-md</code>. It contains one or two <code>AGENTS.md</code> entries a coding runtime
 discovered in its workspace, each with a bounded display source, retained
