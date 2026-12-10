@@ -497,622 +497,625 @@
 <a href=#497 id=497 data-nosnippet>497</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>observe(<span class="kw-2">&amp;mut </span><span class="self">self</span>, envelope: <span class="kw-2">&amp;</span>StoredEvent, step: FoldStep&lt;<span class="lifetime">'_</span>&gt;) -&gt; Observed {
 <a href=#498 id=498 data-nosnippet>498</a>        <span class="kw">let </span>status_before = <span class="self">self</span>.status;
 <a href=#499 id=499 data-nosnippet>499</a>        <span class="kw">let </span><span class="kw-2">mut </span>durable_meta = <span class="self">self</span>.observe_incoming_message(envelope);
-<a href=#500 id=500 data-nosnippet>500</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>envelope.payload {
-<a href=#501 id=501 data-nosnippet>501</a>            EventPayload::SessionPermissionOverlaySet { overlay } =&gt; {
-<a href=#502 id=502 data-nosnippet>502</a>                <span class="self">self</span>.permission_overlay = overlay.clone();
-<a href=#503 id=503 data-nosnippet>503</a>            }
-<a href=#504 id=504 data-nosnippet>504</a>            EventPayload::SessionToolExposureSet { exposure } =&gt; {
-<a href=#505 id=505 data-nosnippet>505</a>                <span class="self">self</span>.tool_exposure = exposure.clone();
+<a href=#500 id=500 data-nosnippet>500</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(overlay) = envelope.payload.session_permission_overlay() {
+<a href=#501 id=501 data-nosnippet>501</a>            <span class="self">self</span>.permission_overlay = overlay.clone();
+<a href=#502 id=502 data-nosnippet>502</a>        }
+<a href=#503 id=503 data-nosnippet>503</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>envelope.payload {
+<a href=#504 id=504 data-nosnippet>504</a>            EventPayload::SessionPermissionSuggestionsSet { suggestions } =&gt; {
+<a href=#505 id=505 data-nosnippet>505</a>                <span class="self">self</span>.permission_overlay.suggestions = suggestions.clone();
 <a href=#506 id=506 data-nosnippet>506</a>            }
-<a href=#507 id=507 data-nosnippet>507</a>            EventPayload::PermissionModeSet { mode } =&gt; {
-<a href=#508 id=508 data-nosnippet>508</a>                <span class="self">self</span>.permission_mode = <span class="prelude-val">Some</span>(<span class="kw-2">*</span>mode);
+<a href=#507 id=507 data-nosnippet>507</a>            EventPayload::SessionToolExposureSet { exposure } =&gt; {
+<a href=#508 id=508 data-nosnippet>508</a>                <span class="self">self</span>.tool_exposure = exposure.clone();
 <a href=#509 id=509 data-nosnippet>509</a>            }
-<a href=#510 id=510 data-nosnippet>510</a>            EventPayload::SessionProjectSet { project } =&gt; {
-<a href=#511 id=511 data-nosnippet>511</a>                <span class="self">self</span>.meta.project = project.clone();
-<a href=#512 id=512 data-nosnippet>512</a>                durable_meta = <span class="bool-val">true</span>;
-<a href=#513 id=513 data-nosnippet>513</a>            }
-<a href=#514 id=514 data-nosnippet>514</a>            EventPayload::AutomaticRunsHeld { reason } =&gt; {
-<a href=#515 id=515 data-nosnippet>515</a>                <span class="self">self</span>.meta.held = <span class="prelude-val">Some</span>(reason.clone());
-<a href=#516 id=516 data-nosnippet>516</a>                durable_meta = <span class="bool-val">true</span>;
-<a href=#517 id=517 data-nosnippet>517</a>            }
-<a href=#518 id=518 data-nosnippet>518</a>            EventPayload::AutomaticRunsResumed {} =&gt; {
-<a href=#519 id=519 data-nosnippet>519</a>                <span class="kw">if </span><span class="self">self</span>.meta.held.take().is_some() {
-<a href=#520 id=520 data-nosnippet>520</a>                    durable_meta = <span class="bool-val">true</span>;
-<a href=#521 id=521 data-nosnippet>521</a>                }
-<a href=#522 id=522 data-nosnippet>522</a>            }
-<a href=#523 id=523 data-nosnippet>523</a>            EventPayload::DelegatedAttachmentsAdded { attachments, .. } =&gt; {
-<a href=#524 id=524 data-nosnippet>524</a>                <span class="kw">for </span>attachment <span class="kw">in </span>attachments {
-<a href=#525 id=525 data-nosnippet>525</a>                    <span class="kw">if </span>!<span class="self">self
-<a href=#526 id=526 data-nosnippet>526</a>                        </span>.meta
-<a href=#527 id=527 data-nosnippet>527</a>                        .delegated_attachments
-<a href=#528 id=528 data-nosnippet>528</a>                        .iter()
-<a href=#529 id=529 data-nosnippet>529</a>                        .any(|known| same_place(known, attachment))
-<a href=#530 id=530 data-nosnippet>530</a>                    {
-<a href=#531 id=531 data-nosnippet>531</a>                        <span class="self">self</span>.meta.delegated_attachments.push(attachment.clone());
-<a href=#532 id=532 data-nosnippet>532</a>                    }
-<a href=#533 id=533 data-nosnippet>533</a>                }
-<a href=#534 id=534 data-nosnippet>534</a>                durable_meta = <span class="bool-val">true</span>;
-<a href=#535 id=535 data-nosnippet>535</a>            }
-<a href=#536 id=536 data-nosnippet>536</a>            EventPayload::RuntimeAttached { .. } | EventPayload::RuntimeDetached { .. } =&gt; {
-<a href=#537 id=537 data-nosnippet>537</a>                <span class="self">self</span>.runtime_attachments.observe(<span class="kw-2">&amp;</span>envelope.payload);
-<a href=#538 id=538 data-nosnippet>538</a>                <span class="self">self</span>.meta.attachments = <span class="self">self</span>.runtime_attachments.attachments().to_vec();
-<a href=#539 id=539 data-nosnippet>539</a>                durable_meta = <span class="bool-val">true</span>;
-<a href=#540 id=540 data-nosnippet>540</a>            }
-<a href=#541 id=541 data-nosnippet>541</a>            EventPayload::SessionTitleCommitted { change, .. } =&gt; {
-<a href=#542 id=542 data-nosnippet>542</a>                <span class="kw">let </span>fold = <span class="kw-2">&amp;mut </span><span class="self">self</span>.fold;
-<a href=#543 id=543 data-nosnippet>543</a>                fold.title_eligibility.observe(envelope.seq, change);
-<a href=#544 id=544 data-nosnippet>544</a>                <span class="kw">match </span>change {
-<a href=#545 id=545 data-nosnippet>545</a>                    SessionTitleChange::UserSet { title, .. } =&gt; {
-<a href=#546 id=546 data-nosnippet>546</a>                        fold.user_title = <span class="prelude-val">Some</span>(<span class="prelude-val">Some</span>(title.clone()));
-<a href=#547 id=547 data-nosnippet>547</a>                    }
-<a href=#548 id=548 data-nosnippet>548</a>                    SessionTitleChange::UserClear { .. } =&gt; fold.user_title = <span class="prelude-val">Some</span>(<span class="prelude-val">None</span>),
-<a href=#549 id=549 data-nosnippet>549</a>                    SessionTitleChange::UserReset { .. } =&gt; fold.user_title = <span class="prelude-val">None</span>,
-<a href=#550 id=550 data-nosnippet>550</a>                    SessionTitleChange::DelegatedSet { title, .. } =&gt; {
-<a href=#551 id=551 data-nosnippet>551</a>                        fold.delegated_title = <span class="prelude-val">Some</span>(title.clone());
-<a href=#552 id=552 data-nosnippet>552</a>                    }
-<a href=#553 id=553 data-nosnippet>553</a>                    SessionTitleChange::InternalAgentSet { title, .. }
-<a href=#554 id=554 data-nosnippet>554</a>                    | SessionTitleChange::FallbackSet { title } =&gt; {
-<a href=#555 id=555 data-nosnippet>555</a>                        fold.automatic_title = <span class="prelude-val">Some</span>(title.clone());
-<a href=#556 id=556 data-nosnippet>556</a>                    }
-<a href=#557 id=557 data-nosnippet>557</a>                }
-<a href=#558 id=558 data-nosnippet>558</a>                <span class="self">self</span>.meta.title = fold.user_title.clone().unwrap_or_else(|| {
-<a href=#559 id=559 data-nosnippet>559</a>                    fold.delegated_title
-<a href=#560 id=560 data-nosnippet>560</a>                        .clone()
-<a href=#561 id=561 data-nosnippet>561</a>                        .or_else(|| fold.automatic_title.clone())
-<a href=#562 id=562 data-nosnippet>562</a>                });
-<a href=#563 id=563 data-nosnippet>563</a>                <span class="self">self</span>.meta.title_updated_seq = envelope.seq;
-<a href=#564 id=564 data-nosnippet>564</a>                <span class="self">self</span>.automatic_title_eligible = fold.title_eligibility.eligible();
-<a href=#565 id=565 data-nosnippet>565</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(record) = change.user_rename_record() {
-<a href=#566 id=566 data-nosnippet>566</a>                    <span class="self">self</span>.rename_records
-<a href=#567 id=567 data-nosnippet>567</a>                        .insert(record.client_rename_id.clone(), record);
-<a href=#568 id=568 data-nosnippet>568</a>                }
-<a href=#569 id=569 data-nosnippet>569</a>                durable_meta = <span class="bool-val">true</span>;
-<a href=#570 id=570 data-nosnippet>570</a>            }
-<a href=#571 id=571 data-nosnippet>571</a>            EventPayload::GoalActivated { .. }
-<a href=#572 id=572 data-nosnippet>572</a>            | EventPayload::GoalChecklistRevised { .. }
-<a href=#573 id=573 data-nosnippet>573</a>            | EventPayload::GoalLifecycleChanged { .. } =&gt; {
-<a href=#574 id=574 data-nosnippet>574</a>                <span class="kw">let </span>was_active = <span class="self">self</span>.fold.goals.is_active();
-<a href=#575 id=575 data-nosnippet>575</a>                <span class="comment">// An invalid goal event changes nothing, as the producer
-<a href=#576 id=576 data-nosnippet>576</a>                // projection rejects it.
-<a href=#577 id=577 data-nosnippet>577</a>                </span><span class="kw">let _ </span>= <span class="self">self</span>.fold.goals.observe(envelope);
-<a href=#578 id=578 data-nosnippet>578</a>                <span class="kw">let </span>active = <span class="self">self</span>.fold.goals.is_active();
-<a href=#579 id=579 data-nosnippet>579</a>                <span class="kw">if </span>active != was_active {
-<a href=#580 id=580 data-nosnippet>580</a>                    <span class="comment">// The fold's only kind: the store adds the live ones
-<a href=#581 id=581 data-nosnippet>581</a>                    // where metadata leaves the engine.
-<a href=#582 id=582 data-nosnippet>582</a>                    </span><span class="self">self</span>.meta.waiting_on = <span class="kw">if </span>active {
-<a href=#583 id=583 data-nosnippet>583</a>                        <span class="macro">vec!</span>[WaitingOn::Goal]
-<a href=#584 id=584 data-nosnippet>584</a>                    } <span class="kw">else </span>{
-<a href=#585 id=585 data-nosnippet>585</a>                        Vec::new()
-<a href=#586 id=586 data-nosnippet>586</a>                    };
-<a href=#587 id=587 data-nosnippet>587</a>                    durable_meta = <span class="bool-val">true</span>;
-<a href=#588 id=588 data-nosnippet>588</a>                }
-<a href=#589 id=589 data-nosnippet>589</a>            }
-<a href=#590 id=590 data-nosnippet>590</a>            EventPayload::DelegateChildTerminated {
-<a href=#591 id=591 data-nosnippet>591</a>                status: terminal, ..
-<a href=#592 id=592 data-nosnippet>592</a>            } =&gt; {
-<a href=#593 id=593 data-nosnippet>593</a>                <span class="self">self</span>.status = <span class="kw-2">*</span>terminal;
-<a href=#594 id=594 data-nosnippet>594</a>            }
-<a href=#595 id=595 data-nosnippet>595</a>            <span class="comment">// An admission (a steer, or input queued for later) may have no
-<a href=#596 id=596 data-nosnippet>596</a>            // run.
-<a href=#597 id=597 data-nosnippet>597</a>            </span>EventPayload::UserInputAdmitted { .. } | EventPayload::UserInputSubmitted { .. } =&gt; {
-<a href=#598 id=598 data-nosnippet>598</a>                <span class="self">self</span>.meta.last_agent_activity = <span class="prelude-val">Some</span>(envelope.timestamp);
-<a href=#599 id=599 data-nosnippet>599</a>                <span class="comment">// The user's submitted input clears a hold.
-<a href=#600 id=600 data-nosnippet>600</a>                </span><span class="kw">if </span><span class="macro">matches!</span>(envelope.payload, EventPayload::UserInputSubmitted { .. })
-<a href=#601 id=601 data-nosnippet>601</a>                    &amp;&amp; <span class="self">self</span>.meta.held.take().is_some()
-<a href=#602 id=602 data-nosnippet>602</a>                {
-<a href=#603 id=603 data-nosnippet>603</a>                    durable_meta = <span class="bool-val">true</span>;
-<a href=#604 id=604 data-nosnippet>604</a>                }
-<a href=#605 id=605 data-nosnippet>605</a>            }
-<a href=#606 id=606 data-nosnippet>606</a>            EventPayload::ModelTurnCommitted {
-<a href=#607 id=607 data-nosnippet>607</a>                model_turn_seq,
-<a href=#608 id=608 data-nosnippet>608</a>                turn,
-<a href=#609 id=609 data-nosnippet>609</a>                ..
-<a href=#610 id=610 data-nosnippet>610</a>            } =&gt; {
-<a href=#611 id=611 data-nosnippet>611</a>                <span class="kw">for </span>(index, part) <span class="kw">in </span>turn.content.iter().enumerate() {
-<a href=#612 id=612 data-nosnippet>612</a>                    <span class="kw">if let </span>cookie_agent_protocol::PersistedAssistantPart::ToolCall {
-<a href=#613 id=613 data-nosnippet>613</a>                        name, ..
-<a href=#614 id=614 data-nosnippet>614</a>                    } = part
-<a href=#615 id=615 data-nosnippet>615</a>                    {
-<a href=#616 id=616 data-nosnippet>616</a>                        <span class="self">self</span>.fold
-<a href=#617 id=617 data-nosnippet>617</a>                            .tool_names
-<a href=#618 id=618 data-nosnippet>618</a>                            .insert((<span class="kw-2">*</span>model_turn_seq, index <span class="kw">as </span>u32), name.as_str().to_owned());
-<a href=#619 id=619 data-nosnippet>619</a>                    }
-<a href=#620 id=620 data-nosnippet>620</a>                }
-<a href=#621 id=621 data-nosnippet>621</a>                <span class="comment">// A call starts right after its turn commits, in every log of the
-<a href=#622 id=622 data-nosnippet>622</a>                // store: the names of the last turns are all a start reads.
-<a href=#623 id=623 data-nosnippet>623</a>                </span><span class="self">self</span>.fold
-<a href=#624 id=624 data-nosnippet>624</a>                    .tool_names
-<a href=#625 id=625 data-nosnippet>625</a>                    .retain(|(turn, <span class="kw">_</span>), <span class="kw">_</span>| turn + TOOL_NAME_TURNS &gt; <span class="kw-2">*</span>model_turn_seq);
-<a href=#626 id=626 data-nosnippet>626</a>            }
-<a href=#627 id=627 data-nosnippet>627</a>            EventPayload::DelegationReserved { reservation, .. } =&gt; {
-<a href=#628 id=628 data-nosnippet>628</a>                <span class="self">self</span>.fold
-<a href=#629 id=629 data-nosnippet>629</a>                    .open_delegations
-<a href=#630 id=630 data-nosnippet>630</a>                    .insert(reservation.invocation_id, reservation.parent_run_id);
-<a href=#631 id=631 data-nosnippet>631</a>            }
-<a href=#632 id=632 data-nosnippet>632</a>            EventPayload::DelegationFinished { invocation_id, .. } =&gt; {
-<a href=#633 id=633 data-nosnippet>633</a>                <span class="self">self</span>.fold.open_delegations.remove(invocation_id);
+<a href=#510 id=510 data-nosnippet>510</a>            EventPayload::PermissionModeSet { mode } =&gt; {
+<a href=#511 id=511 data-nosnippet>511</a>                <span class="self">self</span>.permission_mode = <span class="prelude-val">Some</span>(<span class="kw-2">*</span>mode);
+<a href=#512 id=512 data-nosnippet>512</a>            }
+<a href=#513 id=513 data-nosnippet>513</a>            EventPayload::SessionProjectSet { project } =&gt; {
+<a href=#514 id=514 data-nosnippet>514</a>                <span class="self">self</span>.meta.project = project.clone();
+<a href=#515 id=515 data-nosnippet>515</a>                durable_meta = <span class="bool-val">true</span>;
+<a href=#516 id=516 data-nosnippet>516</a>            }
+<a href=#517 id=517 data-nosnippet>517</a>            EventPayload::AutomaticRunsHeld { reason } =&gt; {
+<a href=#518 id=518 data-nosnippet>518</a>                <span class="self">self</span>.meta.held = <span class="prelude-val">Some</span>(reason.clone());
+<a href=#519 id=519 data-nosnippet>519</a>                durable_meta = <span class="bool-val">true</span>;
+<a href=#520 id=520 data-nosnippet>520</a>            }
+<a href=#521 id=521 data-nosnippet>521</a>            EventPayload::AutomaticRunsResumed {} =&gt; {
+<a href=#522 id=522 data-nosnippet>522</a>                <span class="kw">if </span><span class="self">self</span>.meta.held.take().is_some() {
+<a href=#523 id=523 data-nosnippet>523</a>                    durable_meta = <span class="bool-val">true</span>;
+<a href=#524 id=524 data-nosnippet>524</a>                }
+<a href=#525 id=525 data-nosnippet>525</a>            }
+<a href=#526 id=526 data-nosnippet>526</a>            EventPayload::DelegatedAttachmentsAdded { attachments, .. } =&gt; {
+<a href=#527 id=527 data-nosnippet>527</a>                <span class="kw">for </span>attachment <span class="kw">in </span>attachments {
+<a href=#528 id=528 data-nosnippet>528</a>                    <span class="kw">if </span>!<span class="self">self
+<a href=#529 id=529 data-nosnippet>529</a>                        </span>.meta
+<a href=#530 id=530 data-nosnippet>530</a>                        .delegated_attachments
+<a href=#531 id=531 data-nosnippet>531</a>                        .iter()
+<a href=#532 id=532 data-nosnippet>532</a>                        .any(|known| same_place(known, attachment))
+<a href=#533 id=533 data-nosnippet>533</a>                    {
+<a href=#534 id=534 data-nosnippet>534</a>                        <span class="self">self</span>.meta.delegated_attachments.push(attachment.clone());
+<a href=#535 id=535 data-nosnippet>535</a>                    }
+<a href=#536 id=536 data-nosnippet>536</a>                }
+<a href=#537 id=537 data-nosnippet>537</a>                durable_meta = <span class="bool-val">true</span>;
+<a href=#538 id=538 data-nosnippet>538</a>            }
+<a href=#539 id=539 data-nosnippet>539</a>            EventPayload::RuntimeAttached { .. } | EventPayload::RuntimeDetached { .. } =&gt; {
+<a href=#540 id=540 data-nosnippet>540</a>                <span class="self">self</span>.runtime_attachments.observe(<span class="kw-2">&amp;</span>envelope.payload);
+<a href=#541 id=541 data-nosnippet>541</a>                <span class="self">self</span>.meta.attachments = <span class="self">self</span>.runtime_attachments.attachments().to_vec();
+<a href=#542 id=542 data-nosnippet>542</a>                durable_meta = <span class="bool-val">true</span>;
+<a href=#543 id=543 data-nosnippet>543</a>            }
+<a href=#544 id=544 data-nosnippet>544</a>            EventPayload::SessionTitleCommitted { change, .. } =&gt; {
+<a href=#545 id=545 data-nosnippet>545</a>                <span class="kw">let </span>fold = <span class="kw-2">&amp;mut </span><span class="self">self</span>.fold;
+<a href=#546 id=546 data-nosnippet>546</a>                fold.title_eligibility.observe(envelope.seq, change);
+<a href=#547 id=547 data-nosnippet>547</a>                <span class="kw">match </span>change {
+<a href=#548 id=548 data-nosnippet>548</a>                    SessionTitleChange::UserSet { title, .. } =&gt; {
+<a href=#549 id=549 data-nosnippet>549</a>                        fold.user_title = <span class="prelude-val">Some</span>(<span class="prelude-val">Some</span>(title.clone()));
+<a href=#550 id=550 data-nosnippet>550</a>                    }
+<a href=#551 id=551 data-nosnippet>551</a>                    SessionTitleChange::UserClear { .. } =&gt; fold.user_title = <span class="prelude-val">Some</span>(<span class="prelude-val">None</span>),
+<a href=#552 id=552 data-nosnippet>552</a>                    SessionTitleChange::UserReset { .. } =&gt; fold.user_title = <span class="prelude-val">None</span>,
+<a href=#553 id=553 data-nosnippet>553</a>                    SessionTitleChange::DelegatedSet { title, .. } =&gt; {
+<a href=#554 id=554 data-nosnippet>554</a>                        fold.delegated_title = <span class="prelude-val">Some</span>(title.clone());
+<a href=#555 id=555 data-nosnippet>555</a>                    }
+<a href=#556 id=556 data-nosnippet>556</a>                    SessionTitleChange::InternalAgentSet { title, .. }
+<a href=#557 id=557 data-nosnippet>557</a>                    | SessionTitleChange::FallbackSet { title } =&gt; {
+<a href=#558 id=558 data-nosnippet>558</a>                        fold.automatic_title = <span class="prelude-val">Some</span>(title.clone());
+<a href=#559 id=559 data-nosnippet>559</a>                    }
+<a href=#560 id=560 data-nosnippet>560</a>                }
+<a href=#561 id=561 data-nosnippet>561</a>                <span class="self">self</span>.meta.title = fold.user_title.clone().unwrap_or_else(|| {
+<a href=#562 id=562 data-nosnippet>562</a>                    fold.delegated_title
+<a href=#563 id=563 data-nosnippet>563</a>                        .clone()
+<a href=#564 id=564 data-nosnippet>564</a>                        .or_else(|| fold.automatic_title.clone())
+<a href=#565 id=565 data-nosnippet>565</a>                });
+<a href=#566 id=566 data-nosnippet>566</a>                <span class="self">self</span>.meta.title_updated_seq = envelope.seq;
+<a href=#567 id=567 data-nosnippet>567</a>                <span class="self">self</span>.automatic_title_eligible = fold.title_eligibility.eligible();
+<a href=#568 id=568 data-nosnippet>568</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(record) = change.user_rename_record() {
+<a href=#569 id=569 data-nosnippet>569</a>                    <span class="self">self</span>.rename_records
+<a href=#570 id=570 data-nosnippet>570</a>                        .insert(record.client_rename_id.clone(), record);
+<a href=#571 id=571 data-nosnippet>571</a>                }
+<a href=#572 id=572 data-nosnippet>572</a>                durable_meta = <span class="bool-val">true</span>;
+<a href=#573 id=573 data-nosnippet>573</a>            }
+<a href=#574 id=574 data-nosnippet>574</a>            EventPayload::GoalActivated { .. }
+<a href=#575 id=575 data-nosnippet>575</a>            | EventPayload::GoalChecklistRevised { .. }
+<a href=#576 id=576 data-nosnippet>576</a>            | EventPayload::GoalLifecycleChanged { .. } =&gt; {
+<a href=#577 id=577 data-nosnippet>577</a>                <span class="kw">let </span>was_active = <span class="self">self</span>.fold.goals.is_active();
+<a href=#578 id=578 data-nosnippet>578</a>                <span class="comment">// An invalid goal event changes nothing, as the producer
+<a href=#579 id=579 data-nosnippet>579</a>                // projection rejects it.
+<a href=#580 id=580 data-nosnippet>580</a>                </span><span class="kw">let _ </span>= <span class="self">self</span>.fold.goals.observe(envelope);
+<a href=#581 id=581 data-nosnippet>581</a>                <span class="kw">let </span>active = <span class="self">self</span>.fold.goals.is_active();
+<a href=#582 id=582 data-nosnippet>582</a>                <span class="kw">if </span>active != was_active {
+<a href=#583 id=583 data-nosnippet>583</a>                    <span class="comment">// The fold's only kind: the store adds the live ones
+<a href=#584 id=584 data-nosnippet>584</a>                    // where metadata leaves the engine.
+<a href=#585 id=585 data-nosnippet>585</a>                    </span><span class="self">self</span>.meta.waiting_on = <span class="kw">if </span>active {
+<a href=#586 id=586 data-nosnippet>586</a>                        <span class="macro">vec!</span>[WaitingOn::Goal]
+<a href=#587 id=587 data-nosnippet>587</a>                    } <span class="kw">else </span>{
+<a href=#588 id=588 data-nosnippet>588</a>                        Vec::new()
+<a href=#589 id=589 data-nosnippet>589</a>                    };
+<a href=#590 id=590 data-nosnippet>590</a>                    durable_meta = <span class="bool-val">true</span>;
+<a href=#591 id=591 data-nosnippet>591</a>                }
+<a href=#592 id=592 data-nosnippet>592</a>            }
+<a href=#593 id=593 data-nosnippet>593</a>            EventPayload::DelegateChildTerminated {
+<a href=#594 id=594 data-nosnippet>594</a>                status: terminal, ..
+<a href=#595 id=595 data-nosnippet>595</a>            } =&gt; {
+<a href=#596 id=596 data-nosnippet>596</a>                <span class="self">self</span>.status = <span class="kw-2">*</span>terminal;
+<a href=#597 id=597 data-nosnippet>597</a>            }
+<a href=#598 id=598 data-nosnippet>598</a>            <span class="comment">// An admission (a steer, or input queued for later) may have no
+<a href=#599 id=599 data-nosnippet>599</a>            // run.
+<a href=#600 id=600 data-nosnippet>600</a>            </span>EventPayload::UserInputAdmitted { .. } | EventPayload::UserInputSubmitted { .. } =&gt; {
+<a href=#601 id=601 data-nosnippet>601</a>                <span class="self">self</span>.meta.last_agent_activity = <span class="prelude-val">Some</span>(envelope.timestamp);
+<a href=#602 id=602 data-nosnippet>602</a>                <span class="comment">// The user's submitted input clears a hold.
+<a href=#603 id=603 data-nosnippet>603</a>                </span><span class="kw">if </span><span class="macro">matches!</span>(envelope.payload, EventPayload::UserInputSubmitted { .. })
+<a href=#604 id=604 data-nosnippet>604</a>                    &amp;&amp; <span class="self">self</span>.meta.held.take().is_some()
+<a href=#605 id=605 data-nosnippet>605</a>                {
+<a href=#606 id=606 data-nosnippet>606</a>                    durable_meta = <span class="bool-val">true</span>;
+<a href=#607 id=607 data-nosnippet>607</a>                }
+<a href=#608 id=608 data-nosnippet>608</a>            }
+<a href=#609 id=609 data-nosnippet>609</a>            EventPayload::ModelTurnCommitted {
+<a href=#610 id=610 data-nosnippet>610</a>                model_turn_seq,
+<a href=#611 id=611 data-nosnippet>611</a>                turn,
+<a href=#612 id=612 data-nosnippet>612</a>                ..
+<a href=#613 id=613 data-nosnippet>613</a>            } =&gt; {
+<a href=#614 id=614 data-nosnippet>614</a>                <span class="kw">for </span>(index, part) <span class="kw">in </span>turn.content.iter().enumerate() {
+<a href=#615 id=615 data-nosnippet>615</a>                    <span class="kw">if let </span>cookie_agent_protocol::PersistedAssistantPart::ToolCall {
+<a href=#616 id=616 data-nosnippet>616</a>                        name, ..
+<a href=#617 id=617 data-nosnippet>617</a>                    } = part
+<a href=#618 id=618 data-nosnippet>618</a>                    {
+<a href=#619 id=619 data-nosnippet>619</a>                        <span class="self">self</span>.fold
+<a href=#620 id=620 data-nosnippet>620</a>                            .tool_names
+<a href=#621 id=621 data-nosnippet>621</a>                            .insert((<span class="kw-2">*</span>model_turn_seq, index <span class="kw">as </span>u32), name.as_str().to_owned());
+<a href=#622 id=622 data-nosnippet>622</a>                    }
+<a href=#623 id=623 data-nosnippet>623</a>                }
+<a href=#624 id=624 data-nosnippet>624</a>                <span class="comment">// A call starts right after its turn commits, in every log of the
+<a href=#625 id=625 data-nosnippet>625</a>                // store: the names of the last turns are all a start reads.
+<a href=#626 id=626 data-nosnippet>626</a>                </span><span class="self">self</span>.fold
+<a href=#627 id=627 data-nosnippet>627</a>                    .tool_names
+<a href=#628 id=628 data-nosnippet>628</a>                    .retain(|(turn, <span class="kw">_</span>), <span class="kw">_</span>| turn + TOOL_NAME_TURNS &gt; <span class="kw-2">*</span>model_turn_seq);
+<a href=#629 id=629 data-nosnippet>629</a>            }
+<a href=#630 id=630 data-nosnippet>630</a>            EventPayload::DelegationReserved { reservation, .. } =&gt; {
+<a href=#631 id=631 data-nosnippet>631</a>                <span class="self">self</span>.fold
+<a href=#632 id=632 data-nosnippet>632</a>                    .open_delegations
+<a href=#633 id=633 data-nosnippet>633</a>                    .insert(reservation.invocation_id, reservation.parent_run_id);
 <a href=#634 id=634 data-nosnippet>634</a>            }
-<a href=#635 id=635 data-nosnippet>635</a>            <span class="kw">_ </span>=&gt; {}
-<a href=#636 id=636 data-nosnippet>636</a>        }
-<a href=#637 id=637 data-nosnippet>637</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(run_id) = envelope.run_id
-<a href=#638 id=638 data-nosnippet>638</a>            &amp;&amp; !<span class="self">self</span>.observe_run_event(run_id, envelope, step)
-<a href=#639 id=639 data-nosnippet>639</a>        {
-<a href=#640 id=640 data-nosnippet>640</a>            <span class="kw">return </span>Observed::NeedsRefold;
-<a href=#641 id=641 data-nosnippet>641</a>        }
-<a href=#642 id=642 data-nosnippet>642</a>        <span class="self">self</span>.fold.letting_go.observe(envelope);
-<a href=#643 id=643 data-nosnippet>643</a>        <span class="kw">if </span><span class="macro">matches!</span>(
-<a href=#644 id=644 data-nosnippet>644</a>            envelope.payload,
-<a href=#645 id=645 data-nosnippet>645</a>            EventPayload::RunFinished { .. }
-<a href=#646 id=646 data-nosnippet>646</a>                | EventPayload::ToolCallTerminated { .. }
-<a href=#647 id=647 data-nosnippet>647</a>                | EventPayload::DelegationFinished { .. }
-<a href=#648 id=648 data-nosnippet>648</a>                | EventPayload::ModelTurnCommitted { .. }
-<a href=#649 id=649 data-nosnippet>649</a>        ) {
-<a href=#650 id=650 data-nosnippet>650</a>            <span class="self">self</span>.let_go_settled_runs();
-<a href=#651 id=651 data-nosnippet>651</a>        }
-<a href=#652 id=652 data-nosnippet>652</a>        <span class="self">self</span>.meta.status = <span class="self">self</span>.status;
-<a href=#653 id=653 data-nosnippet>653</a>        Observed::Applied {
-<a href=#654 id=654 data-nosnippet>654</a>            durable_meta: durable_meta || <span class="self">self</span>.status != status_before,
-<a href=#655 id=655 data-nosnippet>655</a>        }
-<a href=#656 id=656 data-nosnippet>656</a>    }
-<a href=#657 id=657 data-nosnippet>657</a>
-<a href=#658 id=658 data-nosnippet>658</a>    <span class="doccomment">/// Lets go of the runs nothing can still ask about here, while the log's window
-<a href=#659 id=659 data-nosnippet>659</a>    /// is an ACP agent's: those that ended, with no call pending and no delegation
-<a href=#660 id=660 data-nosnippet>660</a>    /// open, but for the latest [`ENDED_RUNS_KEPT`]. What is read of them as an
-<a href=#661 id=661 data-nosnippet>661</a>    /// answer, a run's status and final text, [`SessionProjection::run_outcome`]
-<a href=#662 id=662 data-nosnippet>662</a>    /// reads from the log (`docs/site/specs/forever-sessions.md` section 12).
-<a href=#663 id=663 data-nosnippet>663</a>    </span><span class="kw">fn </span>let_go_settled_runs(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#664 id=664 data-nosnippet>664</a>        <span class="kw">if </span>!<span class="self">self</span>.fold.letting_go.lets_go() || <span class="self">self</span>.runs.len() &lt;= ENDED_RUNS_KEPT {
-<a href=#665 id=665 data-nosnippet>665</a>            <span class="kw">return</span>;
-<a href=#666 id=666 data-nosnippet>666</a>        }
-<a href=#667 id=667 data-nosnippet>667</a>        <span class="kw">let </span>open = <span class="kw-2">&amp;</span><span class="self">self</span>.fold.open_delegations;
-<a href=#668 id=668 data-nosnippet>668</a>        <span class="kw">let </span><span class="kw-2">mut </span>settled = <span class="self">self
-<a href=#669 id=669 data-nosnippet>669</a>            </span>.runs
-<a href=#670 id=670 data-nosnippet>670</a>            .values()
-<a href=#671 id=671 data-nosnippet>671</a>            .filter(|run| run.pending_calls.is_empty() &amp;&amp; !open.values().any(|id| <span class="kw-2">*</span>id == run.id))
-<a href=#672 id=672 data-nosnippet>672</a>            .filter_map(|run| <span class="prelude-val">Some</span>((run.ended_seq<span class="question-mark">?</span>, run.id)))
-<a href=#673 id=673 data-nosnippet>673</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#674 id=674 data-nosnippet>674</a>        <span class="kw">if </span>settled.len() &lt;= ENDED_RUNS_KEPT {
-<a href=#675 id=675 data-nosnippet>675</a>            <span class="kw">return</span>;
-<a href=#676 id=676 data-nosnippet>676</a>        }
-<a href=#677 id=677 data-nosnippet>677</a>        settled.sort_unstable_by_key(|(seq, <span class="kw">_</span>)| <span class="kw-2">*</span>seq);
-<a href=#678 id=678 data-nosnippet>678</a>        <span class="kw">for </span>(<span class="kw">_</span>, run) <span class="kw">in </span><span class="kw-2">&amp;</span>settled[..settled.len() - ENDED_RUNS_KEPT] {
-<a href=#679 id=679 data-nosnippet>679</a>            <span class="self">self</span>.runs.remove(run);
-<a href=#680 id=680 data-nosnippet>680</a>        }
-<a href=#681 id=681 data-nosnippet>681</a>        <span class="self">self</span>.fold.runs_let_go = <span class="bool-val">true</span>;
-<a href=#682 id=682 data-nosnippet>682</a>    }
-<a href=#683 id=683 data-nosnippet>683</a>
-<a href=#684 id=684 data-nosnippet>684</a>    <span class="doccomment">/// The run-owned part of [`Self::observe`]. `false` when the step needs a
-<a href=#685 id=685 data-nosnippet>685</a>    /// full fold.
-<a href=#686 id=686 data-nosnippet>686</a>    </span><span class="kw">fn </span>observe_run_event(
-<a href=#687 id=687 data-nosnippet>687</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#688 id=688 data-nosnippet>688</a>        run_id: RunId,
-<a href=#689 id=689 data-nosnippet>689</a>        envelope: <span class="kw-2">&amp;</span>StoredEvent,
-<a href=#690 id=690 data-nosnippet>690</a>        step: FoldStep&lt;<span class="lifetime">'_</span>&gt;,
-<a href=#691 id=691 data-nosnippet>691</a>    ) -&gt; bool {
-<a href=#692 id=692 data-nosnippet>692</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>envelope.payload {
-<a href=#693 id=693 data-nosnippet>693</a>            EventPayload::RunStarted {
-<a href=#694 id=694 data-nosnippet>694</a>                client_run_id,
-<a href=#695 id=695 data-nosnippet>695</a>                selection,
-<a href=#696 id=696 data-nosnippet>696</a>                agent,
-<a href=#697 id=697 data-nosnippet>697</a>                ..
-<a href=#698 id=698 data-nosnippet>698</a>            } =&gt; {
-<a href=#699 id=699 data-nosnippet>699</a>                <span class="kw">let </span>previous = <span class="kw">match </span>step {
-<a href=#700 id=700 data-nosnippet>700</a>                    FoldStep::Full { previous, .. } =&gt; previous,
-<a href=#701 id=701 data-nosnippet>701</a>                    FoldStep::Append =&gt; <span class="prelude-val">None</span>,
-<a href=#702 id=702 data-nosnippet>702</a>                };
-<a href=#703 id=703 data-nosnippet>703</a>                <span class="self">self</span>.status = SessionStatus::Running;
-<a href=#704 id=704 data-nosnippet>704</a>                <span class="self">self</span>.runs.insert(
-<a href=#705 id=705 data-nosnippet>705</a>                    run_id,
-<a href=#706 id=706 data-nosnippet>706</a>                    RunProjection {
-<a href=#707 id=707 data-nosnippet>707</a>                        id: run_id,
-<a href=#708 id=708 data-nosnippet>708</a>                        client_run_id: client_run_id.clone(),
-<a href=#709 id=709 data-nosnippet>709</a>                        input: <span class="prelude-val">None</span>,
-<a href=#710 id=710 data-nosnippet>710</a>                        selection: selection.clone(),
-<a href=#711 id=711 data-nosnippet>711</a>                        agent: previous
-<a href=#712 id=712 data-nosnippet>712</a>                            .and_then(|previous| previous.runs.get(<span class="kw-2">&amp;</span>run_id))
-<a href=#713 id=713 data-nosnippet>713</a>                            .map_or_else(
-<a href=#714 id=714 data-nosnippet>714</a>                                || Arc::new(agent.as_ref().clone()),
-<a href=#715 id=715 data-nosnippet>715</a>                                |run| run.agent.clone(),
-<a href=#716 id=716 data-nosnippet>716</a>                            ),
-<a href=#717 id=717 data-nosnippet>717</a>                        status: SessionStatus::Running,
-<a href=#718 id=718 data-nosnippet>718</a>                        final_text: <span class="prelude-val">None</span>,
-<a href=#719 id=719 data-nosnippet>719</a>                        pending_calls: HashMap::new(),
-<a href=#720 id=720 data-nosnippet>720</a>                        ended_seq: <span class="prelude-val">None</span>,
-<a href=#721 id=721 data-nosnippet>721</a>                    },
-<a href=#722 id=722 data-nosnippet>722</a>                );
-<a href=#723 id=723 data-nosnippet>723</a>            }
-<a href=#724 id=724 data-nosnippet>724</a>            <span class="comment">// User input is prompt history, not a lifecycle transition.
-<a href=#725 id=725 data-nosnippet>725</a>            </span>EventPayload::UserInputSubmitted { content } =&gt; {
-<a href=#726 id=726 data-nosnippet>726</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id)
-<a href=#727 id=727 data-nosnippet>727</a>                    &amp;&amp; run.input.is_none()
-<a href=#728 id=728 data-nosnippet>728</a>                {
-<a href=#729 id=729 data-nosnippet>729</a>                    run.input = <span class="prelude-val">Some</span>(content.clone());
-<a href=#730 id=730 data-nosnippet>730</a>                }
-<a href=#731 id=731 data-nosnippet>731</a>            }
-<a href=#732 id=732 data-nosnippet>732</a>            EventPayload::RunFinished { outcome } =&gt; {
-<a href=#733 id=733 data-nosnippet>733</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
-<a href=#734 id=734 data-nosnippet>734</a>                    <span class="kw">let </span>status = outcome.status();
-<a href=#735 id=735 data-nosnippet>735</a>                    run.status = status;
-<a href=#736 id=736 data-nosnippet>736</a>                    run.ended_seq = <span class="prelude-val">Some</span>(envelope.seq);
-<a href=#737 id=737 data-nosnippet>737</a>                    <span class="kw">if let </span>cookie_agent_protocol::Open::Known(
-<a href=#738 id=738 data-nosnippet>738</a>                        cookie_agent_protocol::RunOutcome::Completed { final_text, .. },
-<a href=#739 id=739 data-nosnippet>739</a>                    ) = outcome
-<a href=#740 id=740 data-nosnippet>740</a>                    {
-<a href=#741 id=741 data-nosnippet>741</a>                        run.final_text = final_text.clone();
-<a href=#742 id=742 data-nosnippet>742</a>                    }
-<a href=#743 id=743 data-nosnippet>743</a>                    <span class="self">self</span>.status = status;
-<a href=#744 id=744 data-nosnippet>744</a>                }
-<a href=#745 id=745 data-nosnippet>745</a>            }
-<a href=#746 id=746 data-nosnippet>746</a>            EventPayload::ToolCallStarted { start } =&gt; {
-<a href=#747 id=747 data-nosnippet>747</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
-<a href=#748 id=748 data-nosnippet>748</a>                    <span class="kw">let </span>tool = <span class="self">self
-<a href=#749 id=749 data-nosnippet>749</a>                        </span>.fold
-<a href=#750 id=750 data-nosnippet>750</a>                        .tool_names
-<a href=#751 id=751 data-nosnippet>751</a>                        .get(<span class="kw-2">&amp;</span>(start.owner.model_turn_seq, start.owner.content_index))
-<a href=#752 id=752 data-nosnippet>752</a>                        .cloned()
-<a href=#753 id=753 data-nosnippet>753</a>                        .unwrap_or_default();
-<a href=#754 id=754 data-nosnippet>754</a>                    <span class="kw">if </span>tool == <span class="string">"delegate_subagent" </span>{
-<a href=#755 id=755 data-nosnippet>755</a>                        <span class="self">self</span>.meta.last_agent_activity = <span class="prelude-val">Some</span>(envelope.timestamp);
-<a href=#756 id=756 data-nosnippet>756</a>                    }
-<a href=#757 id=757 data-nosnippet>757</a>                    run.pending_calls.insert(start.tool_call_id, tool);
-<a href=#758 id=758 data-nosnippet>758</a>                }
-<a href=#759 id=759 data-nosnippet>759</a>            }
-<a href=#760 id=760 data-nosnippet>760</a>            EventPayload::ToolCallTerminated { termination } =&gt; {
-<a href=#761 id=761 data-nosnippet>761</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
-<a href=#762 id=762 data-nosnippet>762</a>                    run.pending_calls.remove(<span class="kw-2">&amp;</span>termination.tool_call_id);
-<a href=#763 id=763 data-nosnippet>763</a>                }
-<a href=#764 id=764 data-nosnippet>764</a>            }
-<a href=#765 id=765 data-nosnippet>765</a>            EventPayload::ModelTurnCommitted {
-<a href=#766 id=766 data-nosnippet>766</a>                model_turn_seq,
-<a href=#767 id=767 data-nosnippet>767</a>                resolved_model,
-<a href=#768 id=768 data-nosnippet>768</a>                turn,
-<a href=#769 id=769 data-nosnippet>769</a>                ..
-<a href=#770 id=770 data-nosnippet>770</a>            } =&gt; {
-<a href=#771 id=771 data-nosnippet>771</a>                <span class="kw">let </span>reported = <span class="kw-2">&amp;</span>turn.usage;
-<a href=#772 id=772 data-nosnippet>772</a>                <span class="kw">let </span>total = <span class="self">self</span>.usage.get_or_insert_with(Usage::default);
-<a href=#773 id=773 data-nosnippet>773</a>                add_usage(<span class="kw-2">&amp;mut </span>total.input_tokens, reported.input_tokens);
-<a href=#774 id=774 data-nosnippet>774</a>                add_usage(
-<a href=#775 id=775 data-nosnippet>775</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_no_cache,
-<a href=#776 id=776 data-nosnippet>776</a>                    reported.input_tokens_no_cache,
-<a href=#777 id=777 data-nosnippet>777</a>                );
-<a href=#778 id=778 data-nosnippet>778</a>                add_usage(
-<a href=#779 id=779 data-nosnippet>779</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_cache_read,
-<a href=#780 id=780 data-nosnippet>780</a>                    reported.input_tokens_cache_read,
-<a href=#781 id=781 data-nosnippet>781</a>                );
-<a href=#782 id=782 data-nosnippet>782</a>                add_usage(
-<a href=#783 id=783 data-nosnippet>783</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_cache_write,
-<a href=#784 id=784 data-nosnippet>784</a>                    reported.input_tokens_cache_write,
-<a href=#785 id=785 data-nosnippet>785</a>                );
-<a href=#786 id=786 data-nosnippet>786</a>                add_usage(<span class="kw-2">&amp;mut </span>total.output_tokens, reported.output_tokens);
-<a href=#787 id=787 data-nosnippet>787</a>                add_usage(<span class="kw-2">&amp;mut </span>total.output_tokens_text, reported.output_tokens_text);
-<a href=#788 id=788 data-nosnippet>788</a>                add_usage(
-<a href=#789 id=789 data-nosnippet>789</a>                    <span class="kw-2">&amp;mut </span>total.output_tokens_reasoning,
-<a href=#790 id=790 data-nosnippet>790</a>                    reported.output_tokens_reasoning,
-<a href=#791 id=791 data-nosnippet>791</a>                );
-<a href=#792 id=792 data-nosnippet>792</a>                <span class="comment">// An interrupted turn without observed tokens is not a
-<a href=#793 id=793 data-nosnippet>793</a>                // request the provider finished; every other turn counts.
-<a href=#794 id=794 data-nosnippet>794</a>                </span><span class="kw">let </span>interrupted_without_usage = turn.finish_reason
-<a href=#795 id=795 data-nosnippet>795</a>                    == cookie_agent_protocol::ModelFinishReason::Aborted
-<a href=#796 id=796 data-nosnippet>796</a>                    &amp;&amp; !<span class="kw">crate</span>::usage::has_observed_tokens(reported);
-<a href=#797 id=797 data-nosnippet>797</a>                <span class="comment">// An ACP agent's turn is one step of its round, whose usage
-<a href=#798 id=798 data-nosnippet>798</a>                // the agent reports once, with the round's last turn: a step
-<a href=#799 id=799 data-nosnippet>799</a>                // without tokens of its own is no request of its own.
-<a href=#800 id=800 data-nosnippet>800</a>                </span><span class="kw">let </span>acp_step_without_usage = resolved_model.provider_id.as_str()
-<a href=#801 id=801 data-nosnippet>801</a>                    == cookie_agent_protocol::ACP_MODEL_PROVIDER
-<a href=#802 id=802 data-nosnippet>802</a>                    &amp;&amp; !<span class="kw">crate</span>::usage::has_observed_tokens(reported);
-<a href=#803 id=803 data-nosnippet>803</a>                <span class="kw">let </span>recorded_later = <span class="kw">match </span>step {
-<a href=#804 id=804 data-nosnippet>804</a>                    FoldStep::Full {
-<a href=#805 id=805 data-nosnippet>805</a>                        recorded_usage_turns,
-<a href=#806 id=806 data-nosnippet>806</a>                        ..
-<a href=#807 id=807 data-nosnippet>807</a>                    } =&gt; recorded_usage_turns.contains(model_turn_seq),
-<a href=#808 id=808 data-nosnippet>808</a>                    FoldStep::Append =&gt; <span class="bool-val">false</span>,
-<a href=#809 id=809 data-nosnippet>809</a>                };
-<a href=#810 id=810 data-nosnippet>810</a>                <span class="kw">if </span>!recorded_later &amp;&amp; !interrupted_without_usage &amp;&amp; !acp_step_without_usage {
-<a href=#811 id=811 data-nosnippet>811</a>                    <span class="kw">crate</span>::usage::record_stamped(
-<a href=#812 id=812 data-nosnippet>812</a>                        <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
-<a href=#813 id=813 data-nosnippet>813</a>                        resolved_model,
-<a href=#814 id=814 data-nosnippet>814</a>                        reported,
-<a href=#815 id=815 data-nosnippet>815</a>                        <span class="prelude-val">None</span>,
-<a href=#816 id=816 data-nosnippet>816</a>                    );
-<a href=#817 id=817 data-nosnippet>817</a>                    <span class="kw">if let </span><span class="prelude-val">Ok</span>(model) = cookie_agent_protocol::ModelKey::new(
-<a href=#818 id=818 data-nosnippet>818</a>                        resolved_model.provider_id.clone(),
-<a href=#819 id=819 data-nosnippet>819</a>                        resolved_model.model_id.clone(),
-<a href=#820 id=820 data-nosnippet>820</a>                    ) {
-<a href=#821 id=821 data-nosnippet>821</a>                        <span class="kw">let </span>observation =
-<a href=#822 id=822 data-nosnippet>822</a>                            <span class="self">self</span>.usage_rollup.by_model.get(<span class="kw-2">&amp;</span>model).map_or(<span class="number">0</span>, |rollup| {
-<a href=#823 id=823 data-nosnippet>823</a>                                rollup.observed.count.saturating_sub(<span class="number">1</span>) <span class="kw">as </span>usize
-<a href=#824 id=824 data-nosnippet>824</a>                            });
-<a href=#825 id=825 data-nosnippet>825</a>                        <span class="self">self</span>.fold
-<a href=#826 id=826 data-nosnippet>826</a>                            .provisional_usage
-<a href=#827 id=827 data-nosnippet>827</a>                            .insert(<span class="kw-2">*</span>model_turn_seq, ProvisionalUsage { model, observation });
-<a href=#828 id=828 data-nosnippet>828</a>                    }
-<a href=#829 id=829 data-nosnippet>829</a>                }
-<a href=#830 id=830 data-nosnippet>830</a>            }
-<a href=#831 id=831 data-nosnippet>831</a>            EventPayload::ModelUsageRecorded {
-<a href=#832 id=832 data-nosnippet>832</a>                model_turn_seq,
-<a href=#833 id=833 data-nosnippet>833</a>                resolved_model,
-<a href=#834 id=834 data-nosnippet>834</a>                usage: reported,
-<a href=#835 id=835 data-nosnippet>835</a>                estimated_cost_pico_usd,
-<a href=#836 id=836 data-nosnippet>836</a>                ..
-<a href=#837 id=837 data-nosnippet>837</a>            } =&gt; {
-<a href=#838 id=838 data-nosnippet>838</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(provisional) = <span class="self">self</span>.fold.provisional_usage.get(model_turn_seq) {
-<a href=#839 id=839 data-nosnippet>839</a>                    <span class="kw">if </span>!unrecord_provisional(<span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup, provisional) {
-<a href=#840 id=840 data-nosnippet>840</a>                        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#841 id=841 data-nosnippet>841</a>                    }
-<a href=#842 id=842 data-nosnippet>842</a>                    <span class="self">self</span>.fold.provisional_usage.remove(model_turn_seq);
-<a href=#843 id=843 data-nosnippet>843</a>                }
-<a href=#844 id=844 data-nosnippet>844</a>                <span class="kw">crate</span>::usage::record_stamped(
-<a href=#845 id=845 data-nosnippet>845</a>                    <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
-<a href=#846 id=846 data-nosnippet>846</a>                    resolved_model,
-<a href=#847 id=847 data-nosnippet>847</a>                    reported,
-<a href=#848 id=848 data-nosnippet>848</a>                    <span class="kw-2">*</span>estimated_cost_pico_usd,
-<a href=#849 id=849 data-nosnippet>849</a>                );
-<a href=#850 id=850 data-nosnippet>850</a>            }
-<a href=#851 id=851 data-nosnippet>851</a>            EventPayload::InternalAgentUsageRecorded {
-<a href=#852 id=852 data-nosnippet>852</a>                resolved_model,
-<a href=#853 id=853 data-nosnippet>853</a>                usage: reported,
-<a href=#854 id=854 data-nosnippet>854</a>                estimated_cost_pico_usd,
-<a href=#855 id=855 data-nosnippet>855</a>                ..
-<a href=#856 id=856 data-nosnippet>856</a>            } =&gt; {
-<a href=#857 id=857 data-nosnippet>857</a>                <span class="kw">crate</span>::usage::record_stamped(
-<a href=#858 id=858 data-nosnippet>858</a>                    <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
-<a href=#859 id=859 data-nosnippet>859</a>                    resolved_model,
-<a href=#860 id=860 data-nosnippet>860</a>                    reported,
-<a href=#861 id=861 data-nosnippet>861</a>                    <span class="kw-2">*</span>estimated_cost_pico_usd,
-<a href=#862 id=862 data-nosnippet>862</a>                );
-<a href=#863 id=863 data-nosnippet>863</a>            }
-<a href=#864 id=864 data-nosnippet>864</a>            <span class="kw">_ </span>=&gt; {}
-<a href=#865 id=865 data-nosnippet>865</a>        }
-<a href=#866 id=866 data-nosnippet>866</a>        <span class="bool-val">true
-<a href=#867 id=867 data-nosnippet>867</a>    </span>}
-<a href=#868 id=868 data-nosnippet>868</a>}
-<a href=#869 id=869 data-nosnippet>869</a>
-<a href=#870 id=870 data-nosnippet>870</a><span class="doccomment">/// How a run ended, or stands: [`SessionProjection::run_outcome`].
-<a href=#871 id=871 data-nosnippet>871</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
-<a href=#872 id=872 data-nosnippet>872</a></span><span class="kw">pub struct </span>RunOutcome {
-<a href=#873 id=873 data-nosnippet>873</a>    <span class="kw">pub </span>status: SessionStatus,
-<a href=#874 id=874 data-nosnippet>874</a>    <span class="kw">pub </span>final_text: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#875 id=875 data-nosnippet>875</a>}
-<a href=#876 id=876 data-nosnippet>876</a>
-<a href=#877 id=877 data-nosnippet>877</a><span class="kw">impl </span>SessionProjection {
-<a href=#878 id=878 data-nosnippet>878</a>    <span class="doccomment">/// How `run` of this log stands, wherever it is. A run this projection holds
-<a href=#879 id=879 data-nosnippet>879</a>    /// answers at once. One it let go of ended long ago, and this reads the log
-<a href=#880 id=880 data-nosnippet>880</a>    /// for it, as an answer about an old run is rare: `None` is a run the log does
-<a href=#881 id=881 data-nosnippet>881</a>    /// not hold, and it costs a pass only once some run was let go.
-<a href=#882 id=882 data-nosnippet>882</a>    </span><span class="kw">pub fn </span>run_outcome(<span class="kw-2">&amp;</span><span class="self">self</span>, run: RunId) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;RunOutcome&gt;, EventLogError&gt; {
-<a href=#883 id=883 data-nosnippet>883</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(held) = <span class="self">self</span>.runs.get(<span class="kw-2">&amp;</span>run) {
-<a href=#884 id=884 data-nosnippet>884</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(RunOutcome {
-<a href=#885 id=885 data-nosnippet>885</a>                status: held.status,
-<a href=#886 id=886 data-nosnippet>886</a>                final_text: held.final_text.clone(),
-<a href=#887 id=887 data-nosnippet>887</a>            }));
-<a href=#888 id=888 data-nosnippet>888</a>        }
-<a href=#889 id=889 data-nosnippet>889</a>        <span class="kw">if </span>!<span class="self">self</span>.fold.runs_let_go {
-<a href=#890 id=890 data-nosnippet>890</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#635 id=635 data-nosnippet>635</a>            EventPayload::DelegationFinished { invocation_id, .. } =&gt; {
+<a href=#636 id=636 data-nosnippet>636</a>                <span class="self">self</span>.fold.open_delegations.remove(invocation_id);
+<a href=#637 id=637 data-nosnippet>637</a>            }
+<a href=#638 id=638 data-nosnippet>638</a>            <span class="kw">_ </span>=&gt; {}
+<a href=#639 id=639 data-nosnippet>639</a>        }
+<a href=#640 id=640 data-nosnippet>640</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(run_id) = envelope.run_id
+<a href=#641 id=641 data-nosnippet>641</a>            &amp;&amp; !<span class="self">self</span>.observe_run_event(run_id, envelope, step)
+<a href=#642 id=642 data-nosnippet>642</a>        {
+<a href=#643 id=643 data-nosnippet>643</a>            <span class="kw">return </span>Observed::NeedsRefold;
+<a href=#644 id=644 data-nosnippet>644</a>        }
+<a href=#645 id=645 data-nosnippet>645</a>        <span class="self">self</span>.fold.letting_go.observe(envelope);
+<a href=#646 id=646 data-nosnippet>646</a>        <span class="kw">if </span><span class="macro">matches!</span>(
+<a href=#647 id=647 data-nosnippet>647</a>            envelope.payload,
+<a href=#648 id=648 data-nosnippet>648</a>            EventPayload::RunFinished { .. }
+<a href=#649 id=649 data-nosnippet>649</a>                | EventPayload::ToolCallTerminated { .. }
+<a href=#650 id=650 data-nosnippet>650</a>                | EventPayload::DelegationFinished { .. }
+<a href=#651 id=651 data-nosnippet>651</a>                | EventPayload::ModelTurnCommitted { .. }
+<a href=#652 id=652 data-nosnippet>652</a>        ) {
+<a href=#653 id=653 data-nosnippet>653</a>            <span class="self">self</span>.let_go_settled_runs();
+<a href=#654 id=654 data-nosnippet>654</a>        }
+<a href=#655 id=655 data-nosnippet>655</a>        <span class="self">self</span>.meta.status = <span class="self">self</span>.status;
+<a href=#656 id=656 data-nosnippet>656</a>        Observed::Applied {
+<a href=#657 id=657 data-nosnippet>657</a>            durable_meta: durable_meta || <span class="self">self</span>.status != status_before,
+<a href=#658 id=658 data-nosnippet>658</a>        }
+<a href=#659 id=659 data-nosnippet>659</a>    }
+<a href=#660 id=660 data-nosnippet>660</a>
+<a href=#661 id=661 data-nosnippet>661</a>    <span class="doccomment">/// Lets go of the runs nothing can still ask about here, while the log's window
+<a href=#662 id=662 data-nosnippet>662</a>    /// is an ACP agent's: those that ended, with no call pending and no delegation
+<a href=#663 id=663 data-nosnippet>663</a>    /// open, but for the latest [`ENDED_RUNS_KEPT`]. What is read of them as an
+<a href=#664 id=664 data-nosnippet>664</a>    /// answer, a run's status and final text, [`SessionProjection::run_outcome`]
+<a href=#665 id=665 data-nosnippet>665</a>    /// reads from the log (`docs/site/specs/forever-sessions.md` section 12).
+<a href=#666 id=666 data-nosnippet>666</a>    </span><span class="kw">fn </span>let_go_settled_runs(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#667 id=667 data-nosnippet>667</a>        <span class="kw">if </span>!<span class="self">self</span>.fold.letting_go.lets_go() || <span class="self">self</span>.runs.len() &lt;= ENDED_RUNS_KEPT {
+<a href=#668 id=668 data-nosnippet>668</a>            <span class="kw">return</span>;
+<a href=#669 id=669 data-nosnippet>669</a>        }
+<a href=#670 id=670 data-nosnippet>670</a>        <span class="kw">let </span>open = <span class="kw-2">&amp;</span><span class="self">self</span>.fold.open_delegations;
+<a href=#671 id=671 data-nosnippet>671</a>        <span class="kw">let </span><span class="kw-2">mut </span>settled = <span class="self">self
+<a href=#672 id=672 data-nosnippet>672</a>            </span>.runs
+<a href=#673 id=673 data-nosnippet>673</a>            .values()
+<a href=#674 id=674 data-nosnippet>674</a>            .filter(|run| run.pending_calls.is_empty() &amp;&amp; !open.values().any(|id| <span class="kw-2">*</span>id == run.id))
+<a href=#675 id=675 data-nosnippet>675</a>            .filter_map(|run| <span class="prelude-val">Some</span>((run.ended_seq<span class="question-mark">?</span>, run.id)))
+<a href=#676 id=676 data-nosnippet>676</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#677 id=677 data-nosnippet>677</a>        <span class="kw">if </span>settled.len() &lt;= ENDED_RUNS_KEPT {
+<a href=#678 id=678 data-nosnippet>678</a>            <span class="kw">return</span>;
+<a href=#679 id=679 data-nosnippet>679</a>        }
+<a href=#680 id=680 data-nosnippet>680</a>        settled.sort_unstable_by_key(|(seq, <span class="kw">_</span>)| <span class="kw-2">*</span>seq);
+<a href=#681 id=681 data-nosnippet>681</a>        <span class="kw">for </span>(<span class="kw">_</span>, run) <span class="kw">in </span><span class="kw-2">&amp;</span>settled[..settled.len() - ENDED_RUNS_KEPT] {
+<a href=#682 id=682 data-nosnippet>682</a>            <span class="self">self</span>.runs.remove(run);
+<a href=#683 id=683 data-nosnippet>683</a>        }
+<a href=#684 id=684 data-nosnippet>684</a>        <span class="self">self</span>.fold.runs_let_go = <span class="bool-val">true</span>;
+<a href=#685 id=685 data-nosnippet>685</a>    }
+<a href=#686 id=686 data-nosnippet>686</a>
+<a href=#687 id=687 data-nosnippet>687</a>    <span class="doccomment">/// The run-owned part of [`Self::observe`]. `false` when the step needs a
+<a href=#688 id=688 data-nosnippet>688</a>    /// full fold.
+<a href=#689 id=689 data-nosnippet>689</a>    </span><span class="kw">fn </span>observe_run_event(
+<a href=#690 id=690 data-nosnippet>690</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#691 id=691 data-nosnippet>691</a>        run_id: RunId,
+<a href=#692 id=692 data-nosnippet>692</a>        envelope: <span class="kw-2">&amp;</span>StoredEvent,
+<a href=#693 id=693 data-nosnippet>693</a>        step: FoldStep&lt;<span class="lifetime">'_</span>&gt;,
+<a href=#694 id=694 data-nosnippet>694</a>    ) -&gt; bool {
+<a href=#695 id=695 data-nosnippet>695</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>envelope.payload {
+<a href=#696 id=696 data-nosnippet>696</a>            EventPayload::RunStarted {
+<a href=#697 id=697 data-nosnippet>697</a>                client_run_id,
+<a href=#698 id=698 data-nosnippet>698</a>                selection,
+<a href=#699 id=699 data-nosnippet>699</a>                agent,
+<a href=#700 id=700 data-nosnippet>700</a>                ..
+<a href=#701 id=701 data-nosnippet>701</a>            } =&gt; {
+<a href=#702 id=702 data-nosnippet>702</a>                <span class="kw">let </span>previous = <span class="kw">match </span>step {
+<a href=#703 id=703 data-nosnippet>703</a>                    FoldStep::Full { previous, .. } =&gt; previous,
+<a href=#704 id=704 data-nosnippet>704</a>                    FoldStep::Append =&gt; <span class="prelude-val">None</span>,
+<a href=#705 id=705 data-nosnippet>705</a>                };
+<a href=#706 id=706 data-nosnippet>706</a>                <span class="self">self</span>.status = SessionStatus::Running;
+<a href=#707 id=707 data-nosnippet>707</a>                <span class="self">self</span>.runs.insert(
+<a href=#708 id=708 data-nosnippet>708</a>                    run_id,
+<a href=#709 id=709 data-nosnippet>709</a>                    RunProjection {
+<a href=#710 id=710 data-nosnippet>710</a>                        id: run_id,
+<a href=#711 id=711 data-nosnippet>711</a>                        client_run_id: client_run_id.clone(),
+<a href=#712 id=712 data-nosnippet>712</a>                        input: <span class="prelude-val">None</span>,
+<a href=#713 id=713 data-nosnippet>713</a>                        selection: selection.clone(),
+<a href=#714 id=714 data-nosnippet>714</a>                        agent: previous
+<a href=#715 id=715 data-nosnippet>715</a>                            .and_then(|previous| previous.runs.get(<span class="kw-2">&amp;</span>run_id))
+<a href=#716 id=716 data-nosnippet>716</a>                            .map_or_else(
+<a href=#717 id=717 data-nosnippet>717</a>                                || Arc::new(agent.as_ref().clone()),
+<a href=#718 id=718 data-nosnippet>718</a>                                |run| run.agent.clone(),
+<a href=#719 id=719 data-nosnippet>719</a>                            ),
+<a href=#720 id=720 data-nosnippet>720</a>                        status: SessionStatus::Running,
+<a href=#721 id=721 data-nosnippet>721</a>                        final_text: <span class="prelude-val">None</span>,
+<a href=#722 id=722 data-nosnippet>722</a>                        pending_calls: HashMap::new(),
+<a href=#723 id=723 data-nosnippet>723</a>                        ended_seq: <span class="prelude-val">None</span>,
+<a href=#724 id=724 data-nosnippet>724</a>                    },
+<a href=#725 id=725 data-nosnippet>725</a>                );
+<a href=#726 id=726 data-nosnippet>726</a>            }
+<a href=#727 id=727 data-nosnippet>727</a>            <span class="comment">// User input is prompt history, not a lifecycle transition.
+<a href=#728 id=728 data-nosnippet>728</a>            </span>EventPayload::UserInputSubmitted { content } =&gt; {
+<a href=#729 id=729 data-nosnippet>729</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id)
+<a href=#730 id=730 data-nosnippet>730</a>                    &amp;&amp; run.input.is_none()
+<a href=#731 id=731 data-nosnippet>731</a>                {
+<a href=#732 id=732 data-nosnippet>732</a>                    run.input = <span class="prelude-val">Some</span>(content.clone());
+<a href=#733 id=733 data-nosnippet>733</a>                }
+<a href=#734 id=734 data-nosnippet>734</a>            }
+<a href=#735 id=735 data-nosnippet>735</a>            EventPayload::RunFinished { outcome } =&gt; {
+<a href=#736 id=736 data-nosnippet>736</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
+<a href=#737 id=737 data-nosnippet>737</a>                    <span class="kw">let </span>status = outcome.status();
+<a href=#738 id=738 data-nosnippet>738</a>                    run.status = status;
+<a href=#739 id=739 data-nosnippet>739</a>                    run.ended_seq = <span class="prelude-val">Some</span>(envelope.seq);
+<a href=#740 id=740 data-nosnippet>740</a>                    <span class="kw">if let </span>cookie_agent_protocol::Open::Known(
+<a href=#741 id=741 data-nosnippet>741</a>                        cookie_agent_protocol::RunOutcome::Completed { final_text, .. },
+<a href=#742 id=742 data-nosnippet>742</a>                    ) = outcome
+<a href=#743 id=743 data-nosnippet>743</a>                    {
+<a href=#744 id=744 data-nosnippet>744</a>                        run.final_text = final_text.clone();
+<a href=#745 id=745 data-nosnippet>745</a>                    }
+<a href=#746 id=746 data-nosnippet>746</a>                    <span class="self">self</span>.status = status;
+<a href=#747 id=747 data-nosnippet>747</a>                }
+<a href=#748 id=748 data-nosnippet>748</a>            }
+<a href=#749 id=749 data-nosnippet>749</a>            EventPayload::ToolCallStarted { start } =&gt; {
+<a href=#750 id=750 data-nosnippet>750</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
+<a href=#751 id=751 data-nosnippet>751</a>                    <span class="kw">let </span>tool = <span class="self">self
+<a href=#752 id=752 data-nosnippet>752</a>                        </span>.fold
+<a href=#753 id=753 data-nosnippet>753</a>                        .tool_names
+<a href=#754 id=754 data-nosnippet>754</a>                        .get(<span class="kw-2">&amp;</span>(start.owner.model_turn_seq, start.owner.content_index))
+<a href=#755 id=755 data-nosnippet>755</a>                        .cloned()
+<a href=#756 id=756 data-nosnippet>756</a>                        .unwrap_or_default();
+<a href=#757 id=757 data-nosnippet>757</a>                    <span class="kw">if </span>tool == <span class="string">"delegate_subagent" </span>{
+<a href=#758 id=758 data-nosnippet>758</a>                        <span class="self">self</span>.meta.last_agent_activity = <span class="prelude-val">Some</span>(envelope.timestamp);
+<a href=#759 id=759 data-nosnippet>759</a>                    }
+<a href=#760 id=760 data-nosnippet>760</a>                    run.pending_calls.insert(start.tool_call_id, tool);
+<a href=#761 id=761 data-nosnippet>761</a>                }
+<a href=#762 id=762 data-nosnippet>762</a>            }
+<a href=#763 id=763 data-nosnippet>763</a>            EventPayload::ToolCallTerminated { termination } =&gt; {
+<a href=#764 id=764 data-nosnippet>764</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(run) = <span class="self">self</span>.runs.get_mut(<span class="kw-2">&amp;</span>run_id) {
+<a href=#765 id=765 data-nosnippet>765</a>                    run.pending_calls.remove(<span class="kw-2">&amp;</span>termination.tool_call_id);
+<a href=#766 id=766 data-nosnippet>766</a>                }
+<a href=#767 id=767 data-nosnippet>767</a>            }
+<a href=#768 id=768 data-nosnippet>768</a>            EventPayload::ModelTurnCommitted {
+<a href=#769 id=769 data-nosnippet>769</a>                model_turn_seq,
+<a href=#770 id=770 data-nosnippet>770</a>                resolved_model,
+<a href=#771 id=771 data-nosnippet>771</a>                turn,
+<a href=#772 id=772 data-nosnippet>772</a>                ..
+<a href=#773 id=773 data-nosnippet>773</a>            } =&gt; {
+<a href=#774 id=774 data-nosnippet>774</a>                <span class="kw">let </span>reported = <span class="kw-2">&amp;</span>turn.usage;
+<a href=#775 id=775 data-nosnippet>775</a>                <span class="kw">let </span>total = <span class="self">self</span>.usage.get_or_insert_with(Usage::default);
+<a href=#776 id=776 data-nosnippet>776</a>                add_usage(<span class="kw-2">&amp;mut </span>total.input_tokens, reported.input_tokens);
+<a href=#777 id=777 data-nosnippet>777</a>                add_usage(
+<a href=#778 id=778 data-nosnippet>778</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_no_cache,
+<a href=#779 id=779 data-nosnippet>779</a>                    reported.input_tokens_no_cache,
+<a href=#780 id=780 data-nosnippet>780</a>                );
+<a href=#781 id=781 data-nosnippet>781</a>                add_usage(
+<a href=#782 id=782 data-nosnippet>782</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_cache_read,
+<a href=#783 id=783 data-nosnippet>783</a>                    reported.input_tokens_cache_read,
+<a href=#784 id=784 data-nosnippet>784</a>                );
+<a href=#785 id=785 data-nosnippet>785</a>                add_usage(
+<a href=#786 id=786 data-nosnippet>786</a>                    <span class="kw-2">&amp;mut </span>total.input_tokens_cache_write,
+<a href=#787 id=787 data-nosnippet>787</a>                    reported.input_tokens_cache_write,
+<a href=#788 id=788 data-nosnippet>788</a>                );
+<a href=#789 id=789 data-nosnippet>789</a>                add_usage(<span class="kw-2">&amp;mut </span>total.output_tokens, reported.output_tokens);
+<a href=#790 id=790 data-nosnippet>790</a>                add_usage(<span class="kw-2">&amp;mut </span>total.output_tokens_text, reported.output_tokens_text);
+<a href=#791 id=791 data-nosnippet>791</a>                add_usage(
+<a href=#792 id=792 data-nosnippet>792</a>                    <span class="kw-2">&amp;mut </span>total.output_tokens_reasoning,
+<a href=#793 id=793 data-nosnippet>793</a>                    reported.output_tokens_reasoning,
+<a href=#794 id=794 data-nosnippet>794</a>                );
+<a href=#795 id=795 data-nosnippet>795</a>                <span class="comment">// An interrupted turn without observed tokens is not a
+<a href=#796 id=796 data-nosnippet>796</a>                // request the provider finished; every other turn counts.
+<a href=#797 id=797 data-nosnippet>797</a>                </span><span class="kw">let </span>interrupted_without_usage = turn.finish_reason
+<a href=#798 id=798 data-nosnippet>798</a>                    == cookie_agent_protocol::ModelFinishReason::Aborted
+<a href=#799 id=799 data-nosnippet>799</a>                    &amp;&amp; !<span class="kw">crate</span>::usage::has_observed_tokens(reported);
+<a href=#800 id=800 data-nosnippet>800</a>                <span class="comment">// An ACP agent's turn is one step of its round, whose usage
+<a href=#801 id=801 data-nosnippet>801</a>                // the agent reports once, with the round's last turn: a step
+<a href=#802 id=802 data-nosnippet>802</a>                // without tokens of its own is no request of its own.
+<a href=#803 id=803 data-nosnippet>803</a>                </span><span class="kw">let </span>acp_step_without_usage = resolved_model.provider_id.as_str()
+<a href=#804 id=804 data-nosnippet>804</a>                    == cookie_agent_protocol::ACP_MODEL_PROVIDER
+<a href=#805 id=805 data-nosnippet>805</a>                    &amp;&amp; !<span class="kw">crate</span>::usage::has_observed_tokens(reported);
+<a href=#806 id=806 data-nosnippet>806</a>                <span class="kw">let </span>recorded_later = <span class="kw">match </span>step {
+<a href=#807 id=807 data-nosnippet>807</a>                    FoldStep::Full {
+<a href=#808 id=808 data-nosnippet>808</a>                        recorded_usage_turns,
+<a href=#809 id=809 data-nosnippet>809</a>                        ..
+<a href=#810 id=810 data-nosnippet>810</a>                    } =&gt; recorded_usage_turns.contains(model_turn_seq),
+<a href=#811 id=811 data-nosnippet>811</a>                    FoldStep::Append =&gt; <span class="bool-val">false</span>,
+<a href=#812 id=812 data-nosnippet>812</a>                };
+<a href=#813 id=813 data-nosnippet>813</a>                <span class="kw">if </span>!recorded_later &amp;&amp; !interrupted_without_usage &amp;&amp; !acp_step_without_usage {
+<a href=#814 id=814 data-nosnippet>814</a>                    <span class="kw">crate</span>::usage::record_stamped(
+<a href=#815 id=815 data-nosnippet>815</a>                        <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
+<a href=#816 id=816 data-nosnippet>816</a>                        resolved_model,
+<a href=#817 id=817 data-nosnippet>817</a>                        reported,
+<a href=#818 id=818 data-nosnippet>818</a>                        <span class="prelude-val">None</span>,
+<a href=#819 id=819 data-nosnippet>819</a>                    );
+<a href=#820 id=820 data-nosnippet>820</a>                    <span class="kw">if let </span><span class="prelude-val">Ok</span>(model) = cookie_agent_protocol::ModelKey::new(
+<a href=#821 id=821 data-nosnippet>821</a>                        resolved_model.provider_id.clone(),
+<a href=#822 id=822 data-nosnippet>822</a>                        resolved_model.model_id.clone(),
+<a href=#823 id=823 data-nosnippet>823</a>                    ) {
+<a href=#824 id=824 data-nosnippet>824</a>                        <span class="kw">let </span>observation =
+<a href=#825 id=825 data-nosnippet>825</a>                            <span class="self">self</span>.usage_rollup.by_model.get(<span class="kw-2">&amp;</span>model).map_or(<span class="number">0</span>, |rollup| {
+<a href=#826 id=826 data-nosnippet>826</a>                                rollup.observed.count.saturating_sub(<span class="number">1</span>) <span class="kw">as </span>usize
+<a href=#827 id=827 data-nosnippet>827</a>                            });
+<a href=#828 id=828 data-nosnippet>828</a>                        <span class="self">self</span>.fold
+<a href=#829 id=829 data-nosnippet>829</a>                            .provisional_usage
+<a href=#830 id=830 data-nosnippet>830</a>                            .insert(<span class="kw-2">*</span>model_turn_seq, ProvisionalUsage { model, observation });
+<a href=#831 id=831 data-nosnippet>831</a>                    }
+<a href=#832 id=832 data-nosnippet>832</a>                }
+<a href=#833 id=833 data-nosnippet>833</a>            }
+<a href=#834 id=834 data-nosnippet>834</a>            EventPayload::ModelUsageRecorded {
+<a href=#835 id=835 data-nosnippet>835</a>                model_turn_seq,
+<a href=#836 id=836 data-nosnippet>836</a>                resolved_model,
+<a href=#837 id=837 data-nosnippet>837</a>                usage: reported,
+<a href=#838 id=838 data-nosnippet>838</a>                estimated_cost_pico_usd,
+<a href=#839 id=839 data-nosnippet>839</a>                ..
+<a href=#840 id=840 data-nosnippet>840</a>            } =&gt; {
+<a href=#841 id=841 data-nosnippet>841</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(provisional) = <span class="self">self</span>.fold.provisional_usage.get(model_turn_seq) {
+<a href=#842 id=842 data-nosnippet>842</a>                    <span class="kw">if </span>!unrecord_provisional(<span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup, provisional) {
+<a href=#843 id=843 data-nosnippet>843</a>                        <span class="kw">return </span><span class="bool-val">false</span>;
+<a href=#844 id=844 data-nosnippet>844</a>                    }
+<a href=#845 id=845 data-nosnippet>845</a>                    <span class="self">self</span>.fold.provisional_usage.remove(model_turn_seq);
+<a href=#846 id=846 data-nosnippet>846</a>                }
+<a href=#847 id=847 data-nosnippet>847</a>                <span class="kw">crate</span>::usage::record_stamped(
+<a href=#848 id=848 data-nosnippet>848</a>                    <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
+<a href=#849 id=849 data-nosnippet>849</a>                    resolved_model,
+<a href=#850 id=850 data-nosnippet>850</a>                    reported,
+<a href=#851 id=851 data-nosnippet>851</a>                    <span class="kw-2">*</span>estimated_cost_pico_usd,
+<a href=#852 id=852 data-nosnippet>852</a>                );
+<a href=#853 id=853 data-nosnippet>853</a>            }
+<a href=#854 id=854 data-nosnippet>854</a>            EventPayload::InternalAgentUsageRecorded {
+<a href=#855 id=855 data-nosnippet>855</a>                resolved_model,
+<a href=#856 id=856 data-nosnippet>856</a>                usage: reported,
+<a href=#857 id=857 data-nosnippet>857</a>                estimated_cost_pico_usd,
+<a href=#858 id=858 data-nosnippet>858</a>                ..
+<a href=#859 id=859 data-nosnippet>859</a>            } =&gt; {
+<a href=#860 id=860 data-nosnippet>860</a>                <span class="kw">crate</span>::usage::record_stamped(
+<a href=#861 id=861 data-nosnippet>861</a>                    <span class="kw-2">&amp;mut </span><span class="self">self</span>.usage_rollup,
+<a href=#862 id=862 data-nosnippet>862</a>                    resolved_model,
+<a href=#863 id=863 data-nosnippet>863</a>                    reported,
+<a href=#864 id=864 data-nosnippet>864</a>                    <span class="kw-2">*</span>estimated_cost_pico_usd,
+<a href=#865 id=865 data-nosnippet>865</a>                );
+<a href=#866 id=866 data-nosnippet>866</a>            }
+<a href=#867 id=867 data-nosnippet>867</a>            <span class="kw">_ </span>=&gt; {}
+<a href=#868 id=868 data-nosnippet>868</a>        }
+<a href=#869 id=869 data-nosnippet>869</a>        <span class="bool-val">true
+<a href=#870 id=870 data-nosnippet>870</a>    </span>}
+<a href=#871 id=871 data-nosnippet>871</a>}
+<a href=#872 id=872 data-nosnippet>872</a>
+<a href=#873 id=873 data-nosnippet>873</a><span class="doccomment">/// How a run ended, or stands: [`SessionProjection::run_outcome`].
+<a href=#874 id=874 data-nosnippet>874</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
+<a href=#875 id=875 data-nosnippet>875</a></span><span class="kw">pub struct </span>RunOutcome {
+<a href=#876 id=876 data-nosnippet>876</a>    <span class="kw">pub </span>status: SessionStatus,
+<a href=#877 id=877 data-nosnippet>877</a>    <span class="kw">pub </span>final_text: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#878 id=878 data-nosnippet>878</a>}
+<a href=#879 id=879 data-nosnippet>879</a>
+<a href=#880 id=880 data-nosnippet>880</a><span class="kw">impl </span>SessionProjection {
+<a href=#881 id=881 data-nosnippet>881</a>    <span class="doccomment">/// How `run` of this log stands, wherever it is. A run this projection holds
+<a href=#882 id=882 data-nosnippet>882</a>    /// answers at once. One it let go of ended long ago, and this reads the log
+<a href=#883 id=883 data-nosnippet>883</a>    /// for it, as an answer about an old run is rare: `None` is a run the log does
+<a href=#884 id=884 data-nosnippet>884</a>    /// not hold, and it costs a pass only once some run was let go.
+<a href=#885 id=885 data-nosnippet>885</a>    </span><span class="kw">pub fn </span>run_outcome(<span class="kw-2">&amp;</span><span class="self">self</span>, run: RunId) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;RunOutcome&gt;, EventLogError&gt; {
+<a href=#886 id=886 data-nosnippet>886</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(held) = <span class="self">self</span>.runs.get(<span class="kw-2">&amp;</span>run) {
+<a href=#887 id=887 data-nosnippet>887</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(RunOutcome {
+<a href=#888 id=888 data-nosnippet>888</a>                status: held.status,
+<a href=#889 id=889 data-nosnippet>889</a>                final_text: held.final_text.clone(),
+<a href=#890 id=890 data-nosnippet>890</a>            }));
 <a href=#891 id=891 data-nosnippet>891</a>        }
-<a href=#892 id=892 data-nosnippet>892</a>        <span class="kw">let </span><span class="kw-2">mut </span>outcome = <span class="prelude-val">None</span>;
-<a href=#893 id=893 data-nosnippet>893</a>        <span class="kw">for </span>event <span class="kw">in </span><span class="self">self</span>.log.history()<span class="question-mark">? </span>{
-<a href=#894 id=894 data-nosnippet>894</a>            <span class="kw">let </span>event = event<span class="question-mark">?</span>;
-<a href=#895 id=895 data-nosnippet>895</a>            <span class="kw">if </span>event.run_id != <span class="prelude-val">Some</span>(run) {
-<a href=#896 id=896 data-nosnippet>896</a>                <span class="kw">continue</span>;
-<a href=#897 id=897 data-nosnippet>897</a>            }
-<a href=#898 id=898 data-nosnippet>898</a>            <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#899 id=899 data-nosnippet>899</a>                EventPayload::RunStarted { .. } =&gt; {
-<a href=#900 id=900 data-nosnippet>900</a>                    outcome = <span class="prelude-val">Some</span>(RunOutcome {
-<a href=#901 id=901 data-nosnippet>901</a>                        status: SessionStatus::Running,
-<a href=#902 id=902 data-nosnippet>902</a>                        final_text: <span class="prelude-val">None</span>,
-<a href=#903 id=903 data-nosnippet>903</a>                    });
-<a href=#904 id=904 data-nosnippet>904</a>                }
-<a href=#905 id=905 data-nosnippet>905</a>                EventPayload::RunFinished {
-<a href=#906 id=906 data-nosnippet>906</a>                    outcome: finished, ..
-<a href=#907 id=907 data-nosnippet>907</a>                } =&gt; {
-<a href=#908 id=908 data-nosnippet>908</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(known) = <span class="kw-2">&amp;mut </span>outcome {
-<a href=#909 id=909 data-nosnippet>909</a>                        known.status = finished.status();
-<a href=#910 id=910 data-nosnippet>910</a>                        <span class="kw">if let </span>cookie_agent_protocol::Open::Known(
-<a href=#911 id=911 data-nosnippet>911</a>                            cookie_agent_protocol::RunOutcome::Completed { final_text, .. },
-<a href=#912 id=912 data-nosnippet>912</a>                        ) = finished
-<a href=#913 id=913 data-nosnippet>913</a>                        {
-<a href=#914 id=914 data-nosnippet>914</a>                            known.final_text.clone_from(final_text);
-<a href=#915 id=915 data-nosnippet>915</a>                        }
-<a href=#916 id=916 data-nosnippet>916</a>                    }
-<a href=#917 id=917 data-nosnippet>917</a>                }
-<a href=#918 id=918 data-nosnippet>918</a>                <span class="kw">_ </span>=&gt; {}
-<a href=#919 id=919 data-nosnippet>919</a>            }
-<a href=#920 id=920 data-nosnippet>920</a>        }
-<a href=#921 id=921 data-nosnippet>921</a>        <span class="prelude-val">Ok</span>(outcome)
-<a href=#922 id=922 data-nosnippet>922</a>    }
-<a href=#923 id=923 data-nosnippet>923</a>
-<a href=#924 id=924 data-nosnippet>924</a>    <span class="doccomment">/// Folds an event just appended to this projection's log, tip included,
-<a href=#925 id=925 data-nosnippet>925</a>    /// refolding the log when the event cannot be applied in place.
-<a href=#926 id=926 data-nosnippet>926</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>observe_appended(<span class="kw-2">&amp;mut </span><span class="self">self</span>, event: <span class="kw-2">&amp;</span>StoredEvent) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
-<a href=#927 id=927 data-nosnippet>927</a>        <span class="kw">match </span><span class="self">self</span>.observe(event, FoldStep::Append) {
-<a href=#928 id=928 data-nosnippet>928</a>            Observed::Applied { .. } =&gt; {
-<a href=#929 id=929 data-nosnippet>929</a>                <span class="self">self</span>.meta.last_event_seq = event.seq;
-<a href=#930 id=930 data-nosnippet>930</a>                <span class="self">self</span>.meta.last_activity = event.timestamp;
-<a href=#931 id=931 data-nosnippet>931</a>            }
-<a href=#932 id=932 data-nosnippet>932</a>            Observed::NeedsRefold =&gt; <span class="kw-2">*</span><span class="self">self </span>= refold(<span class="self">self</span>.log.clone(), <span class="prelude-val">Some</span>(<span class="self">self</span>))<span class="question-mark">?</span>,
-<a href=#933 id=933 data-nosnippet>933</a>        }
-<a href=#934 id=934 data-nosnippet>934</a>        <span class="prelude-val">Ok</span>(())
-<a href=#935 id=935 data-nosnippet>935</a>    }
-<a href=#936 id=936 data-nosnippet>936</a>}
-<a href=#937 id=937 data-nosnippet>937</a>
-<a href=#938 id=938 data-nosnippet>938</a><span class="doccomment">/// A usage rollup with what the wire leaves out of it and an appended turn needs:
-<a href=#939 id=939 data-nosnippet>939</a>/// each model's observations and their costs, and whether a sum overflowed.
-<a href=#940 id=940 data-nosnippet>940</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">mod </span>rollup_whole {
-<a href=#941 id=941 data-nosnippet>941</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#942 id=942 data-nosnippet>942</a>    <span class="kw">use </span>serde::{Deserialize <span class="kw">as _</span>, Serialize <span class="kw">as _</span>};
-<a href=#943 id=943 data-nosnippet>943</a>
-<a href=#944 id=944 data-nosnippet>944</a>    <span class="attr">#[derive(serde::Deserialize, serde::Serialize)]
-<a href=#945 id=945 data-nosnippet>945</a>    </span><span class="kw">struct </span>Whole&lt;R, M&gt; {
-<a href=#946 id=946 data-nosnippet>946</a>        rollup: R,
-<a href=#947 id=947 data-nosnippet>947</a>        overflowed: bool,
-<a href=#948 id=948 data-nosnippet>948</a>        models: M,
-<a href=#949 id=949 data-nosnippet>949</a>    }
-<a href=#950 id=950 data-nosnippet>950</a>
-<a href=#951 id=951 data-nosnippet>951</a>    <span class="kw">type </span>Model = (
-<a href=#952 id=952 data-nosnippet>952</a>        cookie_agent_protocol::ModelKey,
-<a href=#953 id=953 data-nosnippet>953</a>        cookie_agent_protocol::UsageObservations,
-<a href=#954 id=954 data-nosnippet>954</a>        bool,
-<a href=#955 id=955 data-nosnippet>955</a>    );
-<a href=#956 id=956 data-nosnippet>956</a>
-<a href=#957 id=957 data-nosnippet>957</a>    <span class="kw">pub</span>(<span class="kw">in </span><span class="kw">super</span>::<span class="kw">super</span>) <span class="kw">fn </span>serialize&lt;S: serde::Serializer&gt;(
-<a href=#958 id=958 data-nosnippet>958</a>        rollup: <span class="kw-2">&amp;</span>UsageRollup,
-<a href=#959 id=959 data-nosnippet>959</a>        serializer: S,
-<a href=#960 id=960 data-nosnippet>960</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;S::Ok, S::Error&gt; {
-<a href=#961 id=961 data-nosnippet>961</a>        Whole {
-<a href=#962 id=962 data-nosnippet>962</a>            rollup,
-<a href=#963 id=963 data-nosnippet>963</a>            overflowed: rollup.arithmetic_overflow,
-<a href=#964 id=964 data-nosnippet>964</a>            models: rollup
-<a href=#965 id=965 data-nosnippet>965</a>                .by_model
-<a href=#966 id=966 data-nosnippet>966</a>                .iter()
-<a href=#967 id=967 data-nosnippet>967</a>                .map(|(key, model)| (key, <span class="kw-2">&amp;</span>model.observed, model.arithmetic_overflow))
-<a href=#968 id=968 data-nosnippet>968</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#969 id=969 data-nosnippet>969</a>        }
-<a href=#970 id=970 data-nosnippet>970</a>        .serialize(serializer)
-<a href=#971 id=971 data-nosnippet>971</a>    }
-<a href=#972 id=972 data-nosnippet>972</a>
-<a href=#973 id=973 data-nosnippet>973</a>    <span class="kw">pub</span>(<span class="kw">in </span><span class="kw">super</span>::<span class="kw">super</span>) <span class="kw">fn </span>deserialize&lt;<span class="lifetime">'de</span>, D: serde::Deserializer&lt;<span class="lifetime">'de</span>&gt;&gt;(
-<a href=#974 id=974 data-nosnippet>974</a>        deserializer: D,
-<a href=#975 id=975 data-nosnippet>975</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;UsageRollup, D::Error&gt; {
-<a href=#976 id=976 data-nosnippet>976</a>        <span class="kw">let </span>whole = Whole::&lt;UsageRollup, Vec&lt;Model&gt;&gt;::deserialize(deserializer)<span class="question-mark">?</span>;
-<a href=#977 id=977 data-nosnippet>977</a>        <span class="kw">let </span><span class="kw-2">mut </span>rollup = whole.rollup;
-<a href=#978 id=978 data-nosnippet>978</a>        rollup.arithmetic_overflow = whole.overflowed;
-<a href=#979 id=979 data-nosnippet>979</a>        <span class="kw">for </span>(key, observed, overflowed) <span class="kw">in </span>whole.models {
-<a href=#980 id=980 data-nosnippet>980</a>            <span class="kw">let </span>model = rollup
-<a href=#981 id=981 data-nosnippet>981</a>                .by_model
-<a href=#982 id=982 data-nosnippet>982</a>                .get_mut(<span class="kw-2">&amp;</span>key)
-<a href=#983 id=983 data-nosnippet>983</a>                .ok_or_else(|| serde::de::Error::custom(<span class="string">"a model the rollup does not name"</span>))<span class="question-mark">?</span>;
-<a href=#984 id=984 data-nosnippet>984</a>            model.observed = observed;
-<a href=#985 id=985 data-nosnippet>985</a>            model.arithmetic_overflow = overflowed;
-<a href=#986 id=986 data-nosnippet>986</a>        }
-<a href=#987 id=987 data-nosnippet>987</a>        <span class="prelude-val">Ok</span>(rollup)
-<a href=#988 id=988 data-nosnippet>988</a>    }
-<a href=#989 id=989 data-nosnippet>989</a>}
-<a href=#990 id=990 data-nosnippet>990</a>
-<a href=#991 id=991 data-nosnippet>991</a><span class="doccomment">/// Takes a provisionally counted turn back out of `rollup`, when it is still
-<a href=#992 id=992 data-nosnippet>992</a>/// the newest observation of its model and no arithmetic overflowed (which
-<a href=#993 id=993 data-nosnippet>993</a>/// would make the sums unrecoverable). `false` leaves `rollup` unchanged.
-<a href=#994 id=994 data-nosnippet>994</a></span><span class="kw">fn </span>unrecord_provisional(rollup: <span class="kw-2">&amp;mut </span>UsageRollup, provisional: <span class="kw-2">&amp;</span>ProvisionalUsage) -&gt; bool {
-<a href=#995 id=995 data-nosnippet>995</a>    <span class="kw">if </span>rollup.arithmetic_overflow {
-<a href=#996 id=996 data-nosnippet>996</a>        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#997 id=997 data-nosnippet>997</a>    }
-<a href=#998 id=998 data-nosnippet>998</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(model) = rollup.by_model.get_mut(<span class="kw-2">&amp;</span>provisional.model) <span class="kw">else </span>{
+<a href=#892 id=892 data-nosnippet>892</a>        <span class="kw">if </span>!<span class="self">self</span>.fold.runs_let_go {
+<a href=#893 id=893 data-nosnippet>893</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#894 id=894 data-nosnippet>894</a>        }
+<a href=#895 id=895 data-nosnippet>895</a>        <span class="kw">let </span><span class="kw-2">mut </span>outcome = <span class="prelude-val">None</span>;
+<a href=#896 id=896 data-nosnippet>896</a>        <span class="kw">for </span>event <span class="kw">in </span><span class="self">self</span>.log.history()<span class="question-mark">? </span>{
+<a href=#897 id=897 data-nosnippet>897</a>            <span class="kw">let </span>event = event<span class="question-mark">?</span>;
+<a href=#898 id=898 data-nosnippet>898</a>            <span class="kw">if </span>event.run_id != <span class="prelude-val">Some</span>(run) {
+<a href=#899 id=899 data-nosnippet>899</a>                <span class="kw">continue</span>;
+<a href=#900 id=900 data-nosnippet>900</a>            }
+<a href=#901 id=901 data-nosnippet>901</a>            <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
+<a href=#902 id=902 data-nosnippet>902</a>                EventPayload::RunStarted { .. } =&gt; {
+<a href=#903 id=903 data-nosnippet>903</a>                    outcome = <span class="prelude-val">Some</span>(RunOutcome {
+<a href=#904 id=904 data-nosnippet>904</a>                        status: SessionStatus::Running,
+<a href=#905 id=905 data-nosnippet>905</a>                        final_text: <span class="prelude-val">None</span>,
+<a href=#906 id=906 data-nosnippet>906</a>                    });
+<a href=#907 id=907 data-nosnippet>907</a>                }
+<a href=#908 id=908 data-nosnippet>908</a>                EventPayload::RunFinished {
+<a href=#909 id=909 data-nosnippet>909</a>                    outcome: finished, ..
+<a href=#910 id=910 data-nosnippet>910</a>                } =&gt; {
+<a href=#911 id=911 data-nosnippet>911</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(known) = <span class="kw-2">&amp;mut </span>outcome {
+<a href=#912 id=912 data-nosnippet>912</a>                        known.status = finished.status();
+<a href=#913 id=913 data-nosnippet>913</a>                        <span class="kw">if let </span>cookie_agent_protocol::Open::Known(
+<a href=#914 id=914 data-nosnippet>914</a>                            cookie_agent_protocol::RunOutcome::Completed { final_text, .. },
+<a href=#915 id=915 data-nosnippet>915</a>                        ) = finished
+<a href=#916 id=916 data-nosnippet>916</a>                        {
+<a href=#917 id=917 data-nosnippet>917</a>                            known.final_text.clone_from(final_text);
+<a href=#918 id=918 data-nosnippet>918</a>                        }
+<a href=#919 id=919 data-nosnippet>919</a>                    }
+<a href=#920 id=920 data-nosnippet>920</a>                }
+<a href=#921 id=921 data-nosnippet>921</a>                <span class="kw">_ </span>=&gt; {}
+<a href=#922 id=922 data-nosnippet>922</a>            }
+<a href=#923 id=923 data-nosnippet>923</a>        }
+<a href=#924 id=924 data-nosnippet>924</a>        <span class="prelude-val">Ok</span>(outcome)
+<a href=#925 id=925 data-nosnippet>925</a>    }
+<a href=#926 id=926 data-nosnippet>926</a>
+<a href=#927 id=927 data-nosnippet>927</a>    <span class="doccomment">/// Folds an event just appended to this projection's log, tip included,
+<a href=#928 id=928 data-nosnippet>928</a>    /// refolding the log when the event cannot be applied in place.
+<a href=#929 id=929 data-nosnippet>929</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>observe_appended(<span class="kw-2">&amp;mut </span><span class="self">self</span>, event: <span class="kw-2">&amp;</span>StoredEvent) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
+<a href=#930 id=930 data-nosnippet>930</a>        <span class="kw">match </span><span class="self">self</span>.observe(event, FoldStep::Append) {
+<a href=#931 id=931 data-nosnippet>931</a>            Observed::Applied { .. } =&gt; {
+<a href=#932 id=932 data-nosnippet>932</a>                <span class="self">self</span>.meta.last_event_seq = event.seq;
+<a href=#933 id=933 data-nosnippet>933</a>                <span class="self">self</span>.meta.last_activity = event.timestamp;
+<a href=#934 id=934 data-nosnippet>934</a>            }
+<a href=#935 id=935 data-nosnippet>935</a>            Observed::NeedsRefold =&gt; <span class="kw-2">*</span><span class="self">self </span>= refold(<span class="self">self</span>.log.clone(), <span class="prelude-val">Some</span>(<span class="self">self</span>))<span class="question-mark">?</span>,
+<a href=#936 id=936 data-nosnippet>936</a>        }
+<a href=#937 id=937 data-nosnippet>937</a>        <span class="prelude-val">Ok</span>(())
+<a href=#938 id=938 data-nosnippet>938</a>    }
+<a href=#939 id=939 data-nosnippet>939</a>}
+<a href=#940 id=940 data-nosnippet>940</a>
+<a href=#941 id=941 data-nosnippet>941</a><span class="doccomment">/// A usage rollup with what the wire leaves out of it and an appended turn needs:
+<a href=#942 id=942 data-nosnippet>942</a>/// each model's observations and their costs, and whether a sum overflowed.
+<a href=#943 id=943 data-nosnippet>943</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">mod </span>rollup_whole {
+<a href=#944 id=944 data-nosnippet>944</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#945 id=945 data-nosnippet>945</a>    <span class="kw">use </span>serde::{Deserialize <span class="kw">as _</span>, Serialize <span class="kw">as _</span>};
+<a href=#946 id=946 data-nosnippet>946</a>
+<a href=#947 id=947 data-nosnippet>947</a>    <span class="attr">#[derive(serde::Deserialize, serde::Serialize)]
+<a href=#948 id=948 data-nosnippet>948</a>    </span><span class="kw">struct </span>Whole&lt;R, M&gt; {
+<a href=#949 id=949 data-nosnippet>949</a>        rollup: R,
+<a href=#950 id=950 data-nosnippet>950</a>        overflowed: bool,
+<a href=#951 id=951 data-nosnippet>951</a>        models: M,
+<a href=#952 id=952 data-nosnippet>952</a>    }
+<a href=#953 id=953 data-nosnippet>953</a>
+<a href=#954 id=954 data-nosnippet>954</a>    <span class="kw">type </span>Model = (
+<a href=#955 id=955 data-nosnippet>955</a>        cookie_agent_protocol::ModelKey,
+<a href=#956 id=956 data-nosnippet>956</a>        cookie_agent_protocol::UsageObservations,
+<a href=#957 id=957 data-nosnippet>957</a>        bool,
+<a href=#958 id=958 data-nosnippet>958</a>    );
+<a href=#959 id=959 data-nosnippet>959</a>
+<a href=#960 id=960 data-nosnippet>960</a>    <span class="kw">pub</span>(<span class="kw">in </span><span class="kw">super</span>::<span class="kw">super</span>) <span class="kw">fn </span>serialize&lt;S: serde::Serializer&gt;(
+<a href=#961 id=961 data-nosnippet>961</a>        rollup: <span class="kw-2">&amp;</span>UsageRollup,
+<a href=#962 id=962 data-nosnippet>962</a>        serializer: S,
+<a href=#963 id=963 data-nosnippet>963</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;S::Ok, S::Error&gt; {
+<a href=#964 id=964 data-nosnippet>964</a>        Whole {
+<a href=#965 id=965 data-nosnippet>965</a>            rollup,
+<a href=#966 id=966 data-nosnippet>966</a>            overflowed: rollup.arithmetic_overflow,
+<a href=#967 id=967 data-nosnippet>967</a>            models: rollup
+<a href=#968 id=968 data-nosnippet>968</a>                .by_model
+<a href=#969 id=969 data-nosnippet>969</a>                .iter()
+<a href=#970 id=970 data-nosnippet>970</a>                .map(|(key, model)| (key, <span class="kw-2">&amp;</span>model.observed, model.arithmetic_overflow))
+<a href=#971 id=971 data-nosnippet>971</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#972 id=972 data-nosnippet>972</a>        }
+<a href=#973 id=973 data-nosnippet>973</a>        .serialize(serializer)
+<a href=#974 id=974 data-nosnippet>974</a>    }
+<a href=#975 id=975 data-nosnippet>975</a>
+<a href=#976 id=976 data-nosnippet>976</a>    <span class="kw">pub</span>(<span class="kw">in </span><span class="kw">super</span>::<span class="kw">super</span>) <span class="kw">fn </span>deserialize&lt;<span class="lifetime">'de</span>, D: serde::Deserializer&lt;<span class="lifetime">'de</span>&gt;&gt;(
+<a href=#977 id=977 data-nosnippet>977</a>        deserializer: D,
+<a href=#978 id=978 data-nosnippet>978</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;UsageRollup, D::Error&gt; {
+<a href=#979 id=979 data-nosnippet>979</a>        <span class="kw">let </span>whole = Whole::&lt;UsageRollup, Vec&lt;Model&gt;&gt;::deserialize(deserializer)<span class="question-mark">?</span>;
+<a href=#980 id=980 data-nosnippet>980</a>        <span class="kw">let </span><span class="kw-2">mut </span>rollup = whole.rollup;
+<a href=#981 id=981 data-nosnippet>981</a>        rollup.arithmetic_overflow = whole.overflowed;
+<a href=#982 id=982 data-nosnippet>982</a>        <span class="kw">for </span>(key, observed, overflowed) <span class="kw">in </span>whole.models {
+<a href=#983 id=983 data-nosnippet>983</a>            <span class="kw">let </span>model = rollup
+<a href=#984 id=984 data-nosnippet>984</a>                .by_model
+<a href=#985 id=985 data-nosnippet>985</a>                .get_mut(<span class="kw-2">&amp;</span>key)
+<a href=#986 id=986 data-nosnippet>986</a>                .ok_or_else(|| serde::de::Error::custom(<span class="string">"a model the rollup does not name"</span>))<span class="question-mark">?</span>;
+<a href=#987 id=987 data-nosnippet>987</a>            model.observed = observed;
+<a href=#988 id=988 data-nosnippet>988</a>            model.arithmetic_overflow = overflowed;
+<a href=#989 id=989 data-nosnippet>989</a>        }
+<a href=#990 id=990 data-nosnippet>990</a>        <span class="prelude-val">Ok</span>(rollup)
+<a href=#991 id=991 data-nosnippet>991</a>    }
+<a href=#992 id=992 data-nosnippet>992</a>}
+<a href=#993 id=993 data-nosnippet>993</a>
+<a href=#994 id=994 data-nosnippet>994</a><span class="doccomment">/// Takes a provisionally counted turn back out of `rollup`, when it is still
+<a href=#995 id=995 data-nosnippet>995</a>/// the newest observation of its model and no arithmetic overflowed (which
+<a href=#996 id=996 data-nosnippet>996</a>/// would make the sums unrecoverable). `false` leaves `rollup` unchanged.
+<a href=#997 id=997 data-nosnippet>997</a></span><span class="kw">fn </span>unrecord_provisional(rollup: <span class="kw-2">&amp;mut </span>UsageRollup, provisional: <span class="kw-2">&amp;</span>ProvisionalUsage) -&gt; bool {
+<a href=#998 id=998 data-nosnippet>998</a>    <span class="kw">if </span>rollup.arithmetic_overflow {
 <a href=#999 id=999 data-nosnippet>999</a>        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#1000 id=1000 data-nosnippet>1000</a>    };
-<a href=#1001 id=1001 data-nosnippet>1001</a>    <span class="kw">if </span>model.arithmetic_overflow || model.observed.count != provisional.observation <span class="kw">as </span>u64 + <span class="number">1 </span>{
+<a href=#1000 id=1000 data-nosnippet>1000</a>    }
+<a href=#1001 id=1001 data-nosnippet>1001</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(model) = rollup.by_model.get_mut(<span class="kw-2">&amp;</span>provisional.model) <span class="kw">else </span>{
 <a href=#1002 id=1002 data-nosnippet>1002</a>        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#1003 id=1003 data-nosnippet>1003</a>    }
-<a href=#1004 id=1004 data-nosnippet>1004</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(usage) = <span class="kw">crate</span>::usage::unobserve_latest(<span class="kw-2">&amp;mut </span>model.observed) <span class="kw">else </span>{
+<a href=#1003 id=1003 data-nosnippet>1003</a>    };
+<a href=#1004 id=1004 data-nosnippet>1004</a>    <span class="kw">if </span>model.arithmetic_overflow || model.observed.count != provisional.observation <span class="kw">as </span>u64 + <span class="number">1 </span>{
 <a href=#1005 id=1005 data-nosnippet>1005</a>        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#1006 id=1006 data-nosnippet>1006</a>    };
-<a href=#1007 id=1007 data-nosnippet>1007</a>    <span class="kw">let </span>take = |total: <span class="kw-2">&amp;mut </span>u64, value: <span class="prelude-ty">Option</span>&lt;u64&gt;| {
-<a href=#1008 id=1008 data-nosnippet>1008</a>        <span class="kw-2">*</span>total -= value.unwrap_or_default();
+<a href=#1006 id=1006 data-nosnippet>1006</a>    }
+<a href=#1007 id=1007 data-nosnippet>1007</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(usage) = <span class="kw">crate</span>::usage::unobserve_latest(<span class="kw-2">&amp;mut </span>model.observed) <span class="kw">else </span>{
+<a href=#1008 id=1008 data-nosnippet>1008</a>        <span class="kw">return </span><span class="bool-val">false</span>;
 <a href=#1009 id=1009 data-nosnippet>1009</a>    };
-<a href=#1010 id=1010 data-nosnippet>1010</a>    <span class="kw">for </span>totals <span class="kw">in </span>[
-<a href=#1011 id=1011 data-nosnippet>1011</a>        (
-<a href=#1012 id=1012 data-nosnippet>1012</a>            <span class="kw-2">&amp;mut </span>model.input_tokens,
-<a href=#1013 id=1013 data-nosnippet>1013</a>            <span class="kw-2">&amp;mut </span>model.output_tokens,
-<a href=#1014 id=1014 data-nosnippet>1014</a>            <span class="kw-2">&amp;mut </span>model.reasoning_tokens,
-<a href=#1015 id=1015 data-nosnippet>1015</a>            <span class="kw-2">&amp;mut </span>model.cache_read_tokens,
-<a href=#1016 id=1016 data-nosnippet>1016</a>            <span class="kw-2">&amp;mut </span>model.cache_write_tokens,
-<a href=#1017 id=1017 data-nosnippet>1017</a>            <span class="kw-2">&amp;mut </span>model.request_count,
-<a href=#1018 id=1018 data-nosnippet>1018</a>        ),
-<a href=#1019 id=1019 data-nosnippet>1019</a>        (
-<a href=#1020 id=1020 data-nosnippet>1020</a>            <span class="kw-2">&amp;mut </span>rollup.input_tokens,
-<a href=#1021 id=1021 data-nosnippet>1021</a>            <span class="kw-2">&amp;mut </span>rollup.output_tokens,
-<a href=#1022 id=1022 data-nosnippet>1022</a>            <span class="kw-2">&amp;mut </span>rollup.reasoning_tokens,
-<a href=#1023 id=1023 data-nosnippet>1023</a>            <span class="kw-2">&amp;mut </span>rollup.cache_read_tokens,
-<a href=#1024 id=1024 data-nosnippet>1024</a>            <span class="kw-2">&amp;mut </span>rollup.cache_write_tokens,
-<a href=#1025 id=1025 data-nosnippet>1025</a>            <span class="kw-2">&amp;mut </span>rollup.request_count,
-<a href=#1026 id=1026 data-nosnippet>1026</a>        ),
-<a href=#1027 id=1027 data-nosnippet>1027</a>    ] {
-<a href=#1028 id=1028 data-nosnippet>1028</a>        <span class="kw">let </span>(input, output, reasoning, cache_read, cache_write, requests) = totals;
-<a href=#1029 id=1029 data-nosnippet>1029</a>        take(input, usage.input_tokens);
-<a href=#1030 id=1030 data-nosnippet>1030</a>        take(output, usage.output_tokens);
-<a href=#1031 id=1031 data-nosnippet>1031</a>        take(reasoning, usage.output_tokens_reasoning);
-<a href=#1032 id=1032 data-nosnippet>1032</a>        take(cache_read, usage.input_tokens_cache_read);
-<a href=#1033 id=1033 data-nosnippet>1033</a>        take(cache_write, usage.input_tokens_cache_write);
-<a href=#1034 id=1034 data-nosnippet>1034</a>        <span class="kw-2">*</span>requests -= <span class="number">1</span>;
-<a href=#1035 id=1035 data-nosnippet>1035</a>    }
-<a href=#1036 id=1036 data-nosnippet>1036</a>    <span class="kw">if </span>model.observed.count == <span class="number">0 </span>{
-<a href=#1037 id=1037 data-nosnippet>1037</a>        rollup.by_model.remove(<span class="kw-2">&amp;</span>provisional.model);
+<a href=#1010 id=1010 data-nosnippet>1010</a>    <span class="kw">let </span>take = |total: <span class="kw-2">&amp;mut </span>u64, value: <span class="prelude-ty">Option</span>&lt;u64&gt;| {
+<a href=#1011 id=1011 data-nosnippet>1011</a>        <span class="kw-2">*</span>total -= value.unwrap_or_default();
+<a href=#1012 id=1012 data-nosnippet>1012</a>    };
+<a href=#1013 id=1013 data-nosnippet>1013</a>    <span class="kw">for </span>totals <span class="kw">in </span>[
+<a href=#1014 id=1014 data-nosnippet>1014</a>        (
+<a href=#1015 id=1015 data-nosnippet>1015</a>            <span class="kw-2">&amp;mut </span>model.input_tokens,
+<a href=#1016 id=1016 data-nosnippet>1016</a>            <span class="kw-2">&amp;mut </span>model.output_tokens,
+<a href=#1017 id=1017 data-nosnippet>1017</a>            <span class="kw-2">&amp;mut </span>model.reasoning_tokens,
+<a href=#1018 id=1018 data-nosnippet>1018</a>            <span class="kw-2">&amp;mut </span>model.cache_read_tokens,
+<a href=#1019 id=1019 data-nosnippet>1019</a>            <span class="kw-2">&amp;mut </span>model.cache_write_tokens,
+<a href=#1020 id=1020 data-nosnippet>1020</a>            <span class="kw-2">&amp;mut </span>model.request_count,
+<a href=#1021 id=1021 data-nosnippet>1021</a>        ),
+<a href=#1022 id=1022 data-nosnippet>1022</a>        (
+<a href=#1023 id=1023 data-nosnippet>1023</a>            <span class="kw-2">&amp;mut </span>rollup.input_tokens,
+<a href=#1024 id=1024 data-nosnippet>1024</a>            <span class="kw-2">&amp;mut </span>rollup.output_tokens,
+<a href=#1025 id=1025 data-nosnippet>1025</a>            <span class="kw-2">&amp;mut </span>rollup.reasoning_tokens,
+<a href=#1026 id=1026 data-nosnippet>1026</a>            <span class="kw-2">&amp;mut </span>rollup.cache_read_tokens,
+<a href=#1027 id=1027 data-nosnippet>1027</a>            <span class="kw-2">&amp;mut </span>rollup.cache_write_tokens,
+<a href=#1028 id=1028 data-nosnippet>1028</a>            <span class="kw-2">&amp;mut </span>rollup.request_count,
+<a href=#1029 id=1029 data-nosnippet>1029</a>        ),
+<a href=#1030 id=1030 data-nosnippet>1030</a>    ] {
+<a href=#1031 id=1031 data-nosnippet>1031</a>        <span class="kw">let </span>(input, output, reasoning, cache_read, cache_write, requests) = totals;
+<a href=#1032 id=1032 data-nosnippet>1032</a>        take(input, usage.input_tokens);
+<a href=#1033 id=1033 data-nosnippet>1033</a>        take(output, usage.output_tokens);
+<a href=#1034 id=1034 data-nosnippet>1034</a>        take(reasoning, usage.output_tokens_reasoning);
+<a href=#1035 id=1035 data-nosnippet>1035</a>        take(cache_read, usage.input_tokens_cache_read);
+<a href=#1036 id=1036 data-nosnippet>1036</a>        take(cache_write, usage.input_tokens_cache_write);
+<a href=#1037 id=1037 data-nosnippet>1037</a>        <span class="kw-2">*</span>requests -= <span class="number">1</span>;
 <a href=#1038 id=1038 data-nosnippet>1038</a>    }
-<a href=#1039 id=1039 data-nosnippet>1039</a>    <span class="bool-val">true
-<a href=#1040 id=1040 data-nosnippet>1040</a></span>}
-<a href=#1041 id=1041 data-nosnippet>1041</a>
-<a href=#1042 id=1042 data-nosnippet>1042</a><span class="doccomment">/// Only restart-stable grants are folded into the approval store (§4.3): a grant
-<a href=#1043 id=1043 data-nosnippet>1043</a>/// whose binding cannot survive a restart must not outlive the process that
-<a href=#1044 id=1044 data-nosnippet>1044</a>/// earned it.
-<a href=#1045 id=1045 data-nosnippet>1045</a></span><span class="kw">pub fn </span>restart_stable_grant(grant: <span class="kw-2">&amp;</span>cookie_agent_protocol::TreeApprovalGrant) -&gt; bool {
-<a href=#1046 id=1046 data-nosnippet>1046</a>    !grant.resources.is_empty()
-<a href=#1047 id=1047 data-nosnippet>1047</a>        &amp;&amp; grant.resources.iter().all(|resource| {
-<a href=#1048 id=1048 data-nosnippet>1048</a>            resource.binding_lifetime
-<a href=#1049 id=1049 data-nosnippet>1049</a>                == cookie_agent_protocol::PreparedBindingLifetime::RestartStable
-<a href=#1050 id=1050 data-nosnippet>1050</a>        })
-<a href=#1051 id=1051 data-nosnippet>1051</a>}
-<a href=#1052 id=1052 data-nosnippet>1052</a>
-<a href=#1053 id=1053 data-nosnippet>1053</a><span class="doccomment">/// Whether a run status ends a run.
-<a href=#1054 id=1054 data-nosnippet>1054</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>is_terminal_status(status: SessionStatus) -&gt; bool {
-<a href=#1055 id=1055 data-nosnippet>1055</a>    <span class="macro">matches!</span>(
-<a href=#1056 id=1056 data-nosnippet>1056</a>        status,
-<a href=#1057 id=1057 data-nosnippet>1057</a>        SessionStatus::Completed
-<a href=#1058 id=1058 data-nosnippet>1058</a>            | SessionStatus::Failed
-<a href=#1059 id=1059 data-nosnippet>1059</a>            | SessionStatus::Interrupted
-<a href=#1060 id=1060 data-nosnippet>1060</a>            | SessionStatus::Cancelled
-<a href=#1061 id=1061 data-nosnippet>1061</a>    )
-<a href=#1062 id=1062 data-nosnippet>1062</a>}
-<a href=#1063 id=1063 data-nosnippet>1063</a>
-<a href=#1064 id=1064 data-nosnippet>1064</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>terminal_run_of(
-<a href=#1065 id=1065 data-nosnippet>1065</a>    run: <span class="prelude-ty">Option</span>&lt;RunId&gt;,
-<a href=#1066 id=1066 data-nosnippet>1066</a>    payload: <span class="kw-2">&amp;</span>EventPayload,
-<a href=#1067 id=1067 data-nosnippet>1067</a>) -&gt; <span class="prelude-ty">Option</span>&lt;(RunId, SessionStatus)&gt; {
-<a href=#1068 id=1068 data-nosnippet>1068</a>    <span class="kw">let </span>status = payload.run_end_status()<span class="question-mark">?</span>;
-<a href=#1069 id=1069 data-nosnippet>1069</a>    <span class="prelude-val">Some</span>((run<span class="question-mark">?</span>, status))
-<a href=#1070 id=1070 data-nosnippet>1070</a>}
-<a href=#1071 id=1071 data-nosnippet>1071</a>
-<a href=#1072 id=1072 data-nosnippet>1072</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>summary_from_projection(session: <span class="kw-2">&amp;</span>SessionProjection) -&gt; SessionSummary {
-<a href=#1073 id=1073 data-nosnippet>1073</a>    SessionSummary {
-<a href=#1074 id=1074 data-nosnippet>1074</a>        meta: session.meta.clone(),
-<a href=#1075 id=1075 data-nosnippet>1075</a>        usage: session.usage.clone(),
-<a href=#1076 id=1076 data-nosnippet>1076</a>        usage_rollup: session.usage_rollup.clone(),
-<a href=#1077 id=1077 data-nosnippet>1077</a>    }
-<a href=#1078 id=1078 data-nosnippet>1078</a>}
-<a href=#1079 id=1079 data-nosnippet>1079</a>
-<a href=#1080 id=1080 data-nosnippet>1080</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>fork_title(title: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>SessionTitle&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTitle, SessionError&gt; {
-<a href=#1081 id=1081 data-nosnippet>1081</a>    <span class="kw">const </span>SUFFIX: <span class="kw-2">&amp;</span>str = <span class="string">" (fork)"</span>;
-<a href=#1082 id=1082 data-nosnippet>1082</a>    <span class="kw">let </span>base = title.map_or(<span class="string">"Untitled"</span>, SessionTitle::as_str);
-<a href=#1083 id=1083 data-nosnippet>1083</a>    <span class="kw">let </span>max_base = SessionTitle::MAX_BYTES.saturating_sub(SUFFIX.len());
-<a href=#1084 id=1084 data-nosnippet>1084</a>    <span class="kw">let </span><span class="kw-2">mut </span>boundary = base.len().min(max_base);
-<a href=#1085 id=1085 data-nosnippet>1085</a>    <span class="kw">while </span>!base.is_char_boundary(boundary) {
-<a href=#1086 id=1086 data-nosnippet>1086</a>        boundary -= <span class="number">1</span>;
-<a href=#1087 id=1087 data-nosnippet>1087</a>    }
-<a href=#1088 id=1088 data-nosnippet>1088</a>    SessionTitle::new(<span class="macro">format!</span>(<span class="string">"{}{SUFFIX}"</span>, <span class="kw-2">&amp;</span>base[..boundary]))
-<a href=#1089 id=1089 data-nosnippet>1089</a>        .map_err(|error| SessionError::InvalidForkTitle(error.to_string()))
-<a href=#1090 id=1090 data-nosnippet>1090</a>}
-<a href=#1091 id=1091 data-nosnippet>1091</a>
-<a href=#1092 id=1092 data-nosnippet>1092</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>add_usage(total: <span class="kw-2">&amp;mut </span><span class="prelude-ty">Option</span>&lt;u64&gt;, value: <span class="prelude-ty">Option</span>&lt;u64&gt;) {
-<a href=#1093 id=1093 data-nosnippet>1093</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(value) = value {
-<a href=#1094 id=1094 data-nosnippet>1094</a>        <span class="kw-2">*</span>total = <span class="prelude-val">Some</span>(total.unwrap_or_default().saturating_add(value));
-<a href=#1095 id=1095 data-nosnippet>1095</a>    }
-<a href=#1096 id=1096 data-nosnippet>1096</a>}
-<a href=#1097 id=1097 data-nosnippet>1097</a>
-<a href=#1098 id=1098 data-nosnippet>1098</a><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
-<a href=#1099 id=1099 data-nosnippet>1099</a></span><span class="macro">thread_local!</span> {
-<a href=#1100 id=1100 data-nosnippet>1100</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">static </span>PROJECTION_FOLDS: std::cell::Cell&lt;u64&gt; = <span class="kw">const </span>{ std::cell::Cell::new(<span class="number">0</span>) };
-<a href=#1101 id=1101 data-nosnippet>1101</a>}
-<a href=#1102 id=1102 data-nosnippet>1102</a>
-<a href=#1103 id=1103 data-nosnippet>1103</a><span class="doccomment">/// See [`skip_reference_fold`].
-<a href=#1104 id=1104 data-nosnippet>1104</a></span><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
-<a href=#1105 id=1105 data-nosnippet>1105</a></span><span class="kw">static </span>SKIP_REFERENCE_FOLD: std::sync::atomic::AtomicBool =
-<a href=#1106 id=1106 data-nosnippet>1106</a>    std::sync::atomic::AtomicBool::new(<span class="bool-val">false</span>);
-<a href=#1107 id=1107 data-nosnippet>1107</a>
-<a href=#1108 id=1108 data-nosnippet>1108</a><span class="doccomment">/// Whether two attachments name the same runtime capability at the same
-<a href=#1109 id=1109 data-nosnippet>1109</a>/// workspace, whatever their names.
-<a href=#1110 id=1110 data-nosnippet>1110</a></span><span class="kw">pub fn </span>same_place(
-<a href=#1111 id=1111 data-nosnippet>1111</a>    left: <span class="kw-2">&amp;</span>cookie_agent_protocol::RuntimeAttachment,
-<a href=#1112 id=1112 data-nosnippet>1112</a>    right: <span class="kw-2">&amp;</span>cookie_agent_protocol::RuntimeAttachment,
-<a href=#1113 id=1113 data-nosnippet>1113</a>) -&gt; bool {
-<a href=#1114 id=1114 data-nosnippet>1114</a>    left.runtime_id == right.runtime_id
-<a href=#1115 id=1115 data-nosnippet>1115</a>        &amp;&amp; left.capability == right.capability
-<a href=#1116 id=1116 data-nosnippet>1116</a>        &amp;&amp; left.workspace == right.workspace
-<a href=#1117 id=1117 data-nosnippet>1117</a>}
+<a href=#1039 id=1039 data-nosnippet>1039</a>    <span class="kw">if </span>model.observed.count == <span class="number">0 </span>{
+<a href=#1040 id=1040 data-nosnippet>1040</a>        rollup.by_model.remove(<span class="kw-2">&amp;</span>provisional.model);
+<a href=#1041 id=1041 data-nosnippet>1041</a>    }
+<a href=#1042 id=1042 data-nosnippet>1042</a>    <span class="bool-val">true
+<a href=#1043 id=1043 data-nosnippet>1043</a></span>}
+<a href=#1044 id=1044 data-nosnippet>1044</a>
+<a href=#1045 id=1045 data-nosnippet>1045</a><span class="doccomment">/// Only restart-stable grants are folded into the approval store (§4.3): a grant
+<a href=#1046 id=1046 data-nosnippet>1046</a>/// whose binding cannot survive a restart must not outlive the process that
+<a href=#1047 id=1047 data-nosnippet>1047</a>/// earned it.
+<a href=#1048 id=1048 data-nosnippet>1048</a></span><span class="kw">pub fn </span>restart_stable_grant(grant: <span class="kw-2">&amp;</span>cookie_agent_protocol::TreeApprovalGrant) -&gt; bool {
+<a href=#1049 id=1049 data-nosnippet>1049</a>    !grant.resources.is_empty()
+<a href=#1050 id=1050 data-nosnippet>1050</a>        &amp;&amp; grant.resources.iter().all(|resource| {
+<a href=#1051 id=1051 data-nosnippet>1051</a>            resource.binding_lifetime
+<a href=#1052 id=1052 data-nosnippet>1052</a>                == cookie_agent_protocol::PreparedBindingLifetime::RestartStable
+<a href=#1053 id=1053 data-nosnippet>1053</a>        })
+<a href=#1054 id=1054 data-nosnippet>1054</a>}
+<a href=#1055 id=1055 data-nosnippet>1055</a>
+<a href=#1056 id=1056 data-nosnippet>1056</a><span class="doccomment">/// Whether a run status ends a run.
+<a href=#1057 id=1057 data-nosnippet>1057</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>is_terminal_status(status: SessionStatus) -&gt; bool {
+<a href=#1058 id=1058 data-nosnippet>1058</a>    <span class="macro">matches!</span>(
+<a href=#1059 id=1059 data-nosnippet>1059</a>        status,
+<a href=#1060 id=1060 data-nosnippet>1060</a>        SessionStatus::Completed
+<a href=#1061 id=1061 data-nosnippet>1061</a>            | SessionStatus::Failed
+<a href=#1062 id=1062 data-nosnippet>1062</a>            | SessionStatus::Interrupted
+<a href=#1063 id=1063 data-nosnippet>1063</a>            | SessionStatus::Cancelled
+<a href=#1064 id=1064 data-nosnippet>1064</a>    )
+<a href=#1065 id=1065 data-nosnippet>1065</a>}
+<a href=#1066 id=1066 data-nosnippet>1066</a>
+<a href=#1067 id=1067 data-nosnippet>1067</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>terminal_run_of(
+<a href=#1068 id=1068 data-nosnippet>1068</a>    run: <span class="prelude-ty">Option</span>&lt;RunId&gt;,
+<a href=#1069 id=1069 data-nosnippet>1069</a>    payload: <span class="kw-2">&amp;</span>EventPayload,
+<a href=#1070 id=1070 data-nosnippet>1070</a>) -&gt; <span class="prelude-ty">Option</span>&lt;(RunId, SessionStatus)&gt; {
+<a href=#1071 id=1071 data-nosnippet>1071</a>    <span class="kw">let </span>status = payload.run_end_status()<span class="question-mark">?</span>;
+<a href=#1072 id=1072 data-nosnippet>1072</a>    <span class="prelude-val">Some</span>((run<span class="question-mark">?</span>, status))
+<a href=#1073 id=1073 data-nosnippet>1073</a>}
+<a href=#1074 id=1074 data-nosnippet>1074</a>
+<a href=#1075 id=1075 data-nosnippet>1075</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>summary_from_projection(session: <span class="kw-2">&amp;</span>SessionProjection) -&gt; SessionSummary {
+<a href=#1076 id=1076 data-nosnippet>1076</a>    SessionSummary {
+<a href=#1077 id=1077 data-nosnippet>1077</a>        meta: session.meta.clone(),
+<a href=#1078 id=1078 data-nosnippet>1078</a>        usage: session.usage.clone(),
+<a href=#1079 id=1079 data-nosnippet>1079</a>        usage_rollup: session.usage_rollup.clone(),
+<a href=#1080 id=1080 data-nosnippet>1080</a>    }
+<a href=#1081 id=1081 data-nosnippet>1081</a>}
+<a href=#1082 id=1082 data-nosnippet>1082</a>
+<a href=#1083 id=1083 data-nosnippet>1083</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>fork_title(title: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>SessionTitle&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTitle, SessionError&gt; {
+<a href=#1084 id=1084 data-nosnippet>1084</a>    <span class="kw">const </span>SUFFIX: <span class="kw-2">&amp;</span>str = <span class="string">" (fork)"</span>;
+<a href=#1085 id=1085 data-nosnippet>1085</a>    <span class="kw">let </span>base = title.map_or(<span class="string">"Untitled"</span>, SessionTitle::as_str);
+<a href=#1086 id=1086 data-nosnippet>1086</a>    <span class="kw">let </span>max_base = SessionTitle::MAX_BYTES.saturating_sub(SUFFIX.len());
+<a href=#1087 id=1087 data-nosnippet>1087</a>    <span class="kw">let </span><span class="kw-2">mut </span>boundary = base.len().min(max_base);
+<a href=#1088 id=1088 data-nosnippet>1088</a>    <span class="kw">while </span>!base.is_char_boundary(boundary) {
+<a href=#1089 id=1089 data-nosnippet>1089</a>        boundary -= <span class="number">1</span>;
+<a href=#1090 id=1090 data-nosnippet>1090</a>    }
+<a href=#1091 id=1091 data-nosnippet>1091</a>    SessionTitle::new(<span class="macro">format!</span>(<span class="string">"{}{SUFFIX}"</span>, <span class="kw-2">&amp;</span>base[..boundary]))
+<a href=#1092 id=1092 data-nosnippet>1092</a>        .map_err(|error| SessionError::InvalidForkTitle(error.to_string()))
+<a href=#1093 id=1093 data-nosnippet>1093</a>}
+<a href=#1094 id=1094 data-nosnippet>1094</a>
+<a href=#1095 id=1095 data-nosnippet>1095</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>add_usage(total: <span class="kw-2">&amp;mut </span><span class="prelude-ty">Option</span>&lt;u64&gt;, value: <span class="prelude-ty">Option</span>&lt;u64&gt;) {
+<a href=#1096 id=1096 data-nosnippet>1096</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(value) = value {
+<a href=#1097 id=1097 data-nosnippet>1097</a>        <span class="kw-2">*</span>total = <span class="prelude-val">Some</span>(total.unwrap_or_default().saturating_add(value));
+<a href=#1098 id=1098 data-nosnippet>1098</a>    }
+<a href=#1099 id=1099 data-nosnippet>1099</a>}
+<a href=#1100 id=1100 data-nosnippet>1100</a>
+<a href=#1101 id=1101 data-nosnippet>1101</a><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
+<a href=#1102 id=1102 data-nosnippet>1102</a></span><span class="macro">thread_local!</span> {
+<a href=#1103 id=1103 data-nosnippet>1103</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">static </span>PROJECTION_FOLDS: std::cell::Cell&lt;u64&gt; = <span class="kw">const </span>{ std::cell::Cell::new(<span class="number">0</span>) };
+<a href=#1104 id=1104 data-nosnippet>1104</a>}
+<a href=#1105 id=1105 data-nosnippet>1105</a>
+<a href=#1106 id=1106 data-nosnippet>1106</a><span class="doccomment">/// See [`skip_reference_fold`].
+<a href=#1107 id=1107 data-nosnippet>1107</a></span><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
+<a href=#1108 id=1108 data-nosnippet>1108</a></span><span class="kw">static </span>SKIP_REFERENCE_FOLD: std::sync::atomic::AtomicBool =
+<a href=#1109 id=1109 data-nosnippet>1109</a>    std::sync::atomic::AtomicBool::new(<span class="bool-val">false</span>);
+<a href=#1110 id=1110 data-nosnippet>1110</a>
+<a href=#1111 id=1111 data-nosnippet>1111</a><span class="doccomment">/// Whether two attachments name the same runtime capability at the same
+<a href=#1112 id=1112 data-nosnippet>1112</a>/// workspace, whatever their names.
+<a href=#1113 id=1113 data-nosnippet>1113</a></span><span class="kw">pub fn </span>same_place(
+<a href=#1114 id=1114 data-nosnippet>1114</a>    left: <span class="kw-2">&amp;</span>cookie_agent_protocol::RuntimeAttachment,
+<a href=#1115 id=1115 data-nosnippet>1115</a>    right: <span class="kw-2">&amp;</span>cookie_agent_protocol::RuntimeAttachment,
+<a href=#1116 id=1116 data-nosnippet>1116</a>) -&gt; bool {
+<a href=#1117 id=1117 data-nosnippet>1117</a>    left.runtime_id == right.runtime_id
+<a href=#1118 id=1118 data-nosnippet>1118</a>        &amp;&amp; left.capability == right.capability
+<a href=#1119 id=1119 data-nosnippet>1119</a>        &amp;&amp; left.workspace == right.workspace
+<a href=#1120 id=1120 data-nosnippet>1120</a>}
 </code></pre></div></section></main></body></html>
