@@ -3127,6 +3127,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Transfers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-file-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      HTTP file streaming
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -3519,6 +3534,29 @@
             Implemented
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/streaming-file-transfers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Streaming large files between machines
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -5776,6 +5814,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Transfers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-file-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      HTTP file streaming
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5839,7 +5892,7 @@ template runs a command, typically <code>ssh host cookie runtime serve --stdio</
 and speaks it over the child's stdin and stdout. The
 local and remote paths are one code path. The global runtime does not speak
 it; the engine calls it in-process.</p>
-<p>The current runtime protocol version is <code>1.23.0</code>. The plugin protocol
+<p>The current runtime protocol version is <code>1.24.0</code>. The plugin protocol
 (<code>3.4.0</code>) versions its event stream separately.</p>
 <p>The wire types live in the Apache-2.0 protocol crate's
 <code>cookie_agent_protocol::runtime_protocol</code> and the JSON-RPC peer both ends run
@@ -5933,8 +5986,8 @@ reason for an ID it refuses, which a runtime can only treat as transient.</p>
   one closes the connection.</li>
 <li><strong>Information and commands.</strong> Every message is information except the
   ones a runtime sends that ask the daemon to act (<code>tool/progress</code>,
-  <code>tool/detachable</code>, and the <code>producer/*</code> requests) and <code>tool/context</code>, which
-  asks a runtime to read selected files. Information ignores
+  <code>tool/detachable</code>, and the <code>producer/*</code> requests), <code>tool/context</code>, and
+  <code>fs/read_http</code> and <code>fs/write_http</code>. Information ignores
   members its reader does not know, at any depth, and reads an enum value it
   does not know as that enum's fallback (see <a href="#open-enums">Open enums</a>), so
   either end may be newer. A command is checked against its schema before
@@ -6025,7 +6078,7 @@ output declaration's <code>kind</code>, and a skill's <code>source</code>. The c
 plugin protocol adds its own (see
 <a href="../../development/plugins/#compatibility">Plugin development</a>).</p>
 <h2 id="version">Version<a class="headerlink" href="#version" title="Permanent link">&para;</a></h2>
-<p>The protocol version is a semver string, currently <strong>1.21.0</strong>
+<p>The protocol version is a semver string, currently <strong>1.24.0</strong>
 (<code>cookie_agent_protocol::RUNTIME_PROTOCOL_VERSION</code>). The daemon sends its
 version in <code>runtime/initialize</code> and the runtime answers with its own. Each end
 reads the other's <code>protocol_version</code> from the raw JSON before it decodes
@@ -6038,8 +6091,9 @@ and the patch never matters (see <a href="../compatibility/">Compatibility</a>).
 build from before the freeze, and a build from before semver versions, which
 sends an integer, are refused the same way.</p>
 <p>Both ends also send <code>features</code>: what their configuration enables, never what
-a version already implies. None are defined yet for runtimes; an end ignores
-a feature it does not know, and the daemon says so in its log.</p>
+a version already implies. The daemon offers features and the runtime
+answers with the ones it will use on that connection. An end ignores a
+feature it does not know, and the daemon says so in its log.</p>
 <p>Versions before 0.7.0 were integers. 3 removed <code>tool/stdin</code> and the <code>stdin</code>
 flag of <code>tool/execute</code>: tools no longer take input while they run. It also
 replaced the <code>job/*</code> messages and the <code>background</code> flag and <code>launched_jobs</code>
@@ -6135,7 +6189,10 @@ of <code>runtime/initialize</code>'s result, <code>fs/prepare_path</code>, <code
 (<a href="../../specs/file-browsing/">file browsing</a>).
 1.21.0 added changing files to browsing: <code>expect</code> on <code>fs/write_open</code>,
 <code>digest</code> on <code>fs/prepare_path</code>, <code>fs/rename</code>, <code>fs/remove</code>, and the
-<code>fs_conflict</code> and <code>fs_cross_device</code> errors.</p>
+<code>fs_conflict</code> and <code>fs_cross_device</code> errors.
+1.24.0 added <a href="#http-file-streaming">HTTP file streaming</a>: the negotiated
+<code>fs_http_transfer</code> feature, <code>fs/read_http</code> and <code>fs/write_http</code>, and the
+<code>fs_http_unavailable</code> error.</p>
 <h2 id="capabilities-and-instances">Capabilities and instances<a class="headerlink" href="#capabilities-and-instances" title="Permanent link">&para;</a></h2>
 <p>A runtime offers <strong>capabilities</strong>, such as <code>coding</code>. Sessions attach each one
 separately, as <code>{ runtime_id, capability, workspace? }</code>. The daemon opens a
@@ -6512,6 +6569,12 @@ that dials in after its instances failed reopens them. Calls are never retried t
 <td>Open a prepared route to write, write it a chunk at a time, and put it in place; since 1.13.0</td>
 </tr>
 <tr>
+<td><code>fs/read_http</code>, <code>fs/write_http</code></td>
+<td>daemon → runtime</td>
+<td>request</td>
+<td>Stream an open file handle to or from the HTTP relay, without committing; since 1.24.0, only on a connection that negotiated <code>fs_http_transfer</code></td>
+</tr>
+<tr>
 <td><code>fs/copy</code></td>
 <td>daemon → runtime</td>
 <td>request</td>
@@ -6546,7 +6609,7 @@ ignored.</p>
 </tr>
 <tr>
 <td><code>features</code></td>
-<td>What the daemon offers the runtime: <code>mcp_on_demand</code> (since 1.17.0), MCP servers that start only when <code>mcp/wanted</code> names them. A runtime ignores a feature it does not know.</td>
+<td>What the daemon offers the runtime: <code>mcp_on_demand</code> (since 1.17.0), MCP servers that start only when <code>mcp/wanted</code> names them; <code>fs_http_transfer</code> (since 1.24.0), on a dial-in connection to a listener serving the transfer relay. A runtime ignores a feature it does not know.</td>
 </tr>
 <tr>
 <td><code>runtime_id</code></td>
@@ -6588,7 +6651,7 @@ or enables OAuth, which stays with the daemon's global runtime.</p>
 </tr>
 <tr>
 <td><code>features</code></td>
-<td>Optional: what the runtime takes of the daemon's offer: <code>mcp_on_demand</code> when it starts no MCP server until <code>mcp/wanted</code> names it. A runtime that does not list it connects every server as before, and is never sent <code>mcp/wanted</code>.</td>
+<td>Optional: what the runtime takes of the daemon's offer: <code>mcp_on_demand</code> when it starts no MCP server until <code>mcp/wanted</code> names it. A runtime that does not list it connects every server as before, and is never sent <code>mcp/wanted</code>. Echo <code>fs_http_transfer</code> only with <code>files: true</code> on a supported connection when the daemon offers it and the shared protocol is at least 1.24.0.</td>
 </tr>
 <tr>
 <td><code>platform</code></td>
@@ -7189,6 +7252,53 @@ runtime.</p>
   rule; closing its <code>to</code> route stops it.</li>
 </ul>
 <p>Failures are <code>fs_failed</code>, with the reason in <code>detail</code>.</p>
+<h4 id="http-file-streaming">HTTP file streaming<a class="headerlink" href="#http-file-streaming" title="Permanent link">&para;</a></h4>
+<p>Since 1.24.0, large, known-size regular files can use the
+<a href="../../specs/streaming-file-transfers/">HTTP relay</a> instead of base64 chunk
+requests. Both runtimes must report <code>files</code> and echo <code>fs_http_transfer</code> in
+<code>runtime/initialize</code> after the daemon offers it. The daemon offers it on
+WebSocket dial-in connections with the relay, not in-process or stdio
+connections. A missing offer or echo, or a shared minor below 24, leaves the
+existing chunk path unchanged.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Params</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fs/read_http</code></td>
+<td><code>handle</code> from <code>fs/read_open</code>, <code>ticket</code> (upload)</td>
+<td><code>FsStreamSummary</code>: <code>sha256</code> (lowercase hex), <code>bytes</code> actually sent, <code>files: 1</code>, <code>skipped: 0</code></td>
+</tr>
+<tr>
+<td><code>fs/write_http</code></td>
+<td><code>handle</code> from <code>fs/write_open</code>, <code>ticket</code> (download)</td>
+<td><code>bytes</code> written to the open handle; nothing is published</td>
+</tr>
+</tbody>
+</table>
+<p>Both requests accept only a numeric <code>handle</code> and a string <code>ticket</code>; they
+never take an HTTP URL or file path. Derive the endpoint from the active
+WebSocket connection: keep the host, port, and configured base path, map
+<code>wss</code> to <code>https</code> (or <code>ws</code> to <code>http</code> where plaintext is already allowed),
+and replace the WebSocket route with <code>/_cookie/transfer</code> under that base
+path. Do not copy the WebSocket query, follow redirects, or downgrade TLS.
+Use the ticket only as <code>Authorization: Bearer &lt;ticket&gt;</code>. The relay issues
+one single-use ticket per leg; do not log it or send connection credentials
+on these requests.</p>
+<p>The destination makes one streaming GET, and the source makes one streaming
+PUT once the destination is attached. The control connection stays open;
+<code>fs/close</code> cancels a leg, and a control disconnect stops it. Only
+<code>fs/write_commit</code> verifies the expected digest and publishes the temporary
+file. An unavailable route can be reported as <code>fs_http_unavailable</code> (not for
+permission, size or integrity refusals); the daemon may use chunk requests
+only if it confirms that neither leg moved bytes and the handles remain
+usable. After any bytes flow, an error aborts the transfer instead of
+starting it over.</p>
 <h3 id="browsing">Browsing<a class="headerlink" href="#browsing" title="Permanent link">&para;</a></h3>
 <p>Since 1.20.0 a runtime that reports <code>browse: true</code> lets the user browse its
 files from the clients (<a href="../../specs/file-browsing/">file browsing</a>): the
@@ -7426,6 +7536,11 @@ protocol crate's registry (<code>cookie_agent_protocol::errors</code>):</p>
 <td><code>-32000</code></td>
 <td><code>fs_failed</code></td>
 <td>An <code>fs/*</code> request failed: the path is missing or exists already, it could not be read or written, or the bytes written do not match the source (since 1.13.0).</td>
+</tr>
+<tr>
+<td><code>-32000</code></td>
+<td><code>fs_http_unavailable</code></td>
+<td>A streaming file leg could not use the HTTP route, not a refusal of the transfer (since 1.24.0).</td>
 </tr>
 <tr>
 <td><code>-32000</code></td>
