@@ -510,6 +510,22 @@
       ],
       "type": "object"
     },
+    "AgentMdWorkspace": {
+      "description": "The machine and canonical workspace that supplied a workspace-root file.\nIts relative path is recorded separately in `AgentMdEntry::source`.",
+      "properties": {
+        "machine": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "machine",
+        "workspace"
+      ],
+      "type": "object"
+    },
     "AgentMode": {
       "description": "A value this build does not know reads as `internal`: an internal agent,\nwhich is neither runnable as a root nor a delegation target.",
       "enum": [
@@ -3488,7 +3504,7 @@
         {
           "properties": {
             "attachment": {
-              "description": "The coding-runtime attachment whose workspace the files came\nfrom; `global` for a project's `AGENTS.md`, which lives in the\ndaemon's data directory.",
+              "description": "The coding-runtime attachment whose workspace the files came\nfrom; `global` for daemon user and project files.",
               "maxLength": 40,
               "minLength": 1,
               "pattern": "^[a-z][a-z0-9_]{0,39}$",
@@ -3515,17 +3531,54 @@
                   "type": "null"
                 }
               ],
-              "description": "The project whose `AGENTS.md` this is, when it is a project's\nrather than a workspace's (client protocol 1.8.0). It comes\nfirst in the `AGENTS.md` turn."
+              "description": "The project whose `AGENTS.md` this is, when it is a project's\nrather than a workspace's (client protocol 1.8.0)."
             },
             "type": {
               "const": "agent_md_loaded",
               "type": "string"
+            },
+            "user": {
+              "description": "True for the daemon user's shared or selected preset instructions.",
+              "type": "boolean"
+            },
+            "workspace": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentMdWorkspace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The origin of a workspace-root entry. Absent on legacy events."
             }
           },
           "required": [
             "type",
             "entries",
             "attachment"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Scoped native instructions, delivered separately after the tool\nresults of the round containing `after_tool`. The anchor lives in\nthe same run and must already have a terminal result.",
+          "properties": {
+            "after_tool": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "delivery": {
+              "$ref": "#/$defs/ScopedAgentMdDelivery"
+            },
+            "type": {
+              "const": "scoped_agent_md_loaded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "after_tool",
+            "delivery"
           ],
           "type": "object"
         },
@@ -10093,6 +10146,62 @@
       "required": [
         "code",
         "message"
+      ],
+      "type": "object"
+    },
+    "ScopedAgentMdDelivery": {
+      "description": "The instructions visible after a native tool round. With `content`, a\nfull delivery records the exact UTF-8 bytes; without it, the digest refers\nonly to a full delivery already visible in this model context.",
+      "properties": {
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/ScopedAgentMdSource"
+        }
+      },
+      "required": [
+        "source",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "ScopedAgentMdSource": {
+      "description": "Provenance of instructions under a directory of a coding workspace.\nThe attachment identifies the supplier, not the scope: the machine,\ncanonical workspace, and relative instruction path identify the scope.",
+      "properties": {
+        "attachment": {
+          "maxLength": 40,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "path": {
+          "description": "Control-free bounded presentation text.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\p{Cc}\\p{Cf}]+$",
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachment",
+        "machine",
+        "workspace",
+        "path"
       ],
       "type": "object"
     },

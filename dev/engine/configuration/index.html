@@ -1957,6 +1957,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#usage-snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      Usage snapshots
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#changes-while-the-daemon-runs" class="md-nav__link">
     <span class="md-ellipsis">
       Changes while the daemon runs
@@ -5290,6 +5299,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#usage-snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      Usage snapshots
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#changes-while-the-daemon-runs" class="md-nav__link">
     <span class="md-ellipsis">
       Changes while the daemon runs
@@ -5371,8 +5389,9 @@ setting:</p>
 user layer in <code>~/.cookie-agent/</code>. Within it, <code>config.toml</code> and the <code>agents/</code>
 directory are optional. There is no workspace layer: a
 <code>&lt;cwd&gt;/.cookie-agent/config.toml</code> or <code>&lt;cwd&gt;/.cookie-agent/agents/</code> directory is
-never opened, so a leftover file there is ignored without a warning. The
-working directory still supplies <a href="../../extend/agents/#agentsmd-context">AGENTS.md context</a>
+not a configuration source. In the daemon user layer only, the exact
+<code>agents/AGENTS.md</code> and <code>agents/&lt;preset&gt;/AGENTS.md</code> names are reserved for
+plain instructions rather than agent frontmatter. The workspace root still supplies <a href="../../extend/agents/#agentsmd-context">AGENTS.md context</a>
 and project <a href="../../extend/skills/">skills</a>, which are context, not configuration.</p>
 <p>An authored settings table replaces the built-in table as a whole. Omitted
 fields in it use defaults. For example, the snippet above leaves
@@ -5410,6 +5429,10 @@ independently.</p>
 <tr>
 <td><code>server</code></td>
 <td><a href="../server/">Server</a>: where the daemon listens, its token, and the daemon clients on this machine use</td>
+</tr>
+<tr>
+<td><code>usage</code></td>
+<td><a href="#usage-snapshots">Usage snapshots</a>: how often the persistent daemon saves usage aggregates</td>
 </tr>
 <tr>
 <td><code>tool_output</code></td>
@@ -5635,6 +5658,19 @@ partial file, keeps at most 16 captures, and prunes files at 24 hours on the
 next write, at daemon startup, or during its 15-minute cleanup checks.
 Turning capture off stops new files; existing ones still expire normally.
 Capture is best-effort and does not change the result of the run.</p>
+<h2 id="usage-snapshots">Usage snapshots<a class="headerlink" href="#usage-snapshots" title="Permanent link">&para;</a></h2>
+<p>Only the persistent daemon collects dashboard usage. Set how often it saves
+changed usage aggregates to <code>usage.json</code> in the daemon's data folder:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">[usage]</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">snapshot_interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1m"</span>
+</code></pre></div>
+<p>The default is <code>"1m"</code> (one minute). Use a quoted nonnegative integer with an
+<code>ms</code>, <code>s</code>, <code>m</code>, <code>h</code>, or <code>d</code> suffix; for example, <code>"1h"</code> saves hourly. The
+persistent daemon also saves pending changes on normal shutdown. Use <code>"0s"</code>
+(or <code>"0"</code>) to collect in memory only: the daemon does not open an existing
+snapshot or write one, even on shutdown. An existing snapshot is left untouched.</p>
+<p>This setting is read at daemon startup. The ephemeral daemon ignores it and
+neither collects dashboard usage nor opens a snapshot.</p>
 <h2 id="changes-while-the-daemon-runs">Changes while the daemon runs<a class="headerlink" href="#changes-while-the-daemon-runs" title="Permanent link">&para;</a></h2>
 <p>The daemon reads <code>config.toml</code> and the agent documents when it starts. Clients
 read them with <code>config.read</code> and change them with <code>config.apply</code>: a set of
@@ -5705,6 +5741,10 @@ error. Applying a configuration does this:</p>
 <td><code>server</code> (its other keys), <code>public.listen</code>, <code>plugins</code>, a template's <code>command</code>, <code>env</code>, and timeouts</td>
 <td>Only after the daemon restarts; the reload reports them as needing a restart, and a client can restart the daemon (see <a href="../../daemon/persistent/#restarting-the-daemon">Restarting the daemon</a>)</td>
 </tr>
+<tr>
+<td><code>usage.snapshot_interval</code></td>
+<td>Only after the persistent daemon restarts; changing it is reported as needing a daemon restart</td>
+</tr>
 </tbody>
 </table>
 <p>Skills are not reloaded.</p>
@@ -5723,14 +5763,14 @@ reload failed, and what needs a restart. The text travels over the protocol,
 so this works against a daemon on another machine.</p>
 <p>From a terminal, <code>cookie config</code> does the same against the daemon that
 <code>--url</code> and <code>--token</code> (or <code>[server]</code> in this machine's <code>config.toml</code>) name:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>cookie<span class="w"> </span>config<span class="w"> </span>edit<span class="w">                      </span><span class="c1"># config.toml in $VISUAL or $EDITOR</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>cookie<span class="w"> </span>config<span class="w"> </span>edit<span class="w"> </span>agents/reviewer.md<span class="w">   </span><span class="c1"># a new document starts from a template</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>loop_warning.enabled<span class="w"> </span><span class="nb">false</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span><span class="s1">'providers."custom.x".base_url'</span><span class="w"> </span>https://llm.example/v1
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">unset</span><span class="w"> </span>model_retry
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>cookie<span class="w"> </span>config<span class="w"> </span>remove<span class="w"> </span>agents/reviewer.md
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>cookie<span class="w"> </span>config<span class="w"> </span>reload<span class="w">                    </span><span class="c1"># after editing the files by hand</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>cookie<span class="w"> </span>config<span class="w"> </span>status
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cookie<span class="w"> </span>config<span class="w"> </span>edit<span class="w">                      </span><span class="c1"># config.toml in $VISUAL or $EDITOR</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>cookie<span class="w"> </span>config<span class="w"> </span>edit<span class="w"> </span>agents/reviewer.md<span class="w">   </span><span class="c1"># a new document starts from a template</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>loop_warning.enabled<span class="w"> </span><span class="nb">false</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span><span class="s1">'providers."custom.x".base_url'</span><span class="w"> </span>https://llm.example/v1
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>cookie<span class="w"> </span>config<span class="w"> </span><span class="nb">unset</span><span class="w"> </span>model_retry
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>cookie<span class="w"> </span>config<span class="w"> </span>remove<span class="w"> </span>agents/reviewer.md
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>cookie<span class="w"> </span>config<span class="w"> </span>reload<span class="w">                    </span><span class="c1"># after editing the files by hand</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>cookie<span class="w"> </span>config<span class="w"> </span>status
 </code></pre></div>
 <p><code>set</code> takes a dotted key with TOML quoting and a TOML value; a value that is
 not TOML, such as a bare URL, is a string. It edits only that key, keeping the
@@ -5742,16 +5782,16 @@ they are not validated as authored files, and an unreadable one counts as empty
 and is written again. <code>native-compaction.json</code> is the record of providers the
 daemon stopped attempting <a href="../../sessions/compaction/#the-provider-record">native compaction</a>
 for, one entry per provider ID:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"providers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">"my-gateway"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"unsupported"</span><span class="p">,</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-24T12:00:00Z"</span><span class="p">,</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the compact endpoint answered HTTP 404"</span><span class="p">,</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nt">"config_digest"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:…"</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="p">}</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"providers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">"my-gateway"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="nt">"state"</span><span class="p">:</span><span class="w"> </span><span class="s2">"unsupported"</span><span class="p">,</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-24T12:00:00Z"</span><span class="p">,</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the compact endpoint answered HTTP 404"</span><span class="p">,</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="nt">"config_digest"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:…"</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>state</code> is <code>unsupported</code> or <code>rejects_windows</code>. An entry expires 7 days after
 <code>since</code>, and is dropped when the provider's configuration no longer matches
@@ -5760,15 +5800,15 @@ The daemon writes the file through a temporary file and a rename.</p>
 <p><code>deferred-tools.json</code> is the record of models that refused
 <a href="../../reference/tools/#deferred-tools">deferred tools</a>, one entry per
 <code>provider/model</code>, each with <code>since</code>, <code>reason</code>, and <code>config_digest</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"models"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">"my-gateway/claude-opus-4-6"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">      </span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-27T12:00:00Z"</span><span class="p">,</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a request with deferred tools was refused (HTTP 400)"</span><span class="p">,</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="nt">"config_digest"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:…"</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span><span class="p">}</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">"models"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">"my-gateway/claude-opus-4-6"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">      </span><span class="nt">"since"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-27T12:00:00Z"</span><span class="p">,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">      </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a request with deferred tools was refused (HTTP 400)"</span><span class="p">,</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">      </span><span class="nt">"config_digest"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sha256:…"</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">}</span>
 </code></pre></div>
 <p>A recorded model reaches its deferred tools through <code>tool_search</code> and
 <code>tool_call</code>, as a model that cannot load them does. An entry expires 7 days after

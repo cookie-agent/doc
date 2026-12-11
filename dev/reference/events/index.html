@@ -5981,7 +5981,13 @@ never stored.</p>
 <td><code>agent_md_loaded</code></td>
 <td>state</td>
 <td>run</td>
-<td>The <code>AGENTS.md</code> context of one attachment, or of the session's project</td>
+<td>The root <code>AGENTS.md</code> context of the daemon user, a project, or one workspace</td>
+</tr>
+<tr>
+<td><code>scoped_agent_md_loaded</code></td>
+<td>state</td>
+<td>run</td>
+<td>Directory instructions or a reference to an already-visible body, after a native tool round</td>
 </tr>
 <tr>
 <td><code>memory_loaded</code></td>
@@ -6432,21 +6438,29 @@ base, the older writer stored the full list. These records remain readable.</p>
 <a href="../../engine/configuration/#model-diagnostics">failed request capture</a> keeps the
 encoded body out of the event log.</p>
 <p><code>agent_md_loaded</code> is a run-scoped root-session event stamped
-<code>engine:agent-md</code>. It contains one or two <code>AGENTS.md</code> entries a coding runtime
-discovered in its workspace, each with a bounded display source, retained
-content, truncation flag, and original byte size, and the <code>attachment</code> naming
-that runtime's attachment. A run writes one event per attachment that
-returned a file. A session in a <a href="#projects">project</a> with an <code>AGENTS.md</code>
-gets one more, written first, whose optional <code>project</code> (<code>{ id, name }</code>, since
-client protocol 1.8.0) names the project; its <code>attachment</code> is <code>global</code>, where
-the file lives, and its entry's source is <code>project:&lt;name&gt;/AGENTS.md</code>.
-Missing or disabled context produces no event. History uses only the latest
-run's events, the latest per attachment and the project's, or after a
-checkpoint with <code>context_fresh</code> in that run the ones it recorded just before
-itself, and replays their entries as one provenance-delimited user turn, the
-project's first. A checkpoint without <code>context_fresh</code> pins that turn alongside
+<code>engine:agent-md</code>. <code>entries</code> carry a display source, UTF-8 content and byte
+length. For a workspace, <code>attachment</code> names the runtime attachment and
+<code>workspace: { machine, workspace }</code> (client 3.4.0) records the machine and
+canonical workspace path; its file path is relative to that workspace.
+Daemon files use <code>attachment: "global"</code>: <code>user: true</code> (3.4.0) identifies
+the daemon's user/preset file, and <code>project: { id, name }</code> (1.8.0)
+identifies the session's project file. Both 3.4.0 fields are optional on
+legacy records. The model reads user, project, and workspace sources in
+that order, replayed from the latest run or its fresh checkpoint.
+A checkpoint without <code>context_fresh</code> pins that turn alongside
 loaded skill bodies. See
 <a href="../system-prompt/#agentsmd-context-turn">System Prompt Composition</a>.</p>
+<p><code>scoped_agent_md_loaded</code> (client 3.5.0, plugin 3.4.0) is a separate state
+record. <code>after_tool</code> names the result's tool call in the same run. Its
+<code>delivery.source</code> carries <code>attachment</code>, <code>machine</code>, <code>workspace</code> (canonical
+path), and <code>path</code> (the workspace-relative <code>AGENTS.md</code> path below the root).
+The machine, workspace, and relative path identify the scope; the attachment
+identifies the supplier. <code>delivery.sha256</code> is the digest of the exact file
+bytes. <code>delivery.content</code> is the full UTF-8 text, or is omitted for a reference.
+Native root replay places these records after all results of the tool round.
+It ignores a record with no visible result, and a reference without a full
+body visible in the active context. Checkpoints do not pin scoped deliveries.
+The daemon appends these records after the tool round settles and before the next model request.</p>
 <h3 id="memory-snapshots">Memory snapshots<a class="headerlink" href="#memory-snapshots" title="Permanent link">&para;</a></h3>
 <p><code>memory_loaded</code> is a run-scoped event stamped <code>engine:memory</code>, appended at a
 run's admission (root or delegated, each in its own session's log) when the
@@ -6567,7 +6581,12 @@ belongs to that run; any other is runless. The kinds written today:</p>
 <tr>
 <td><code>engine:agent-md</code></td>
 <td><code>agent_md_too_large</code></td>
-<td>An <code>AGENTS.md</code> file is over the size limit and contributes no context; run-scoped, with <code>detail</code> <code>{ path, byte_length, attachment }</code></td>
+<td>An <code>AGENTS.md</code> file is over the size limit and contributes no context; run-scoped, with <code>detail</code> <code>{ path, byte_length, attachment, instruction_source? }</code></td>
+</tr>
+<tr>
+<td><code>engine:agent-md</code></td>
+<td><code>agent_md_unreadable</code></td>
+<td>An instruction source failed to read; run-scoped with the attachment and instruction source, never the file bytes</td>
 </tr>
 </tbody>
 </table>

@@ -3058,6 +3058,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#toolcontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      tool/context
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#toolrevalidate-toolrelease" class="md-nav__link">
     <span class="md-ellipsis">
       tool/revalidate, tool/release
@@ -5675,6 +5684,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#toolcontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      tool/context
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#toolrevalidate-toolrelease" class="md-nav__link">
     <span class="md-ellipsis">
       tool/revalidate, tool/release
@@ -5798,6 +5816,8 @@ template runs a command, typically <code>ssh host cookie runtime serve --stdio</
 and speaks it over the child's stdin and stdout. The
 local and remote paths are one code path. The global runtime does not speak
 it; the engine calls it in-process.</p>
+<p>The current runtime protocol version is <code>1.23.0</code>. The plugin protocol
+(<code>3.4.0</code>) versions its event stream separately.</p>
 <p>The wire types live in the Apache-2.0 protocol crate's
 <code>cookie_agent_protocol::runtime_protocol</code> and the JSON-RPC peer both ends run
 in <code>cookie_agent_protocol::peer</code>, so the plugin SDK shares them;
@@ -5889,8 +5909,9 @@ reason for an ID it refuses, which a runtime can only treat as transient.</p>
   tool result. A sender refuses to send a larger message; a receiver that gets
   one closes the connection.</li>
 <li><strong>Information and commands.</strong> Every message is information except the
-  ones a runtime sends that ask the daemon to act: <code>tool/progress</code>,
-  <code>tool/detachable</code>, and the <code>producer/*</code> requests. Information ignores
+  ones a runtime sends that ask the daemon to act (<code>tool/progress</code>,
+  <code>tool/detachable</code>, and the <code>producer/*</code> requests) and <code>tool/context</code>, which
+  asks a runtime to read selected files. Information ignores
   members its reader does not know, at any depth, and reads an enum value it
   does not know as that enum's fallback (see <a href="#open-enums">Open enums</a>), so
   either end may be newer. A command is checked against its schema before
@@ -6143,7 +6164,8 @@ canonical home, so the path a tool reads and the rule that governs it agree.</p>
 <li>The daemon opens an instance with <code>capability/open</code> for each capability
    and workspace its sessions attach, each within <code>startup_timeout_ms</code>.</li>
 <li>Sessions use the instances: the daemon prepares, executes, and releases
-   calls, and asks for <code>AGENTS.md</code> context at each root run's admission. A
+   calls, and asks for workspace <code>AGENTS.md</code> when native root context is
+   first composed or refreshed, or when a workspace is newly attached. A
    coding runtime reports each instance's MCP servers' status as it changes
    (<code>mcp/changed</code>) and a changed tool list (<code>capability/tools_changed</code>), and
    its runtime-scoped servers' status (<code>runtime/mcp_changed</code>) and tools
@@ -6242,7 +6264,7 @@ that dials in after its instances failed reopens them. Calls are never retried t
 <td><code>runtime/context</code></td>
 <td>daemon → runtime</td>
 <td>request</td>
-<td>An instance's <code>AGENTS.md</code> context for a run's preset</td>
+<td>An instance's workspace <code>AGENTS.md</code> context</td>
 </tr>
 <tr>
 <td><code>runtime/shutdown</code></td>
@@ -6279,6 +6301,12 @@ that dials in after its instances failed reopens them. Calls are never retried t
 <td>daemon → runtime</td>
 <td>request</td>
 <td>Prepare one turn's calls to an instance</td>
+</tr>
+<tr>
+<td><code>tool/context</code></td>
+<td>daemon → runtime</td>
+<td>request</td>
+<td>Read selected instruction candidates of a prepared call (since 1.23.0)</td>
 </tr>
 <tr>
 <td><code>tool/revalidate</code></td>
@@ -6764,14 +6792,20 @@ capture failed. It never carries variable names or values. The daemon lists a
 failed capture, and a runtime older than 1.12.0 whose configuration asks for
 a capture, in its configuration diagnostics.</p>
 <h3 id="runtimecontext"><code>runtime/context</code><a class="headerlink" href="#runtimecontext" title="Permanent link">&para;</a></h3>
-<p>Params: <code>instance</code>, and <code>preset</code>, the run's agent preset (optional; must be a
-valid agent ID). Result: <code>agent_md</code>, the <code>AGENTS.md</code> entries in prompt order, and <code>skipped</code>,
-files over the size limit. The runtime applies the lookup to the instance's
-workspace:
-the preset's <code>.cookie-agent/agents/&lt;preset&gt;/AGENTS.md</code>, else
-<code>.cookie-agent/agents/AGENTS.md</code>, then <code>&lt;workspace&gt;/AGENTS.md</code>. A file that
-exists but cannot be read fails the request with <code>context_failed</code> and
-<code>data.path</code>.</p>
+<p>Params: <code>instance</code>, optional <code>preset</code> (a valid agent ID), and optional
+<code>root_only</code> (default <code>false</code>). Result: <code>agent_md</code>, the <code>AGENTS.md</code> entries in
+prompt order, and <code>skipped</code>, files over the size limit. With <code>root_only: true</code>
+(since runtime protocol 1.22.0), the runtime reads only its workspace-root
+<code>AGENTS.md</code>, and names it <code>AGENTS.md</code> in either list. Without the flag the
+runtime keeps the legacy lookup: the workspace's
+<code>.cookie-agent/agents/&lt;preset&gt;/AGENTS.md</code>, else <code>.cookie-agent/agents/AGENTS.md</code>,
+then <code>&lt;workspace&gt;/AGENTS.md</code>. A file that exists but cannot be read fails
+the request with <code>context_failed</code> and <code>data.path</code>. For native root context a
+new daemon opts in only on supporting peers. On an older runtime it accepts
+only the workspace-root entry or size diagnostic, and reports a failed
+legacy lookup rather than using old workspace defaults. The daemon reads its
+user/preset instructions separately; an ACP bridge retains its existing use
+of the legacy request.</p>
 <h3 id="toolprepare"><code>tool/prepare</code><a class="headerlink" href="#toolprepare" title="Permanent link">&para;</a></h3>
 <p>Params: <code>instance</code>, the instance whose tools the calls name; <code>session</code>,
 <code>run</code>, <code>turn</code>; and <code>calls</code> (<code>id</code>, <code>name</code>, <code>arguments</code>; at most 256). <code>turn</code>
@@ -6827,6 +6861,33 @@ so no runtime can state another tool's identity:</p>
 </ul>
 <p>Two calls are the same operation, for tree grants and the doom-loop guard,
 exactly when these agree.</p>
+<h3 id="toolcontext"><code>tool/context</code><a class="headerlink" href="#toolcontext" title="Permanent link">&para;</a></h3>
+<p>Since runtime protocol 1.23.0, a daemon can opt in by sending <code>agent_md: true</code>
+in <code>tool/prepare</code> on a negotiated runtime connection. No flag means no
+candidate discovery. Successful preparations of built-in file <code>read</code>, <code>edit</code>,
+and <code>write</code> may report <code>agent_md_candidates</code>: workspace-relative <code>AGENTS.md</code>
+paths ordered outermost first. They do not imply that files exist. A directory
+listing, a target outside the workspace, a root-level target, or a target
+under the old <code>.cookie-agent/agents/</code> subtree gets no candidates. A file read
+does not advertise the instruction file it is already reading. A write that
+creates parents uses its resolved target parent. Candidate chains are bounded
+by 128 entries and 16 KiB of path text per call; an unrepresentable chain
+fails preparation rather than omitting a scope.</p>
+<p>Params: <code>prepared_id</code> and <code>paths</code>, one or two distinct candidates from that
+call. This is a strict command. A daemon must authorize the target call and
+each selected instruction file with ordinary read permissions before sending
+it. The runtime checks the entire subset before I/O, then opens the selected
+files without following a candidate symlink or leaving the workspace. It
+returns the <code>runtime/context</code> shape (<code>agent_md</code>, <code>skipped</code>) in candidate order.
+Missing files are normal; oversized ones are skipped in full. An unreadable
+or unsafe path fails the lookup with <code>context_failed</code> and <code>data.path</code>, not an
+empty reply. Fetching never executes or consumes a call; a released or consumed
+handle cannot supply context.</p>
+<p>The shared <code>tool/prepare</code> schemas carry the optional fields in plugin protocol
+3.3.0 too, but plugins do not get <code>tool/context</code>. The daemon opts in only for
+native root sessions with AGENTS.md discovery enabled and supporting coding
+instances. It fetches one authorized candidate at a time, so an unreadable
+file does not suppress another applicable body. ACP bridge traffic is unchanged.</p>
 <h3 id="toolrevalidate-toolrelease"><code>tool/revalidate</code>, <code>tool/release</code><a class="headerlink" href="#toolrevalidate-toolrelease" title="Permanent link">&para;</a></h3>
 <p>Both take <code>prepared_id</code>. Revalidate answers <code>{}</code> or <code>{"error": …}</code>; release is
 a notification.</p>

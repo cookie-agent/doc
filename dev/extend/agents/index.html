@@ -6280,38 +6280,44 @@ every attached machine, the agent's own included (see
   and the agent's <code>exa</code> tools. Cookie answers with the agent's allow-once
   or reject-once option, never an "always" one.</p>
 <h2 id="agentsmd-context">AGENTS.md context<a class="headerlink" href="#agentsmd-context" title="Permanent link">&para;</a></h2>
-<p>Root sessions automatically load AGENTS.md context at the start of every run
-unless it is turned off. The run agent's <code>agent_md</code> frontmatter decides when it is
-set; otherwise the global <a href="../../engine/agent_md/"><code>[agent_md]</code></a> <code>enabled</code> switch
-does. The files are read fresh, so edits apply to the next run:</p>
-<p>A session in a <a href="../../concepts/projects/">project</a> first gets the project's
-<code>AGENTS.md</code>, which the daemon keeps in <code>~/.cookie-agent/projects/&lt;id&gt;/</code> and
-which needs no runtime, not even <code>global</code>. It comes before every workspace's
-files, general before specific, so a workspace's <code>AGENTS.md</code> still has the
-last word, and follows the same switches and size cap.</p>
-<p>Every coding runtime the session is attached to then applies the same lookup
-to its own workspace (for the built-in <code>local</code> runtime, the daemon's working
-directory):</p>
+<p>Native root sessions load instructions when the context is first composed,
+at a <a href="../../specs/frozen-context/#6-a-frozen-context-for-every-model">refresh point</a>, and at
+compaction. Ordinary follow-up runs replay the frozen text rather than
+re-reading it. The agent's <code>agent_md</code> frontmatter overrides the daemon's
+<a href="../../engine/agent_md/"><code>[agent_md].enabled</code></a> switch.</p>
+<p>The files are read general to specific:</p>
 <ol>
-<li><code>.cookie-agent/agents/AGENTS.md</code> is the default project file. When the run
-   uses a preset and <code>.cookie-agent/agents/&lt;preset&gt;/AGENTS.md</code> exists, that file
-   replaces the default project file.</li>
-<li><code>&lt;workspace&gt;/AGENTS.md</code> is loaded in addition when present.</li>
+<li><strong>Daemon user.</strong> The daemon reads <code>agents/AGENTS.md</code> in its configured user
+   directory (normally <code>~/.cookie-agent/</code>). If the selected preset has
+   <code>agents/&lt;preset&gt;/AGENTS.md</code> there, it replaces the shared file. This layer
+   is read once, even without a project or a coding runtime. Both names are
+   reserved for plain text, not agent documents with frontmatter.</li>
+<li><strong>Daemon project.</strong> A session in a <a href="../../concepts/projects/">project</a> adds
+   the project's <code>projects/&lt;id&gt;/AGENTS.md</code> from the daemon's user directory.</li>
+<li><strong>Workspace.</strong> Each coding attachment supplies only its workspace-root
+   <code>AGENTS.md</code>. A new attachment can add its root in place without re-reading
+   the other layers.</li>
+<li><strong>Directories on demand.</strong> A prepared native <code>read</code> of a file, <code>edit</code>, or
+   <code>write</code> checks only the target's ancestor directories below the workspace
+   root, outermost first. Directory listings do not start discovery. After
+   authorizing the tool call, Cookie reads only candidate <code>AGENTS.md</code> files
+   allowed by ordinary read permissions (<code>ask</code> and <code>deny</code> are skipped). A
+   first-touch edit or write with new instructions is held even when a read
+   in the same parallel batch found them. The model receives a scoped reminder
+   after the results and may retry. An authorized lookup that fails also holds
+   the mutation. Older runtimes provide root instructions only.</li>
 </ol>
-<p>Presets themselves are still defined only by the daemon's user configuration.</p>
-<p>Missing files add no event or model tokens. Files larger than 2 MiB are skipped
-and surfaced as <code>AgentMdSkipped</code> warning events. Delegated sessions do not
-discover these files for their own runs; explicitly inherited parent text and
-forked event prefixes retain their existing behavior. Internal agents never
-discover them. Loaded entries are persisted with provenance in one
-<code>agent_md_loaded</code> event per attachment that returned a file, and one for the
-project's file, and replayed
-together as one user context turn wrapped in a <code>&lt;system-reminder&gt;</code> block, not
-as system-prompt text.</p>
-<p>Repository-controlled <code>AGENTS.md</code> content enters model context automatically.
-Treat it as untrusted instructions when opening unfamiliar workspaces and review
-the <a href="../../daemon/security/#agentsmd-context-files">security guidance</a>. Configure limits in
-<a href="../../engine/agent_md/"><code>[agent_md]</code></a>.</p>
+<p>The old workspace <code>.cookie-agent/agents/</code> instructions are not a fallback.
+Move shared or preset text you still want into the daemon user directory
+and repository-specific instructions into the workspace root. Cookie does
+not copy, delete, or migrate these files. ACP harness discovery and Cookie's
+ACP bridge behavior are unchanged. Delegated and internal runs do not start
+native root discovery; inherited and forked history still works as before.</p>
+<p>Missing files add no model text. Files larger than 2 MiB are skipped in full;
+unreadable or non-UTF-8 files produce diagnostics without their contents.
+Files are recorded with their sources and replayed as a user context turn,
+not added to the system prompt. Repository-controlled instructions enter model
+context automatically; see the <a href="../../daemon/security/#agentsmd-context-files">security guidance</a>.</p>
 <h2 id="subagent-tools">Subagent tools<a class="headerlink" href="#subagent-tools" title="Permanent link">&para;</a></h2>
 <p><code>delegate_subagent</code> requires a short <code>description</code>, a self-contained <code>prompt</code>,
 an allowed <code>agent_type</code>, and accepts optional <code>background</code> and

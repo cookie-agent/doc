@@ -75,10 +75,10 @@
 <a href=#75 id=75 data-nosnippet>75</a>
 <a href=#76 id=76 data-nosnippet>76</a><span class="kw">use </span>cookie_agent_protocol::{
 <a href=#77 id=77 data-nosnippet>77</a>    AgentSnapshot, ChildSummary, ClientRenameId, ClientRunId, EventPayload,
-<a href=#78 id=78 data-nosnippet>78</a>    EventSubscriptionMessage, EventsSubscribeResult, RunId, RunSelection, SessionId, SessionMeta,
-<a href=#79 id=79 data-nosnippet>79</a>    SessionOrigin, SessionPermissionOverlay, SessionRenameRecord, SessionStatus, SessionTitle,
-<a href=#80 id=80 data-nosnippet>80</a>    SessionTitleChange, SessionTree, StoredEvent, ToolCallId, TransientEvent, Usage, UsageRollup,
-<a href=#81 id=81 data-nosnippet>81</a>    WaitingOn,
+<a href=#78 id=78 data-nosnippet>78</a>    EventSubscriptionMessage, EventsSubscribeResult, ProjectId, RunId, RunSelection, SessionId,
+<a href=#79 id=79 data-nosnippet>79</a>    SessionMeta, SessionOrigin, SessionPermissionOverlay, SessionRenameRecord, SessionStatus,
+<a href=#80 id=80 data-nosnippet>80</a>    SessionTitle, SessionTitleChange, SessionTree, StoredEvent, ToolCallId, TransientEvent, Usage,
+<a href=#81 id=81 data-nosnippet>81</a>    UsageRollup, WaitingOn,
 <a href=#82 id=82 data-nosnippet>82</a>};
 <a href=#83 id=83 data-nosnippet>83</a><span class="kw">use </span>thiserror::Error;
 <a href=#84 id=84 data-nosnippet>84</a><span class="kw">use </span>tokio::sync::mpsc;
@@ -4396,338 +4396,350 @@
 <a href=#4396 id=4396 data-nosnippet>4396</a>        <span class="prelude-val">Ok</span>(())
 <a href=#4397 id=4397 data-nosnippet>4397</a>    }
 <a href=#4398 id=4398 data-nosnippet>4398</a>
-<a href=#4399 id=4399 data-nosnippet>4399</a>    <span class="doccomment">/// Metadata for a tree member without rebuilding its log.
-<a href=#4400 id=4400 data-nosnippet>4400</a>    </span><span class="kw">fn </span>summary_meta(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;SessionMeta, SessionError&gt; {
-<a href=#4401 id=4401 data-nosnippet>4401</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="self">self</span>.get_resident(id) {
-<a href=#4402 id=4402 data-nosnippet>4402</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(session.meta.clone());
-<a href=#4403 id=4403 data-nosnippet>4403</a>        }
-<a href=#4404 id=4404 data-nosnippet>4404</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(summary) = <span class="self">self</span>.cached_summary(id) {
-<a href=#4405 id=4405 data-nosnippet>4405</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(summary.meta);
-<a href=#4406 id=4406 data-nosnippet>4406</a>        }
-<a href=#4407 id=4407 data-nosnippet>4407</a>        <span class="comment">// Tree assembly must never page a child log in implicitly.
-<a href=#4408 id=4408 data-nosnippet>4408</a>        </span><span class="prelude-val">Err</span>(SessionError::Missing(id))
+<a href=#4399 id=4399 data-nosnippet>4399</a>    <span class="doccomment">/// Project of a session that has already been loaded, inheriting its
+<a href=#4400 id=4400 data-nosnippet>4400</a>    /// root's project without opening or rebuilding either session log.
+<a href=#4401 id=4401 data-nosnippet>4401</a>    </span><span class="kw">pub fn </span>project_of_loaded_session(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;ProjectId&gt; {
+<a href=#4402 id=4402 data-nosnippet>4402</a>        <span class="kw">let </span>meta = <span class="self">self</span>.summary_meta(id).ok()<span class="question-mark">?</span>;
+<a href=#4403 id=4403 data-nosnippet>4403</a>        <span class="kw">match </span>meta.origin {
+<a href=#4404 id=4404 data-nosnippet>4404</a>            SessionOrigin::Root =&gt; meta.project,
+<a href=#4405 id=4405 data-nosnippet>4405</a>            SessionOrigin::Delegated {
+<a href=#4406 id=4406 data-nosnippet>4406</a>                root_session_id, ..
+<a href=#4407 id=4407 data-nosnippet>4407</a>            } =&gt; <span class="self">self</span>.summary_meta(root_session_id).ok()<span class="question-mark">?</span>.project,
+<a href=#4408 id=4408 data-nosnippet>4408</a>        }
 <a href=#4409 id=4409 data-nosnippet>4409</a>    }
 <a href=#4410 id=4410 data-nosnippet>4410</a>
-<a href=#4411 id=4411 data-nosnippet>4411</a>    <span class="doccomment">/// Listing view of one child, preferring the live projection for resident
-<a href=#4412 id=4412 data-nosnippet>4412</a>    /// sessions and the summary cache otherwise.
-<a href=#4413 id=4413 data-nosnippet>4413</a>    </span><span class="kw">fn </span>child_summary(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;ChildSummary&gt; {
-<a href=#4414 id=4414 data-nosnippet>4414</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="self">self</span>.get_resident(id) {
-<a href=#4415 id=4415 data-nosnippet>4415</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(ChildSummary {
-<a href=#4416 id=4416 data-nosnippet>4416</a>                session_id: session.meta.session_id,
-<a href=#4417 id=4417 data-nosnippet>4417</a>                agent: session.meta.creation_selection.agent.clone(),
-<a href=#4418 id=4418 data-nosnippet>4418</a>                title: session.meta.title.clone(),
-<a href=#4419 id=4419 data-nosnippet>4419</a>                title_updated_seq: session.meta.title_updated_seq,
-<a href=#4420 id=4420 data-nosnippet>4420</a>                status: session.status,
-<a href=#4421 id=4421 data-nosnippet>4421</a>                usage: session.usage.clone(),
-<a href=#4422 id=4422 data-nosnippet>4422</a>            });
-<a href=#4423 id=4423 data-nosnippet>4423</a>        }
-<a href=#4424 id=4424 data-nosnippet>4424</a>        <span class="kw">let </span>summary = <span class="self">self</span>.cached_summary(id)<span class="question-mark">?</span>;
-<a href=#4425 id=4425 data-nosnippet>4425</a>        <span class="prelude-val">Some</span>(ChildSummary {
-<a href=#4426 id=4426 data-nosnippet>4426</a>            session_id: summary.meta.session_id,
-<a href=#4427 id=4427 data-nosnippet>4427</a>            agent: summary.meta.creation_selection.agent.clone(),
-<a href=#4428 id=4428 data-nosnippet>4428</a>            title: summary.meta.title.clone(),
-<a href=#4429 id=4429 data-nosnippet>4429</a>            title_updated_seq: summary.meta.title_updated_seq,
-<a href=#4430 id=4430 data-nosnippet>4430</a>            status: summary.meta.status,
-<a href=#4431 id=4431 data-nosnippet>4431</a>            usage: summary.usage,
-<a href=#4432 id=4432 data-nosnippet>4432</a>        })
-<a href=#4433 id=4433 data-nosnippet>4433</a>    }
-<a href=#4434 id=4434 data-nosnippet>4434</a>
-<a href=#4435 id=4435 data-nosnippet>4435</a>    <span class="kw">pub fn </span>tree(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTree, SessionError&gt; {
-<a href=#4436 id=4436 data-nosnippet>4436</a>        <span class="kw">let </span>children = <span class="self">self</span>.tree_child_ids(id)<span class="question-mark">?</span>;
-<a href=#4437 id=4437 data-nosnippet>4437</a>        <span class="kw">let </span><span class="kw-2">mut </span>metadata = HashMap::new();
-<a href=#4438 id=4438 data-nosnippet>4438</a>        metadata.insert(id, <span class="self">self</span>.get(id)<span class="question-mark">?</span>.metadata());
-<a href=#4439 id=4439 data-nosnippet>4439</a>        <span class="kw">let </span><span class="kw-2">mut </span>queue = children.get(<span class="kw-2">&amp;</span>id).cloned().unwrap_or_default();
-<a href=#4440 id=4440 data-nosnippet>4440</a>        <span class="kw">while let </span><span class="prelude-val">Some</span>(current) = queue.pop() {
-<a href=#4441 id=4441 data-nosnippet>4441</a>            <span class="kw">if </span>metadata.contains_key(<span class="kw-2">&amp;</span>current) {
-<a href=#4442 id=4442 data-nosnippet>4442</a>                <span class="kw">continue</span>;
-<a href=#4443 id=4443 data-nosnippet>4443</a>            }
-<a href=#4444 id=4444 data-nosnippet>4444</a>            metadata.insert(current, <span class="self">self</span>.summary_meta(current)<span class="question-mark">?</span>);
-<a href=#4445 id=4445 data-nosnippet>4445</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(descendants) = children.get(<span class="kw-2">&amp;</span>current) {
-<a href=#4446 id=4446 data-nosnippet>4446</a>                queue.extend(descendants);
-<a href=#4447 id=4447 data-nosnippet>4447</a>            }
-<a href=#4448 id=4448 data-nosnippet>4448</a>        }
-<a href=#4449 id=4449 data-nosnippet>4449</a>
-<a href=#4450 id=4450 data-nosnippet>4450</a>        <span class="kw">fn </span>build_tree(
-<a href=#4451 id=4451 data-nosnippet>4451</a>            id: SessionId,
-<a href=#4452 id=4452 data-nosnippet>4452</a>            metadata: <span class="kw-2">&amp;mut </span>HashMap&lt;SessionId, SessionMeta&gt;,
-<a href=#4453 id=4453 data-nosnippet>4453</a>            children: <span class="kw-2">&amp;</span>HashMap&lt;SessionId, Vec&lt;SessionId&gt;&gt;,
-<a href=#4454 id=4454 data-nosnippet>4454</a>        ) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTree, SessionError&gt; {
-<a href=#4455 id=4455 data-nosnippet>4455</a>            <span class="kw">let </span>session = metadata.remove(<span class="kw-2">&amp;</span>id).ok_or(SessionError::Missing(id))<span class="question-mark">?</span>;
-<a href=#4456 id=4456 data-nosnippet>4456</a>            <span class="kw">let </span><span class="kw-2">mut </span>subtrees = Vec::new();
-<a href=#4457 id=4457 data-nosnippet>4457</a>            <span class="kw">for </span><span class="kw-2">&amp;</span>child <span class="kw">in </span>children.get(<span class="kw-2">&amp;</span>id).into_iter().flatten() {
-<a href=#4458 id=4458 data-nosnippet>4458</a>                <span class="comment">// Consume each member once, even if stale edges name it twice
-<a href=#4459 id=4459 data-nosnippet>4459</a>                // or form a cycle.
-<a href=#4460 id=4460 data-nosnippet>4460</a>                </span><span class="kw">if </span>metadata.contains_key(<span class="kw-2">&amp;</span>child) {
-<a href=#4461 id=4461 data-nosnippet>4461</a>                    subtrees.push(build_tree(child, metadata, children)<span class="question-mark">?</span>);
-<a href=#4462 id=4462 data-nosnippet>4462</a>                }
-<a href=#4463 id=4463 data-nosnippet>4463</a>            }
-<a href=#4464 id=4464 data-nosnippet>4464</a>            <span class="prelude-val">Ok</span>(SessionTree {
-<a href=#4465 id=4465 data-nosnippet>4465</a>                session,
-<a href=#4466 id=4466 data-nosnippet>4466</a>                children: subtrees,
-<a href=#4467 id=4467 data-nosnippet>4467</a>            })
-<a href=#4468 id=4468 data-nosnippet>4468</a>        }
-<a href=#4469 id=4469 data-nosnippet>4469</a>
-<a href=#4470 id=4470 data-nosnippet>4470</a>        build_tree(id, <span class="kw-2">&amp;mut </span>metadata, <span class="kw-2">&amp;</span>children)
-<a href=#4471 id=4471 data-nosnippet>4471</a>    }
-<a href=#4472 id=4472 data-nosnippet>4472</a>
-<a href=#4473 id=4473 data-nosnippet>4473</a>    <span class="kw">pub fn </span>release_ownership(<span class="kw-2">&amp;</span><span class="self">self</span>) {
-<a href=#4474 id=4474 data-nosnippet>4474</a>        <span class="comment">// The sessions leave memory with this, before any lock.
-<a href=#4475 id=4475 data-nosnippet>4475</a>        </span><span class="kw">let </span>resident = <span class="self">self
-<a href=#4476 id=4476 data-nosnippet>4476</a>            </span>.residency
-<a href=#4477 id=4477 data-nosnippet>4477</a>            .lock()
-<a href=#4478 id=4478 data-nosnippet>4478</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#4479 id=4479 data-nosnippet>4479</a>            .resident
-<a href=#4480 id=4480 data-nosnippet>4480</a>            .keys()
-<a href=#4481 id=4481 data-nosnippet>4481</a>            .copied()
-<a href=#4482 id=4482 data-nosnippet>4482</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#4483 id=4483 data-nosnippet>4483</a>        <span class="kw">for </span>id <span class="kw">in </span>resident {
-<a href=#4484 id=4484 data-nosnippet>4484</a>            <span class="self">self</span>.refresh_state(id, |log| {
-<a href=#4485 id=4485 data-nosnippet>4485</a>                log.state_behind().is_some_and(|behind| behind &gt; <span class="number">0</span>)
-<a href=#4486 id=4486 data-nosnippet>4486</a>            });
-<a href=#4487 id=4487 data-nosnippet>4487</a>        }
-<a href=#4488 id=4488 data-nosnippet>4488</a>        <span class="self">self</span>.release_reviewers();
-<a href=#4489 id=4489 data-nosnippet>4489</a>        <span class="self">self</span>.closed.store(<span class="bool-val">true</span>, Ordering::Release);
-<a href=#4490 id=4490 data-nosnippet>4490</a>        <span class="kw">let </span>_mutation = <span class="self">self</span>.lock_mutation();
-<a href=#4491 id=4491 data-nosnippet>4491</a>        <span class="comment">// Best effort, like the writer suspension below: a tip an in-run append
-<a href=#4492 id=4492 data-nosnippet>4492</a>        // deferred is written before the tree is released to other processes.
-<a href=#4493 id=4493 data-nosnippet>4493</a>        </span><span class="kw">let </span>stale = <span class="self">self
-<a href=#4494 id=4494 data-nosnippet>4494</a>            </span>.residency
-<a href=#4495 id=4495 data-nosnippet>4495</a>            .lock()
-<a href=#4496 id=4496 data-nosnippet>4496</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#4497 id=4497 data-nosnippet>4497</a>            .stale_meta_caches
-<a href=#4498 id=4498 data-nosnippet>4498</a>            .iter()
-<a href=#4499 id=4499 data-nosnippet>4499</a>            .copied()
-<a href=#4500 id=4500 data-nosnippet>4500</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#4501 id=4501 data-nosnippet>4501</a>        <span class="kw">for </span>id <span class="kw">in </span>stale {
-<a href=#4502 id=4502 data-nosnippet>4502</a>            <span class="kw">let _ </span>= <span class="self">self</span>.flush_stale_meta_cache(id);
-<a href=#4503 id=4503 data-nosnippet>4503</a>        }
-<a href=#4504 id=4504 data-nosnippet>4504</a>        <span class="kw">let </span>unjournaled = <span class="self">self
-<a href=#4505 id=4505 data-nosnippet>4505</a>            </span>.residency
-<a href=#4506 id=4506 data-nosnippet>4506</a>            .lock()
-<a href=#4507 id=4507 data-nosnippet>4507</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#4508 id=4508 data-nosnippet>4508</a>            .unjournaled
-<a href=#4509 id=4509 data-nosnippet>4509</a>            .iter()
-<a href=#4510 id=4510 data-nosnippet>4510</a>            .copied()
-<a href=#4511 id=4511 data-nosnippet>4511</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#4512 id=4512 data-nosnippet>4512</a>        <span class="kw">for </span>id <span class="kw">in </span>unjournaled {
-<a href=#4513 id=4513 data-nosnippet>4513</a>            <span class="self">self</span>.journal_if_behind(id);
-<a href=#4514 id=4514 data-nosnippet>4514</a>        }
-<a href=#4515 id=4515 data-nosnippet>4515</a>        <span class="kw">let </span>residency = <span class="self">self
-<a href=#4516 id=4516 data-nosnippet>4516</a>            </span>.residency
-<a href=#4517 id=4517 data-nosnippet>4517</a>            .lock()
-<a href=#4518 id=4518 data-nosnippet>4518</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
-<a href=#4519 id=4519 data-nosnippet>4519</a>        <span class="kw">for </span>session <span class="kw">in </span>residency.resident.values() {
-<a href=#4520 id=4520 data-nosnippet>4520</a>            session.log.suspend_writer();
-<a href=#4521 id=4521 data-nosnippet>4521</a>        }
-<a href=#4522 id=4522 data-nosnippet>4522</a>        <span class="comment">// Dropping every tree entry drops every tree lock and every tree
-<a href=#4523 id=4523 data-nosnippet>4523</a>        // authority, which invalidates all of their logs at once.
-<a href=#4524 id=4524 data-nosnippet>4524</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>ownership = <span class="self">self
-<a href=#4525 id=4525 data-nosnippet>4525</a>            </span>.ownership
-<a href=#4526 id=4526 data-nosnippet>4526</a>            .lock()
-<a href=#4527 id=4527 data-nosnippet>4527</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
-<a href=#4528 id=4528 data-nosnippet>4528</a>        ownership.trees.clear();
-<a href=#4529 id=4529 data-nosnippet>4529</a>        ownership.writable.clear();
-<a href=#4530 id=4530 data-nosnippet>4530</a>        ownership.adopting.clear();
-<a href=#4531 id=4531 data-nosnippet>4531</a>    }
-<a href=#4532 id=4532 data-nosnippet>4532</a>
-<a href=#4533 id=4533 data-nosnippet>4533</a>    <span class="kw">fn </span>ensure_open(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
-<a href=#4534 id=4534 data-nosnippet>4534</a>        <span class="kw">if </span><span class="self">self</span>.closed.load(Ordering::Acquire) {
-<a href=#4535 id=4535 data-nosnippet>4535</a>            <span class="prelude-val">Err</span>(SessionError::StoreClosed)
-<a href=#4536 id=4536 data-nosnippet>4536</a>        } <span class="kw">else </span>{
-<a href=#4537 id=4537 data-nosnippet>4537</a>            <span class="prelude-val">Ok</span>(())
-<a href=#4538 id=4538 data-nosnippet>4538</a>        }
-<a href=#4539 id=4539 data-nosnippet>4539</a>    }
-<a href=#4540 id=4540 data-nosnippet>4540</a>}
-<a href=#4541 id=4541 data-nosnippet>4541</a>
-<a href=#4542 id=4542 data-nosnippet>4542</a><span class="kw">impl </span>Drop <span class="kw">for </span>SessionStore {
-<a href=#4543 id=4543 data-nosnippet>4543</a>    <span class="kw">fn </span>drop(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#4544 id=4544 data-nosnippet>4544</a>        <span class="self">self</span>.release_ownership();
-<a href=#4545 id=4545 data-nosnippet>4545</a>    }
-<a href=#4546 id=4546 data-nosnippet>4546</a>}
-<a href=#4547 id=4547 data-nosnippet>4547</a>
-<a href=#4548 id=4548 data-nosnippet>4548</a><span class="doccomment">/// The gate for `key` in a map of lazily created per-session gates.
-<a href=#4549 id=4549 data-nosnippet>4549</a>/// Moves the blobs of a prepared `blobs/` folder into the tree's, then
-<a href=#4550 id=4550 data-nosnippet>4550</a>/// removes it. A blob the tree has already is the same content.
-<a href=#4551 id=4551 data-nosnippet>4551</a></span><span class="kw">fn </span>merge_blobs(prepared: <span class="kw-2">&amp;</span>Path, into: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
-<a href=#4552 id=4552 data-nosnippet>4552</a>    <span class="kw">let </span>io_error = |path: <span class="kw-2">&amp;</span>Path| {
-<a href=#4553 id=4553 data-nosnippet>4553</a>        <span class="kw">let </span>path = path.to_owned();
-<a href=#4554 id=4554 data-nosnippet>4554</a>        <span class="kw">move </span>|source| SessionError::Io { path, source }
-<a href=#4555 id=4555 data-nosnippet>4555</a>    };
-<a href=#4556 id=4556 data-nosnippet>4556</a>    <span class="kw">for </span>entry <span class="kw">in </span>fs::read_dir(prepared).map_err(io_error(prepared))<span class="question-mark">? </span>{
-<a href=#4557 id=4557 data-nosnippet>4557</a>        <span class="kw">let </span>entry = entry.map_err(io_error(prepared))<span class="question-mark">?</span>;
-<a href=#4558 id=4558 data-nosnippet>4558</a>        <span class="kw">let </span>destination = into.join(entry.file_name());
-<a href=#4559 id=4559 data-nosnippet>4559</a>        <span class="kw">if </span>destination.symlink_metadata().is_ok() {
-<a href=#4560 id=4560 data-nosnippet>4560</a>            fs::remove_file(entry.path()).map_err(io_error(<span class="kw-2">&amp;</span>entry.path()))<span class="question-mark">?</span>;
-<a href=#4561 id=4561 data-nosnippet>4561</a>        } <span class="kw">else </span>{
-<a href=#4562 id=4562 data-nosnippet>4562</a>            fs::rename(entry.path(), <span class="kw-2">&amp;</span>destination).map_err(io_error(<span class="kw-2">&amp;</span>destination))<span class="question-mark">?</span>;
-<a href=#4563 id=4563 data-nosnippet>4563</a>        }
-<a href=#4564 id=4564 data-nosnippet>4564</a>    }
-<a href=#4565 id=4565 data-nosnippet>4565</a>    fs::remove_dir(prepared).map_err(io_error(prepared))<span class="question-mark">?</span>;
-<a href=#4566 id=4566 data-nosnippet>4566</a>    fsync_directory(into).map_err(SessionError::from)
-<a href=#4567 id=4567 data-nosnippet>4567</a>}
-<a href=#4568 id=4568 data-nosnippet>4568</a>
-<a href=#4569 id=4569 data-nosnippet>4569</a><span class="kw">fn </span>keyed_gate(gates: <span class="kw-2">&amp;</span>Mutex&lt;HashMap&lt;SessionId, Arc&lt;Mutex&lt;()&gt;&gt;&gt;&gt;, key: SessionId) -&gt; Arc&lt;Mutex&lt;()&gt;&gt; {
-<a href=#4570 id=4570 data-nosnippet>4570</a>    Arc::clone(
-<a href=#4571 id=4571 data-nosnippet>4571</a>        gates
-<a href=#4572 id=4572 data-nosnippet>4572</a>            .lock()
-<a href=#4573 id=4573 data-nosnippet>4573</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#4574 id=4574 data-nosnippet>4574</a>            .entry(key)
-<a href=#4575 id=4575 data-nosnippet>4575</a>            .or_insert_with(|| Arc::new(Mutex::new(()))),
-<a href=#4576 id=4576 data-nosnippet>4576</a>    )
-<a href=#4577 id=4577 data-nosnippet>4577</a>}
-<a href=#4578 id=4578 data-nosnippet>4578</a>
-<a href=#4579 id=4579 data-nosnippet>4579</a><span class="doccomment">/// Whether a replay from `cursor` would mix branches: the reader saw the event
-<a href=#4580 id=4580 data-nosnippet>4580</a>/// there at `timestamp`, and a revert has since replaced it (or cut below it).
-<a href=#4581 id=4581 data-nosnippet>4581</a></span><span class="kw">fn </span>cursor_is_stale(
-<a href=#4582 id=4582 data-nosnippet>4582</a>    log: <span class="kw-2">&amp;</span>EventLog,
-<a href=#4583 id=4583 data-nosnippet>4583</a>    cursor: <span class="prelude-ty">Option</span>&lt;u64&gt;,
-<a href=#4584 id=4584 data-nosnippet>4584</a>    timestamp: <span class="prelude-ty">Option</span>&lt;jiff::Timestamp&gt;,
-<a href=#4585 id=4585 data-nosnippet>4585</a>) -&gt; bool {
-<a href=#4586 id=4586 data-nosnippet>4586</a>    <span class="kw">match </span>(cursor, timestamp) {
-<a href=#4587 id=4587 data-nosnippet>4587</a>        (<span class="prelude-val">Some</span>(cursor), <span class="prelude-val">Some</span>(timestamp)) <span class="kw">if </span>cursor &gt; <span class="number">0 </span>=&gt; !log.event_matches(cursor, timestamp),
-<a href=#4588 id=4588 data-nosnippet>4588</a>        <span class="kw">_ </span>=&gt; <span class="bool-val">false</span>,
-<a href=#4589 id=4589 data-nosnippet>4589</a>    }
-<a href=#4590 id=4590 data-nosnippet>4590</a>}
-<a href=#4591 id=4591 data-nosnippet>4591</a>
-<a href=#4592 id=4592 data-nosnippet>4592</a><span class="attr">#[cfg(test)]
-<a href=#4593 id=4593 data-nosnippet>4593</a></span><span class="kw">mod </span>tests;
-<a href=#4594 id=4594 data-nosnippet>4594</a>
-<a href=#4595 id=4595 data-nosnippet>4595</a><span class="attr">#[cfg(all(test, windows))]
-<a href=#4596 id=4596 data-nosnippet>4596</a></span><span class="kw">mod </span>windows_tests {
-<a href=#4597 id=4597 data-nosnippet>4597</a>    <span class="kw">use </span>cookie_agent_protocol::{
-<a href=#4598 id=4598 data-nosnippet>4598</a>        AgentMode, AgentRevision, CatalogRevision, ClientRunId, CwdIdentity, EventPayload,
-<a href=#4599 id=4599 data-nosnippet>4599</a>        ModelRevision, ProviderStateRevision, RecipeRegistryRevision, RunId, RuntimeRevision,
-<a href=#4600 id=4600 data-nosnippet>4600</a>        SessionId, SessionOrigin,
-<a href=#4601 id=4601 data-nosnippet>4601</a>    };
-<a href=#4602 id=4602 data-nosnippet>4602</a>
-<a href=#4603 id=4603 data-nosnippet>4603</a>    <span class="kw">use </span><span class="kw">crate</span>::ownership::owner_lock_path;
-<a href=#4604 id=4604 data-nosnippet>4604</a>
-<a href=#4605 id=4605 data-nosnippet>4605</a>    <span class="kw">use super</span>::{LAYOUT_MARKER_FILE, SESSION_META_FILE, SESSIONS_ROOT_DIR, SessionStore};
+<a href=#4411 id=4411 data-nosnippet>4411</a>    <span class="doccomment">/// Metadata for a tree member without rebuilding its log.
+<a href=#4412 id=4412 data-nosnippet>4412</a>    </span><span class="kw">fn </span>summary_meta(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;SessionMeta, SessionError&gt; {
+<a href=#4413 id=4413 data-nosnippet>4413</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="self">self</span>.get_resident(id) {
+<a href=#4414 id=4414 data-nosnippet>4414</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(session.meta.clone());
+<a href=#4415 id=4415 data-nosnippet>4415</a>        }
+<a href=#4416 id=4416 data-nosnippet>4416</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(summary) = <span class="self">self</span>.cached_summary(id) {
+<a href=#4417 id=4417 data-nosnippet>4417</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(summary.meta);
+<a href=#4418 id=4418 data-nosnippet>4418</a>        }
+<a href=#4419 id=4419 data-nosnippet>4419</a>        <span class="comment">// Tree assembly must never page a child log in implicitly.
+<a href=#4420 id=4420 data-nosnippet>4420</a>        </span><span class="prelude-val">Err</span>(SessionError::Missing(id))
+<a href=#4421 id=4421 data-nosnippet>4421</a>    }
+<a href=#4422 id=4422 data-nosnippet>4422</a>
+<a href=#4423 id=4423 data-nosnippet>4423</a>    <span class="doccomment">/// Listing view of one child, preferring the live projection for resident
+<a href=#4424 id=4424 data-nosnippet>4424</a>    /// sessions and the summary cache otherwise.
+<a href=#4425 id=4425 data-nosnippet>4425</a>    </span><span class="kw">fn </span>child_summary(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;ChildSummary&gt; {
+<a href=#4426 id=4426 data-nosnippet>4426</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="self">self</span>.get_resident(id) {
+<a href=#4427 id=4427 data-nosnippet>4427</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(ChildSummary {
+<a href=#4428 id=4428 data-nosnippet>4428</a>                session_id: session.meta.session_id,
+<a href=#4429 id=4429 data-nosnippet>4429</a>                agent: session.meta.creation_selection.agent.clone(),
+<a href=#4430 id=4430 data-nosnippet>4430</a>                title: session.meta.title.clone(),
+<a href=#4431 id=4431 data-nosnippet>4431</a>                title_updated_seq: session.meta.title_updated_seq,
+<a href=#4432 id=4432 data-nosnippet>4432</a>                status: session.status,
+<a href=#4433 id=4433 data-nosnippet>4433</a>                usage: session.usage.clone(),
+<a href=#4434 id=4434 data-nosnippet>4434</a>            });
+<a href=#4435 id=4435 data-nosnippet>4435</a>        }
+<a href=#4436 id=4436 data-nosnippet>4436</a>        <span class="kw">let </span>summary = <span class="self">self</span>.cached_summary(id)<span class="question-mark">?</span>;
+<a href=#4437 id=4437 data-nosnippet>4437</a>        <span class="prelude-val">Some</span>(ChildSummary {
+<a href=#4438 id=4438 data-nosnippet>4438</a>            session_id: summary.meta.session_id,
+<a href=#4439 id=4439 data-nosnippet>4439</a>            agent: summary.meta.creation_selection.agent.clone(),
+<a href=#4440 id=4440 data-nosnippet>4440</a>            title: summary.meta.title.clone(),
+<a href=#4441 id=4441 data-nosnippet>4441</a>            title_updated_seq: summary.meta.title_updated_seq,
+<a href=#4442 id=4442 data-nosnippet>4442</a>            status: summary.meta.status,
+<a href=#4443 id=4443 data-nosnippet>4443</a>            usage: summary.usage,
+<a href=#4444 id=4444 data-nosnippet>4444</a>        })
+<a href=#4445 id=4445 data-nosnippet>4445</a>    }
+<a href=#4446 id=4446 data-nosnippet>4446</a>
+<a href=#4447 id=4447 data-nosnippet>4447</a>    <span class="kw">pub fn </span>tree(<span class="kw-2">&amp;</span><span class="self">self</span>, id: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTree, SessionError&gt; {
+<a href=#4448 id=4448 data-nosnippet>4448</a>        <span class="kw">let </span>children = <span class="self">self</span>.tree_child_ids(id)<span class="question-mark">?</span>;
+<a href=#4449 id=4449 data-nosnippet>4449</a>        <span class="kw">let </span><span class="kw-2">mut </span>metadata = HashMap::new();
+<a href=#4450 id=4450 data-nosnippet>4450</a>        metadata.insert(id, <span class="self">self</span>.get(id)<span class="question-mark">?</span>.metadata());
+<a href=#4451 id=4451 data-nosnippet>4451</a>        <span class="kw">let </span><span class="kw-2">mut </span>queue = children.get(<span class="kw-2">&amp;</span>id).cloned().unwrap_or_default();
+<a href=#4452 id=4452 data-nosnippet>4452</a>        <span class="kw">while let </span><span class="prelude-val">Some</span>(current) = queue.pop() {
+<a href=#4453 id=4453 data-nosnippet>4453</a>            <span class="kw">if </span>metadata.contains_key(<span class="kw-2">&amp;</span>current) {
+<a href=#4454 id=4454 data-nosnippet>4454</a>                <span class="kw">continue</span>;
+<a href=#4455 id=4455 data-nosnippet>4455</a>            }
+<a href=#4456 id=4456 data-nosnippet>4456</a>            metadata.insert(current, <span class="self">self</span>.summary_meta(current)<span class="question-mark">?</span>);
+<a href=#4457 id=4457 data-nosnippet>4457</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(descendants) = children.get(<span class="kw-2">&amp;</span>current) {
+<a href=#4458 id=4458 data-nosnippet>4458</a>                queue.extend(descendants);
+<a href=#4459 id=4459 data-nosnippet>4459</a>            }
+<a href=#4460 id=4460 data-nosnippet>4460</a>        }
+<a href=#4461 id=4461 data-nosnippet>4461</a>
+<a href=#4462 id=4462 data-nosnippet>4462</a>        <span class="kw">fn </span>build_tree(
+<a href=#4463 id=4463 data-nosnippet>4463</a>            id: SessionId,
+<a href=#4464 id=4464 data-nosnippet>4464</a>            metadata: <span class="kw-2">&amp;mut </span>HashMap&lt;SessionId, SessionMeta&gt;,
+<a href=#4465 id=4465 data-nosnippet>4465</a>            children: <span class="kw-2">&amp;</span>HashMap&lt;SessionId, Vec&lt;SessionId&gt;&gt;,
+<a href=#4466 id=4466 data-nosnippet>4466</a>        ) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTree, SessionError&gt; {
+<a href=#4467 id=4467 data-nosnippet>4467</a>            <span class="kw">let </span>session = metadata.remove(<span class="kw-2">&amp;</span>id).ok_or(SessionError::Missing(id))<span class="question-mark">?</span>;
+<a href=#4468 id=4468 data-nosnippet>4468</a>            <span class="kw">let </span><span class="kw-2">mut </span>subtrees = Vec::new();
+<a href=#4469 id=4469 data-nosnippet>4469</a>            <span class="kw">for </span><span class="kw-2">&amp;</span>child <span class="kw">in </span>children.get(<span class="kw-2">&amp;</span>id).into_iter().flatten() {
+<a href=#4470 id=4470 data-nosnippet>4470</a>                <span class="comment">// Consume each member once, even if stale edges name it twice
+<a href=#4471 id=4471 data-nosnippet>4471</a>                // or form a cycle.
+<a href=#4472 id=4472 data-nosnippet>4472</a>                </span><span class="kw">if </span>metadata.contains_key(<span class="kw-2">&amp;</span>child) {
+<a href=#4473 id=4473 data-nosnippet>4473</a>                    subtrees.push(build_tree(child, metadata, children)<span class="question-mark">?</span>);
+<a href=#4474 id=4474 data-nosnippet>4474</a>                }
+<a href=#4475 id=4475 data-nosnippet>4475</a>            }
+<a href=#4476 id=4476 data-nosnippet>4476</a>            <span class="prelude-val">Ok</span>(SessionTree {
+<a href=#4477 id=4477 data-nosnippet>4477</a>                session,
+<a href=#4478 id=4478 data-nosnippet>4478</a>                children: subtrees,
+<a href=#4479 id=4479 data-nosnippet>4479</a>            })
+<a href=#4480 id=4480 data-nosnippet>4480</a>        }
+<a href=#4481 id=4481 data-nosnippet>4481</a>
+<a href=#4482 id=4482 data-nosnippet>4482</a>        build_tree(id, <span class="kw-2">&amp;mut </span>metadata, <span class="kw-2">&amp;</span>children)
+<a href=#4483 id=4483 data-nosnippet>4483</a>    }
+<a href=#4484 id=4484 data-nosnippet>4484</a>
+<a href=#4485 id=4485 data-nosnippet>4485</a>    <span class="kw">pub fn </span>release_ownership(<span class="kw-2">&amp;</span><span class="self">self</span>) {
+<a href=#4486 id=4486 data-nosnippet>4486</a>        <span class="comment">// The sessions leave memory with this, before any lock.
+<a href=#4487 id=4487 data-nosnippet>4487</a>        </span><span class="kw">let </span>resident = <span class="self">self
+<a href=#4488 id=4488 data-nosnippet>4488</a>            </span>.residency
+<a href=#4489 id=4489 data-nosnippet>4489</a>            .lock()
+<a href=#4490 id=4490 data-nosnippet>4490</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#4491 id=4491 data-nosnippet>4491</a>            .resident
+<a href=#4492 id=4492 data-nosnippet>4492</a>            .keys()
+<a href=#4493 id=4493 data-nosnippet>4493</a>            .copied()
+<a href=#4494 id=4494 data-nosnippet>4494</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#4495 id=4495 data-nosnippet>4495</a>        <span class="kw">for </span>id <span class="kw">in </span>resident {
+<a href=#4496 id=4496 data-nosnippet>4496</a>            <span class="self">self</span>.refresh_state(id, |log| {
+<a href=#4497 id=4497 data-nosnippet>4497</a>                log.state_behind().is_some_and(|behind| behind &gt; <span class="number">0</span>)
+<a href=#4498 id=4498 data-nosnippet>4498</a>            });
+<a href=#4499 id=4499 data-nosnippet>4499</a>        }
+<a href=#4500 id=4500 data-nosnippet>4500</a>        <span class="self">self</span>.release_reviewers();
+<a href=#4501 id=4501 data-nosnippet>4501</a>        <span class="self">self</span>.closed.store(<span class="bool-val">true</span>, Ordering::Release);
+<a href=#4502 id=4502 data-nosnippet>4502</a>        <span class="kw">let </span>_mutation = <span class="self">self</span>.lock_mutation();
+<a href=#4503 id=4503 data-nosnippet>4503</a>        <span class="comment">// Best effort, like the writer suspension below: a tip an in-run append
+<a href=#4504 id=4504 data-nosnippet>4504</a>        // deferred is written before the tree is released to other processes.
+<a href=#4505 id=4505 data-nosnippet>4505</a>        </span><span class="kw">let </span>stale = <span class="self">self
+<a href=#4506 id=4506 data-nosnippet>4506</a>            </span>.residency
+<a href=#4507 id=4507 data-nosnippet>4507</a>            .lock()
+<a href=#4508 id=4508 data-nosnippet>4508</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#4509 id=4509 data-nosnippet>4509</a>            .stale_meta_caches
+<a href=#4510 id=4510 data-nosnippet>4510</a>            .iter()
+<a href=#4511 id=4511 data-nosnippet>4511</a>            .copied()
+<a href=#4512 id=4512 data-nosnippet>4512</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#4513 id=4513 data-nosnippet>4513</a>        <span class="kw">for </span>id <span class="kw">in </span>stale {
+<a href=#4514 id=4514 data-nosnippet>4514</a>            <span class="kw">let _ </span>= <span class="self">self</span>.flush_stale_meta_cache(id);
+<a href=#4515 id=4515 data-nosnippet>4515</a>        }
+<a href=#4516 id=4516 data-nosnippet>4516</a>        <span class="kw">let </span>unjournaled = <span class="self">self
+<a href=#4517 id=4517 data-nosnippet>4517</a>            </span>.residency
+<a href=#4518 id=4518 data-nosnippet>4518</a>            .lock()
+<a href=#4519 id=4519 data-nosnippet>4519</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#4520 id=4520 data-nosnippet>4520</a>            .unjournaled
+<a href=#4521 id=4521 data-nosnippet>4521</a>            .iter()
+<a href=#4522 id=4522 data-nosnippet>4522</a>            .copied()
+<a href=#4523 id=4523 data-nosnippet>4523</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#4524 id=4524 data-nosnippet>4524</a>        <span class="kw">for </span>id <span class="kw">in </span>unjournaled {
+<a href=#4525 id=4525 data-nosnippet>4525</a>            <span class="self">self</span>.journal_if_behind(id);
+<a href=#4526 id=4526 data-nosnippet>4526</a>        }
+<a href=#4527 id=4527 data-nosnippet>4527</a>        <span class="kw">let </span>residency = <span class="self">self
+<a href=#4528 id=4528 data-nosnippet>4528</a>            </span>.residency
+<a href=#4529 id=4529 data-nosnippet>4529</a>            .lock()
+<a href=#4530 id=4530 data-nosnippet>4530</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
+<a href=#4531 id=4531 data-nosnippet>4531</a>        <span class="kw">for </span>session <span class="kw">in </span>residency.resident.values() {
+<a href=#4532 id=4532 data-nosnippet>4532</a>            session.log.suspend_writer();
+<a href=#4533 id=4533 data-nosnippet>4533</a>        }
+<a href=#4534 id=4534 data-nosnippet>4534</a>        <span class="comment">// Dropping every tree entry drops every tree lock and every tree
+<a href=#4535 id=4535 data-nosnippet>4535</a>        // authority, which invalidates all of their logs at once.
+<a href=#4536 id=4536 data-nosnippet>4536</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>ownership = <span class="self">self
+<a href=#4537 id=4537 data-nosnippet>4537</a>            </span>.ownership
+<a href=#4538 id=4538 data-nosnippet>4538</a>            .lock()
+<a href=#4539 id=4539 data-nosnippet>4539</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
+<a href=#4540 id=4540 data-nosnippet>4540</a>        ownership.trees.clear();
+<a href=#4541 id=4541 data-nosnippet>4541</a>        ownership.writable.clear();
+<a href=#4542 id=4542 data-nosnippet>4542</a>        ownership.adopting.clear();
+<a href=#4543 id=4543 data-nosnippet>4543</a>    }
+<a href=#4544 id=4544 data-nosnippet>4544</a>
+<a href=#4545 id=4545 data-nosnippet>4545</a>    <span class="kw">fn </span>ensure_open(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
+<a href=#4546 id=4546 data-nosnippet>4546</a>        <span class="kw">if </span><span class="self">self</span>.closed.load(Ordering::Acquire) {
+<a href=#4547 id=4547 data-nosnippet>4547</a>            <span class="prelude-val">Err</span>(SessionError::StoreClosed)
+<a href=#4548 id=4548 data-nosnippet>4548</a>        } <span class="kw">else </span>{
+<a href=#4549 id=4549 data-nosnippet>4549</a>            <span class="prelude-val">Ok</span>(())
+<a href=#4550 id=4550 data-nosnippet>4550</a>        }
+<a href=#4551 id=4551 data-nosnippet>4551</a>    }
+<a href=#4552 id=4552 data-nosnippet>4552</a>}
+<a href=#4553 id=4553 data-nosnippet>4553</a>
+<a href=#4554 id=4554 data-nosnippet>4554</a><span class="kw">impl </span>Drop <span class="kw">for </span>SessionStore {
+<a href=#4555 id=4555 data-nosnippet>4555</a>    <span class="kw">fn </span>drop(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#4556 id=4556 data-nosnippet>4556</a>        <span class="self">self</span>.release_ownership();
+<a href=#4557 id=4557 data-nosnippet>4557</a>    }
+<a href=#4558 id=4558 data-nosnippet>4558</a>}
+<a href=#4559 id=4559 data-nosnippet>4559</a>
+<a href=#4560 id=4560 data-nosnippet>4560</a><span class="doccomment">/// The gate for `key` in a map of lazily created per-session gates.
+<a href=#4561 id=4561 data-nosnippet>4561</a>/// Moves the blobs of a prepared `blobs/` folder into the tree's, then
+<a href=#4562 id=4562 data-nosnippet>4562</a>/// removes it. A blob the tree has already is the same content.
+<a href=#4563 id=4563 data-nosnippet>4563</a></span><span class="kw">fn </span>merge_blobs(prepared: <span class="kw-2">&amp;</span>Path, into: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), SessionError&gt; {
+<a href=#4564 id=4564 data-nosnippet>4564</a>    <span class="kw">let </span>io_error = |path: <span class="kw-2">&amp;</span>Path| {
+<a href=#4565 id=4565 data-nosnippet>4565</a>        <span class="kw">let </span>path = path.to_owned();
+<a href=#4566 id=4566 data-nosnippet>4566</a>        <span class="kw">move </span>|source| SessionError::Io { path, source }
+<a href=#4567 id=4567 data-nosnippet>4567</a>    };
+<a href=#4568 id=4568 data-nosnippet>4568</a>    <span class="kw">for </span>entry <span class="kw">in </span>fs::read_dir(prepared).map_err(io_error(prepared))<span class="question-mark">? </span>{
+<a href=#4569 id=4569 data-nosnippet>4569</a>        <span class="kw">let </span>entry = entry.map_err(io_error(prepared))<span class="question-mark">?</span>;
+<a href=#4570 id=4570 data-nosnippet>4570</a>        <span class="kw">let </span>destination = into.join(entry.file_name());
+<a href=#4571 id=4571 data-nosnippet>4571</a>        <span class="kw">if </span>destination.symlink_metadata().is_ok() {
+<a href=#4572 id=4572 data-nosnippet>4572</a>            fs::remove_file(entry.path()).map_err(io_error(<span class="kw-2">&amp;</span>entry.path()))<span class="question-mark">?</span>;
+<a href=#4573 id=4573 data-nosnippet>4573</a>        } <span class="kw">else </span>{
+<a href=#4574 id=4574 data-nosnippet>4574</a>            fs::rename(entry.path(), <span class="kw-2">&amp;</span>destination).map_err(io_error(<span class="kw-2">&amp;</span>destination))<span class="question-mark">?</span>;
+<a href=#4575 id=4575 data-nosnippet>4575</a>        }
+<a href=#4576 id=4576 data-nosnippet>4576</a>    }
+<a href=#4577 id=4577 data-nosnippet>4577</a>    fs::remove_dir(prepared).map_err(io_error(prepared))<span class="question-mark">?</span>;
+<a href=#4578 id=4578 data-nosnippet>4578</a>    fsync_directory(into).map_err(SessionError::from)
+<a href=#4579 id=4579 data-nosnippet>4579</a>}
+<a href=#4580 id=4580 data-nosnippet>4580</a>
+<a href=#4581 id=4581 data-nosnippet>4581</a><span class="kw">fn </span>keyed_gate(gates: <span class="kw-2">&amp;</span>Mutex&lt;HashMap&lt;SessionId, Arc&lt;Mutex&lt;()&gt;&gt;&gt;&gt;, key: SessionId) -&gt; Arc&lt;Mutex&lt;()&gt;&gt; {
+<a href=#4582 id=4582 data-nosnippet>4582</a>    Arc::clone(
+<a href=#4583 id=4583 data-nosnippet>4583</a>        gates
+<a href=#4584 id=4584 data-nosnippet>4584</a>            .lock()
+<a href=#4585 id=4585 data-nosnippet>4585</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#4586 id=4586 data-nosnippet>4586</a>            .entry(key)
+<a href=#4587 id=4587 data-nosnippet>4587</a>            .or_insert_with(|| Arc::new(Mutex::new(()))),
+<a href=#4588 id=4588 data-nosnippet>4588</a>    )
+<a href=#4589 id=4589 data-nosnippet>4589</a>}
+<a href=#4590 id=4590 data-nosnippet>4590</a>
+<a href=#4591 id=4591 data-nosnippet>4591</a><span class="doccomment">/// Whether a replay from `cursor` would mix branches: the reader saw the event
+<a href=#4592 id=4592 data-nosnippet>4592</a>/// there at `timestamp`, and a revert has since replaced it (or cut below it).
+<a href=#4593 id=4593 data-nosnippet>4593</a></span><span class="kw">fn </span>cursor_is_stale(
+<a href=#4594 id=4594 data-nosnippet>4594</a>    log: <span class="kw-2">&amp;</span>EventLog,
+<a href=#4595 id=4595 data-nosnippet>4595</a>    cursor: <span class="prelude-ty">Option</span>&lt;u64&gt;,
+<a href=#4596 id=4596 data-nosnippet>4596</a>    timestamp: <span class="prelude-ty">Option</span>&lt;jiff::Timestamp&gt;,
+<a href=#4597 id=4597 data-nosnippet>4597</a>) -&gt; bool {
+<a href=#4598 id=4598 data-nosnippet>4598</a>    <span class="kw">match </span>(cursor, timestamp) {
+<a href=#4599 id=4599 data-nosnippet>4599</a>        (<span class="prelude-val">Some</span>(cursor), <span class="prelude-val">Some</span>(timestamp)) <span class="kw">if </span>cursor &gt; <span class="number">0 </span>=&gt; !log.event_matches(cursor, timestamp),
+<a href=#4600 id=4600 data-nosnippet>4600</a>        <span class="kw">_ </span>=&gt; <span class="bool-val">false</span>,
+<a href=#4601 id=4601 data-nosnippet>4601</a>    }
+<a href=#4602 id=4602 data-nosnippet>4602</a>}
+<a href=#4603 id=4603 data-nosnippet>4603</a>
+<a href=#4604 id=4604 data-nosnippet>4604</a><span class="attr">#[cfg(test)]
+<a href=#4605 id=4605 data-nosnippet>4605</a></span><span class="kw">mod </span>tests;
 <a href=#4606 id=4606 data-nosnippet>4606</a>
-<a href=#4607 id=4607 data-nosnippet>4607</a>    <span class="kw">fn </span>revision(label: char) -&gt; String {
-<a href=#4608 id=4608 data-nosnippet>4608</a>        <span class="macro">format!</span>(<span class="string">"sha256:{}"</span>, label.to_string().repeat(<span class="number">64</span>))
-<a href=#4609 id=4609 data-nosnippet>4609</a>    }
-<a href=#4610 id=4610 data-nosnippet>4610</a>
-<a href=#4611 id=4611 data-nosnippet>4611</a>    <span class="attr">#[test]
-<a href=#4612 id=4612 data-nosnippet>4612</a>    </span><span class="kw">fn </span>windows_session_store_applies_private_acls_before_use() {
-<a href=#4613 id=4613 data-nosnippet>4613</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
-<a href=#4614 id=4614 data-nosnippet>4614</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
-<a href=#4615 id=4615 data-nosnippet>4615</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
-<a href=#4616 id=4616 data-nosnippet>4616</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
-<a href=#4617 id=4617 data-nosnippet>4617</a>        <span class="kw">let </span>store = SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).unwrap_or_else(|error| {
-<a href=#4618 id=4618 data-nosnippet>4618</a>            <span class="macro">panic!</span>(<span class="string">"Windows session store open failed for data={data:?}, cwd={cwd:?}: {error:?}"</span>)
-<a href=#4619 id=4619 data-nosnippet>4619</a>        });
-<a href=#4620 id=4620 data-nosnippet>4620</a>        <span class="kw">let </span>sessions_root = store.sessions_dir_path();
-<a href=#4621 id=4621 data-nosnippet>4621</a>        <span class="kw">for </span>path <span class="kw">in </span>[
-<a href=#4622 id=4622 data-nosnippet>4622</a>            sessions_root.to_owned(),
-<a href=#4623 id=4623 data-nosnippet>4623</a>            sessions_root.join(LAYOUT_MARKER_FILE),
-<a href=#4624 id=4624 data-nosnippet>4624</a>        ] {
-<a href=#4625 id=4625 data-nosnippet>4625</a>            cookie_agent_models::secure_store::verify_windows_private_creation(<span class="kw-2">&amp;</span>path)
-<a href=#4626 id=4626 data-nosnippet>4626</a>                .unwrap_or_else(|error| {
-<a href=#4627 id=4627 data-nosnippet>4627</a>                    <span class="macro">panic!</span>(<span class="string">"private ACL validation failed for {path:?}: {error:?}"</span>)
-<a href=#4628 id=4628 data-nosnippet>4628</a>                });
-<a href=#4629 id=4629 data-nosnippet>4629</a>        }
-<a href=#4630 id=4630 data-nosnippet>4630</a>    }
-<a href=#4631 id=4631 data-nosnippet>4631</a>
-<a href=#4632 id=4632 data-nosnippet>4632</a>    <span class="attr">#[test]
-<a href=#4633 id=4633 data-nosnippet>4633</a>    </span><span class="kw">fn </span>windows_session_store_uses_preexisting_untrusted_sessions_acl() {
-<a href=#4634 id=4634 data-nosnippet>4634</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
-<a href=#4635 id=4635 data-nosnippet>4635</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
-<a href=#4636 id=4636 data-nosnippet>4636</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
-<a href=#4637 id=4637 data-nosnippet>4637</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
-<a href=#4638 id=4638 data-nosnippet>4638</a>        std::fs::create_dir_all(data.join(SESSIONS_ROOT_DIR)).expect(<span class="string">"ordinary sessions folder"</span>);
-<a href=#4639 id=4639 data-nosnippet>4639</a>        SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).expect(<span class="string">"ordinary existing sessions folder"</span>);
-<a href=#4640 id=4640 data-nosnippet>4640</a>    }
-<a href=#4641 id=4641 data-nosnippet>4641</a>
-<a href=#4642 id=4642 data-nosnippet>4642</a>    <span class="attr">#[test]
-<a href=#4643 id=4643 data-nosnippet>4643</a>    </span><span class="kw">fn </span>windows_buffered_session_persists_private_files_before_writing() {
-<a href=#4644 id=4644 data-nosnippet>4644</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
-<a href=#4645 id=4645 data-nosnippet>4645</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
-<a href=#4646 id=4646 data-nosnippet>4646</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
-<a href=#4647 id=4647 data-nosnippet>4647</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
-<a href=#4648 id=4648 data-nosnippet>4648</a>        <span class="kw">let </span>store = SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).expect(<span class="string">"session store"</span>);
-<a href=#4649 id=4649 data-nosnippet>4649</a>        <span class="kw">let </span>session_id = SessionId::new_v7();
-<a href=#4650 id=4650 data-nosnippet>4650</a>        <span class="kw">let </span>agent = <span class="kw">crate</span>::test_support::agent_snapshot(<span class="string">"test"</span>, AgentMode::Primary);
-<a href=#4651 id=4651 data-nosnippet>4651</a>        <span class="kw">let </span>selection = <span class="kw">crate</span>::test_support::run_selection(<span class="string">"test"</span>);
-<a href=#4652 id=4652 data-nosnippet>4652</a>        <span class="kw">let </span>binding = agent.fallback_chain[<span class="number">0</span>].decode().expect(<span class="string">"test binding"</span>);
-<a href=#4653 id=4653 data-nosnippet>4653</a>        <span class="kw">let </span>runtime_revision = RuntimeRevision::new(revision(<span class="string">'1'</span>)).unwrap();
-<a href=#4654 id=4654 data-nosnippet>4654</a>        <span class="kw">let </span>catalog_revision = CatalogRevision::new(revision(<span class="string">'2'</span>)).unwrap();
-<a href=#4655 id=4655 data-nosnippet>4655</a>        <span class="kw">let </span>provider_state_revision = ProviderStateRevision::new(revision(<span class="string">'3'</span>)).unwrap();
-<a href=#4656 id=4656 data-nosnippet>4656</a>        <span class="kw">let </span>model_revision = ModelRevision::new(revision(<span class="string">'4'</span>)).unwrap();
-<a href=#4657 id=4657 data-nosnippet>4657</a>        <span class="kw">let </span>agent_revision = AgentRevision::new(revision(<span class="string">'5'</span>)).unwrap();
-<a href=#4658 id=4658 data-nosnippet>4658</a>        <span class="kw">let </span>recipe_registry_revision = RecipeRegistryRevision::new(revision(<span class="string">'6'</span>)).unwrap();
-<a href=#4659 id=4659 data-nosnippet>4659</a>        store
-<a href=#4660 id=4660 data-nosnippet>4660</a>            .create(
-<a href=#4661 id=4661 data-nosnippet>4661</a>                session_id,
-<a href=#4662 id=4662 data-nosnippet>4662</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
-<a href=#4663 id=4663 data-nosnippet>4663</a>                EventPayload::SessionCreated {
-<a href=#4664 id=4664 data-nosnippet>4664</a>                    history_format: cookie_agent_protocol::HISTORY_FORMAT,
-<a href=#4665 id=4665 data-nosnippet>4665</a>                    short_id: <span class="string">"test_00000000"</span>.into(),
-<a href=#4666 id=4666 data-nosnippet>4666</a>                    origin: SessionOrigin::Root,
-<a href=#4667 id=4667 data-nosnippet>4667</a>                    cwd_identity: CwdIdentity::new(<span class="string">"workspace:test"</span>).unwrap(),
-<a href=#4668 id=4668 data-nosnippet>4668</a>                    creation_selection: selection.clone(),
-<a href=#4669 id=4669 data-nosnippet>4669</a>                    creation_agent: Box::new(agent.clone()),
-<a href=#4670 id=4670 data-nosnippet>4670</a>                    cron: <span class="prelude-val">None</span>,
-<a href=#4671 id=4671 data-nosnippet>4671</a>                    webhook: <span class="prelude-val">None</span>,
-<a href=#4672 id=4672 data-nosnippet>4672</a>                    revisions: cookie_agent_protocol::RuntimeRevisions {
-<a href=#4673 id=4673 data-nosnippet>4673</a>                        runtime_revision: runtime_revision.clone(),
-<a href=#4674 id=4674 data-nosnippet>4674</a>                        catalog_revision: catalog_revision.clone(),
-<a href=#4675 id=4675 data-nosnippet>4675</a>                        provider_state_revision: provider_state_revision.clone(),
-<a href=#4676 id=4676 data-nosnippet>4676</a>                        model_revision: model_revision.clone(),
-<a href=#4677 id=4677 data-nosnippet>4677</a>                        agent_revision: agent_revision.clone(),
-<a href=#4678 id=4678 data-nosnippet>4678</a>                        recipe_registry_revision: recipe_registry_revision.clone(),
-<a href=#4679 id=4679 data-nosnippet>4679</a>                        manifest_revision: binding.manifest_revision.clone(),
-<a href=#4680 id=4680 data-nosnippet>4680</a>                    },
-<a href=#4681 id=4681 data-nosnippet>4681</a>                },
-<a href=#4682 id=4682 data-nosnippet>4682</a>            )
-<a href=#4683 id=4683 data-nosnippet>4683</a>            .expect(<span class="string">"buffered session"</span>);
-<a href=#4684 id=4684 data-nosnippet>4684</a>        <span class="kw">let </span>run_id = RunId::new_v7();
-<a href=#4685 id=4685 data-nosnippet>4685</a>        store
-<a href=#4686 id=4686 data-nosnippet>4686</a>            .append(
-<a href=#4687 id=4687 data-nosnippet>4687</a>                session_id,
-<a href=#4688 id=4688 data-nosnippet>4688</a>                <span class="prelude-val">Some</span>(run_id),
-<a href=#4689 id=4689 data-nosnippet>4689</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
-<a href=#4690 id=4690 data-nosnippet>4690</a>                EventPayload::RunStarted {
-<a href=#4691 id=4691 data-nosnippet>4691</a>                    client_run_id: ClientRunId::new(<span class="string">"windows-buffered-session"</span>).unwrap(),
-<a href=#4692 id=4692 data-nosnippet>4692</a>                    selection,
-<a href=#4693 id=4693 data-nosnippet>4693</a>                    agent: Box::new(agent),
-<a href=#4694 id=4694 data-nosnippet>4694</a>                    revisions: <span class="prelude-val">Some</span>(cookie_agent_protocol::RuntimeRevisions {
-<a href=#4695 id=4695 data-nosnippet>4695</a>                        runtime_revision,
-<a href=#4696 id=4696 data-nosnippet>4696</a>                        catalog_revision,
-<a href=#4697 id=4697 data-nosnippet>4697</a>                        provider_state_revision,
-<a href=#4698 id=4698 data-nosnippet>4698</a>                        model_revision,
-<a href=#4699 id=4699 data-nosnippet>4699</a>                        agent_revision,
-<a href=#4700 id=4700 data-nosnippet>4700</a>                        recipe_registry_revision,
-<a href=#4701 id=4701 data-nosnippet>4701</a>                        manifest_revision: binding.manifest_revision.clone(),
-<a href=#4702 id=4702 data-nosnippet>4702</a>                    }),
-<a href=#4703 id=4703 data-nosnippet>4703</a>                    internal_agents: <span class="kw">crate</span>::test_support::internal_agent_definitions(),
-<a href=#4704 id=4704 data-nosnippet>4704</a>                    input_through_seq: <span class="number">1</span>,
-<a href=#4705 id=4705 data-nosnippet>4705</a>                },
-<a href=#4706 id=4706 data-nosnippet>4706</a>            )
-<a href=#4707 id=4707 data-nosnippet>4707</a>            .expect(<span class="string">"start buffered run"</span>);
-<a href=#4708 id=4708 data-nosnippet>4708</a>        store
-<a href=#4709 id=4709 data-nosnippet>4709</a>            .append(
-<a href=#4710 id=4710 data-nosnippet>4710</a>                session_id,
-<a href=#4711 id=4711 data-nosnippet>4711</a>                <span class="prelude-val">Some</span>(run_id),
-<a href=#4712 id=4712 data-nosnippet>4712</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
-<a href=#4713 id=4713 data-nosnippet>4713</a>                EventPayload::UserInputSubmitted {
-<a href=#4714 id=4714 data-nosnippet>4714</a>                    content: <span class="string">"persist me"</span>.into(),
-<a href=#4715 id=4715 data-nosnippet>4715</a>                },
-<a href=#4716 id=4716 data-nosnippet>4716</a>            )
-<a href=#4717 id=4717 data-nosnippet>4717</a>            .expect(<span class="string">"persist first input"</span>);
-<a href=#4718 id=4718 data-nosnippet>4718</a>
-<a href=#4719 id=4719 data-nosnippet>4719</a>        <span class="kw">let </span>session_dir = store.root_dir(session_id);
-<a href=#4720 id=4720 data-nosnippet>4720</a>        <span class="kw">for </span>path <span class="kw">in </span>[
-<a href=#4721 id=4721 data-nosnippet>4721</a>            session_dir.clone(),
-<a href=#4722 id=4722 data-nosnippet>4722</a>            session_dir.join(<span class="string">"events.jsonl"</span>),
-<a href=#4723 id=4723 data-nosnippet>4723</a>            session_dir.join(SESSION_META_FILE),
-<a href=#4724 id=4724 data-nosnippet>4724</a>            owner_lock_path(<span class="kw-2">&amp;</span>session_dir),
-<a href=#4725 id=4725 data-nosnippet>4725</a>        ] {
-<a href=#4726 id=4726 data-nosnippet>4726</a>            cookie_agent_models::secure_store::verify_windows_private_creation(<span class="kw-2">&amp;</span>path)
-<a href=#4727 id=4727 data-nosnippet>4727</a>                .unwrap_or_else(|error| {
-<a href=#4728 id=4728 data-nosnippet>4728</a>                    <span class="macro">panic!</span>(<span class="string">"private ACL validation failed for {path:?}: {error}"</span>)
-<a href=#4729 id=4729 data-nosnippet>4729</a>                });
-<a href=#4730 id=4730 data-nosnippet>4730</a>        }
-<a href=#4731 id=4731 data-nosnippet>4731</a>    }
-<a href=#4732 id=4732 data-nosnippet>4732</a>}
+<a href=#4607 id=4607 data-nosnippet>4607</a><span class="attr">#[cfg(all(test, windows))]
+<a href=#4608 id=4608 data-nosnippet>4608</a></span><span class="kw">mod </span>windows_tests {
+<a href=#4609 id=4609 data-nosnippet>4609</a>    <span class="kw">use </span>cookie_agent_protocol::{
+<a href=#4610 id=4610 data-nosnippet>4610</a>        AgentMode, AgentRevision, CatalogRevision, ClientRunId, CwdIdentity, EventPayload,
+<a href=#4611 id=4611 data-nosnippet>4611</a>        ModelRevision, ProviderStateRevision, RecipeRegistryRevision, RunId, RuntimeRevision,
+<a href=#4612 id=4612 data-nosnippet>4612</a>        SessionId, SessionOrigin,
+<a href=#4613 id=4613 data-nosnippet>4613</a>    };
+<a href=#4614 id=4614 data-nosnippet>4614</a>
+<a href=#4615 id=4615 data-nosnippet>4615</a>    <span class="kw">use </span><span class="kw">crate</span>::ownership::owner_lock_path;
+<a href=#4616 id=4616 data-nosnippet>4616</a>
+<a href=#4617 id=4617 data-nosnippet>4617</a>    <span class="kw">use super</span>::{LAYOUT_MARKER_FILE, SESSION_META_FILE, SESSIONS_ROOT_DIR, SessionStore};
+<a href=#4618 id=4618 data-nosnippet>4618</a>
+<a href=#4619 id=4619 data-nosnippet>4619</a>    <span class="kw">fn </span>revision(label: char) -&gt; String {
+<a href=#4620 id=4620 data-nosnippet>4620</a>        <span class="macro">format!</span>(<span class="string">"sha256:{}"</span>, label.to_string().repeat(<span class="number">64</span>))
+<a href=#4621 id=4621 data-nosnippet>4621</a>    }
+<a href=#4622 id=4622 data-nosnippet>4622</a>
+<a href=#4623 id=4623 data-nosnippet>4623</a>    <span class="attr">#[test]
+<a href=#4624 id=4624 data-nosnippet>4624</a>    </span><span class="kw">fn </span>windows_session_store_applies_private_acls_before_use() {
+<a href=#4625 id=4625 data-nosnippet>4625</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
+<a href=#4626 id=4626 data-nosnippet>4626</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
+<a href=#4627 id=4627 data-nosnippet>4627</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
+<a href=#4628 id=4628 data-nosnippet>4628</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
+<a href=#4629 id=4629 data-nosnippet>4629</a>        <span class="kw">let </span>store = SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).unwrap_or_else(|error| {
+<a href=#4630 id=4630 data-nosnippet>4630</a>            <span class="macro">panic!</span>(<span class="string">"Windows session store open failed for data={data:?}, cwd={cwd:?}: {error:?}"</span>)
+<a href=#4631 id=4631 data-nosnippet>4631</a>        });
+<a href=#4632 id=4632 data-nosnippet>4632</a>        <span class="kw">let </span>sessions_root = store.sessions_dir_path();
+<a href=#4633 id=4633 data-nosnippet>4633</a>        <span class="kw">for </span>path <span class="kw">in </span>[
+<a href=#4634 id=4634 data-nosnippet>4634</a>            sessions_root.to_owned(),
+<a href=#4635 id=4635 data-nosnippet>4635</a>            sessions_root.join(LAYOUT_MARKER_FILE),
+<a href=#4636 id=4636 data-nosnippet>4636</a>        ] {
+<a href=#4637 id=4637 data-nosnippet>4637</a>            cookie_agent_models::secure_store::verify_windows_private_creation(<span class="kw-2">&amp;</span>path)
+<a href=#4638 id=4638 data-nosnippet>4638</a>                .unwrap_or_else(|error| {
+<a href=#4639 id=4639 data-nosnippet>4639</a>                    <span class="macro">panic!</span>(<span class="string">"private ACL validation failed for {path:?}: {error:?}"</span>)
+<a href=#4640 id=4640 data-nosnippet>4640</a>                });
+<a href=#4641 id=4641 data-nosnippet>4641</a>        }
+<a href=#4642 id=4642 data-nosnippet>4642</a>    }
+<a href=#4643 id=4643 data-nosnippet>4643</a>
+<a href=#4644 id=4644 data-nosnippet>4644</a>    <span class="attr">#[test]
+<a href=#4645 id=4645 data-nosnippet>4645</a>    </span><span class="kw">fn </span>windows_session_store_uses_preexisting_untrusted_sessions_acl() {
+<a href=#4646 id=4646 data-nosnippet>4646</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
+<a href=#4647 id=4647 data-nosnippet>4647</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
+<a href=#4648 id=4648 data-nosnippet>4648</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
+<a href=#4649 id=4649 data-nosnippet>4649</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
+<a href=#4650 id=4650 data-nosnippet>4650</a>        std::fs::create_dir_all(data.join(SESSIONS_ROOT_DIR)).expect(<span class="string">"ordinary sessions folder"</span>);
+<a href=#4651 id=4651 data-nosnippet>4651</a>        SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).expect(<span class="string">"ordinary existing sessions folder"</span>);
+<a href=#4652 id=4652 data-nosnippet>4652</a>    }
+<a href=#4653 id=4653 data-nosnippet>4653</a>
+<a href=#4654 id=4654 data-nosnippet>4654</a>    <span class="attr">#[test]
+<a href=#4655 id=4655 data-nosnippet>4655</a>    </span><span class="kw">fn </span>windows_buffered_session_persists_private_files_before_writing() {
+<a href=#4656 id=4656 data-nosnippet>4656</a>        <span class="kw">let </span>temporary = tempfile::tempdir().expect(<span class="string">"temporary root"</span>);
+<a href=#4657 id=4657 data-nosnippet>4657</a>        <span class="kw">let </span>cwd = temporary.path().join(<span class="string">"workspace"</span>);
+<a href=#4658 id=4658 data-nosnippet>4658</a>        std::fs::create_dir(<span class="kw-2">&amp;</span>cwd).expect(<span class="string">"workspace"</span>);
+<a href=#4659 id=4659 data-nosnippet>4659</a>        <span class="kw">let </span>data = temporary.path().join(<span class="string">"data"</span>);
+<a href=#4660 id=4660 data-nosnippet>4660</a>        <span class="kw">let </span>store = SessionStore::open(<span class="kw-2">&amp;</span>data, <span class="kw-2">&amp;</span>cwd).expect(<span class="string">"session store"</span>);
+<a href=#4661 id=4661 data-nosnippet>4661</a>        <span class="kw">let </span>session_id = SessionId::new_v7();
+<a href=#4662 id=4662 data-nosnippet>4662</a>        <span class="kw">let </span>agent = <span class="kw">crate</span>::test_support::agent_snapshot(<span class="string">"test"</span>, AgentMode::Primary);
+<a href=#4663 id=4663 data-nosnippet>4663</a>        <span class="kw">let </span>selection = <span class="kw">crate</span>::test_support::run_selection(<span class="string">"test"</span>);
+<a href=#4664 id=4664 data-nosnippet>4664</a>        <span class="kw">let </span>binding = agent.fallback_chain[<span class="number">0</span>].decode().expect(<span class="string">"test binding"</span>);
+<a href=#4665 id=4665 data-nosnippet>4665</a>        <span class="kw">let </span>runtime_revision = RuntimeRevision::new(revision(<span class="string">'1'</span>)).unwrap();
+<a href=#4666 id=4666 data-nosnippet>4666</a>        <span class="kw">let </span>catalog_revision = CatalogRevision::new(revision(<span class="string">'2'</span>)).unwrap();
+<a href=#4667 id=4667 data-nosnippet>4667</a>        <span class="kw">let </span>provider_state_revision = ProviderStateRevision::new(revision(<span class="string">'3'</span>)).unwrap();
+<a href=#4668 id=4668 data-nosnippet>4668</a>        <span class="kw">let </span>model_revision = ModelRevision::new(revision(<span class="string">'4'</span>)).unwrap();
+<a href=#4669 id=4669 data-nosnippet>4669</a>        <span class="kw">let </span>agent_revision = AgentRevision::new(revision(<span class="string">'5'</span>)).unwrap();
+<a href=#4670 id=4670 data-nosnippet>4670</a>        <span class="kw">let </span>recipe_registry_revision = RecipeRegistryRevision::new(revision(<span class="string">'6'</span>)).unwrap();
+<a href=#4671 id=4671 data-nosnippet>4671</a>        store
+<a href=#4672 id=4672 data-nosnippet>4672</a>            .create(
+<a href=#4673 id=4673 data-nosnippet>4673</a>                session_id,
+<a href=#4674 id=4674 data-nosnippet>4674</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
+<a href=#4675 id=4675 data-nosnippet>4675</a>                EventPayload::SessionCreated {
+<a href=#4676 id=4676 data-nosnippet>4676</a>                    history_format: cookie_agent_protocol::HISTORY_FORMAT,
+<a href=#4677 id=4677 data-nosnippet>4677</a>                    short_id: <span class="string">"test_00000000"</span>.into(),
+<a href=#4678 id=4678 data-nosnippet>4678</a>                    origin: SessionOrigin::Root,
+<a href=#4679 id=4679 data-nosnippet>4679</a>                    cwd_identity: CwdIdentity::new(<span class="string">"workspace:test"</span>).unwrap(),
+<a href=#4680 id=4680 data-nosnippet>4680</a>                    creation_selection: selection.clone(),
+<a href=#4681 id=4681 data-nosnippet>4681</a>                    creation_agent: Box::new(agent.clone()),
+<a href=#4682 id=4682 data-nosnippet>4682</a>                    cron: <span class="prelude-val">None</span>,
+<a href=#4683 id=4683 data-nosnippet>4683</a>                    webhook: <span class="prelude-val">None</span>,
+<a href=#4684 id=4684 data-nosnippet>4684</a>                    revisions: cookie_agent_protocol::RuntimeRevisions {
+<a href=#4685 id=4685 data-nosnippet>4685</a>                        runtime_revision: runtime_revision.clone(),
+<a href=#4686 id=4686 data-nosnippet>4686</a>                        catalog_revision: catalog_revision.clone(),
+<a href=#4687 id=4687 data-nosnippet>4687</a>                        provider_state_revision: provider_state_revision.clone(),
+<a href=#4688 id=4688 data-nosnippet>4688</a>                        model_revision: model_revision.clone(),
+<a href=#4689 id=4689 data-nosnippet>4689</a>                        agent_revision: agent_revision.clone(),
+<a href=#4690 id=4690 data-nosnippet>4690</a>                        recipe_registry_revision: recipe_registry_revision.clone(),
+<a href=#4691 id=4691 data-nosnippet>4691</a>                        manifest_revision: binding.manifest_revision.clone(),
+<a href=#4692 id=4692 data-nosnippet>4692</a>                    },
+<a href=#4693 id=4693 data-nosnippet>4693</a>                },
+<a href=#4694 id=4694 data-nosnippet>4694</a>            )
+<a href=#4695 id=4695 data-nosnippet>4695</a>            .expect(<span class="string">"buffered session"</span>);
+<a href=#4696 id=4696 data-nosnippet>4696</a>        <span class="kw">let </span>run_id = RunId::new_v7();
+<a href=#4697 id=4697 data-nosnippet>4697</a>        store
+<a href=#4698 id=4698 data-nosnippet>4698</a>            .append(
+<a href=#4699 id=4699 data-nosnippet>4699</a>                session_id,
+<a href=#4700 id=4700 data-nosnippet>4700</a>                <span class="prelude-val">Some</span>(run_id),
+<a href=#4701 id=4701 data-nosnippet>4701</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
+<a href=#4702 id=4702 data-nosnippet>4702</a>                EventPayload::RunStarted {
+<a href=#4703 id=4703 data-nosnippet>4703</a>                    client_run_id: ClientRunId::new(<span class="string">"windows-buffered-session"</span>).unwrap(),
+<a href=#4704 id=4704 data-nosnippet>4704</a>                    selection,
+<a href=#4705 id=4705 data-nosnippet>4705</a>                    agent: Box::new(agent),
+<a href=#4706 id=4706 data-nosnippet>4706</a>                    revisions: <span class="prelude-val">Some</span>(cookie_agent_protocol::RuntimeRevisions {
+<a href=#4707 id=4707 data-nosnippet>4707</a>                        runtime_revision,
+<a href=#4708 id=4708 data-nosnippet>4708</a>                        catalog_revision,
+<a href=#4709 id=4709 data-nosnippet>4709</a>                        provider_state_revision,
+<a href=#4710 id=4710 data-nosnippet>4710</a>                        model_revision,
+<a href=#4711 id=4711 data-nosnippet>4711</a>                        agent_revision,
+<a href=#4712 id=4712 data-nosnippet>4712</a>                        recipe_registry_revision,
+<a href=#4713 id=4713 data-nosnippet>4713</a>                        manifest_revision: binding.manifest_revision.clone(),
+<a href=#4714 id=4714 data-nosnippet>4714</a>                    }),
+<a href=#4715 id=4715 data-nosnippet>4715</a>                    internal_agents: <span class="kw">crate</span>::test_support::internal_agent_definitions(),
+<a href=#4716 id=4716 data-nosnippet>4716</a>                    input_through_seq: <span class="number">1</span>,
+<a href=#4717 id=4717 data-nosnippet>4717</a>                },
+<a href=#4718 id=4718 data-nosnippet>4718</a>            )
+<a href=#4719 id=4719 data-nosnippet>4719</a>            .expect(<span class="string">"start buffered run"</span>);
+<a href=#4720 id=4720 data-nosnippet>4720</a>        store
+<a href=#4721 id=4721 data-nosnippet>4721</a>            .append(
+<a href=#4722 id=4722 data-nosnippet>4722</a>                session_id,
+<a href=#4723 id=4723 data-nosnippet>4723</a>                <span class="prelude-val">Some</span>(run_id),
+<a href=#4724 id=4724 data-nosnippet>4724</a>                cookie_agent_protocol::EventOrigin::new(<span class="string">"engine:test"</span>).unwrap(),
+<a href=#4725 id=4725 data-nosnippet>4725</a>                EventPayload::UserInputSubmitted {
+<a href=#4726 id=4726 data-nosnippet>4726</a>                    content: <span class="string">"persist me"</span>.into(),
+<a href=#4727 id=4727 data-nosnippet>4727</a>                },
+<a href=#4728 id=4728 data-nosnippet>4728</a>            )
+<a href=#4729 id=4729 data-nosnippet>4729</a>            .expect(<span class="string">"persist first input"</span>);
+<a href=#4730 id=4730 data-nosnippet>4730</a>
+<a href=#4731 id=4731 data-nosnippet>4731</a>        <span class="kw">let </span>session_dir = store.root_dir(session_id);
+<a href=#4732 id=4732 data-nosnippet>4732</a>        <span class="kw">for </span>path <span class="kw">in </span>[
+<a href=#4733 id=4733 data-nosnippet>4733</a>            session_dir.clone(),
+<a href=#4734 id=4734 data-nosnippet>4734</a>            session_dir.join(<span class="string">"events.jsonl"</span>),
+<a href=#4735 id=4735 data-nosnippet>4735</a>            session_dir.join(SESSION_META_FILE),
+<a href=#4736 id=4736 data-nosnippet>4736</a>            owner_lock_path(<span class="kw-2">&amp;</span>session_dir),
+<a href=#4737 id=4737 data-nosnippet>4737</a>        ] {
+<a href=#4738 id=4738 data-nosnippet>4738</a>            cookie_agent_models::secure_store::verify_windows_private_creation(<span class="kw-2">&amp;</span>path)
+<a href=#4739 id=4739 data-nosnippet>4739</a>                .unwrap_or_else(|error| {
+<a href=#4740 id=4740 data-nosnippet>4740</a>                    <span class="macro">panic!</span>(<span class="string">"private ACL validation failed for {path:?}: {error}"</span>)
+<a href=#4741 id=4741 data-nosnippet>4741</a>                });
+<a href=#4742 id=4742 data-nosnippet>4742</a>        }
+<a href=#4743 id=4743 data-nosnippet>4743</a>    }
+<a href=#4744 id=4744 data-nosnippet>4744</a>}
 </code></pre></div></section></main></body></html>
