@@ -5933,7 +5933,14 @@ the additive rules below.</p>
   Older writers cannot adopt a format-6 log to append events. This does not
   make concurrent mixed-version access safe: <a href="../../sessions/#history-formats">stop all older writers before
   converting a shared store</a>. The event
-  and protocol shapes are unchanged.</p>
+  and protocol shapes are unchanged.
+- <strong>7</strong> stores goal requirements with statuses, not boolean checklist items.
+  The converter changes <code>goal_checklist_revised.items</code> to <code>requirements</code>,
+  maps <code>finished: true</code> to <code>completed</code> and <code>false</code> to <code>pending</code>, and adds
+  empty requirements and <code>introduced: false</code> to old activations. Recorded
+  transitions, model conversations, and event timestamps stay unchanged.
+  When an owned format-6 tree is converted, its artifact ownership byte
+  positions are rebuilt under the tree's lock before resealing.</p>
 <p><code>crates/engine/tests/fixtures/history/&lt;format&gt;/</code> holds session trees recorded
 from scripted runs against fake model providers, with snapshots of what the
 recording build read from them: every session's metadata, usage, events as
@@ -6351,17 +6358,17 @@ even before its first model request.</p>
 <tbody>
 <tr>
 <td><code>goal_activated</code></td>
-<td><code>goal_id</code>, <code>objective</code>, <code>revision</code></td>
+<td><code>goal_id</code>, <code>objective</code>, <code>requirements</code>, <code>introduced</code>, <code>revision</code>; optional <code>selection</code></td>
 <td>Runless allowed</td>
 </tr>
 <tr>
 <td><code>goal_checklist_revised</code></td>
-<td><code>goal_id</code>, <code>items</code>, <code>revision</code></td>
+<td><code>goal_id</code>, <code>requirements</code>, <code>revision</code></td>
 <td>Runless allowed</td>
 </tr>
 <tr>
 <td><code>goal_lifecycle_changed</code></td>
-<td><code>goal_id</code>, <code>status</code>, <code>revision</code></td>
+<td><code>goal_id</code>, <code>status</code>, <code>revision</code>; optional <code>requirements</code>, <code>reason</code>, <code>selection</code> (resume only)</td>
 <td>Runless allowed</td>
 </tr>
 <tr>
@@ -6396,26 +6403,26 @@ even before its first model request.</p>
 </tr>
 </tbody>
 </table>
-<p><code>GoalId</code> and <code>ProducerMessageId</code> are durable UUID identities. <code>GoalItem</code> contains
-only <code>description</code> and <code>finished</code>, with no item ID. Writer validation rejects blank
-objectives/descriptions. Revision is an engine-owned <code>u64</code>, including zero;
-strictly increasing revisions, overflow rejection, matching goal identity, and
-lifecycle transitions are enforced by the engine projection. Model updates replace
-the entire ordered checklist through the session actor: the last accepted update
-wins for the current/latest session goal at actor acceptance, without a
-model-supplied <code>goal_id</code>, <code>expected_revision</code>, or lost-update protection. An older
-run's update can intentionally affect a newly activated active or paused goal;
-updates reject if the current goal is absent or terminal. The engine records the
-selected goal's ID and revision in durable events. User lifecycle RPC controls
-retain <code>SessionGoalLifecycleParams.goal_id</code> and <code>expected_revision</code>, including
-stale-identity and stale-revision rejection. Empty checklist revisions
-preserve the active/paused lifecycle. Completion requires nonempty all-finished
-items, including while paused.</p>
-<p>The session projection folds the goal events too: while the goal is active,
-<code>SessionMeta.waiting_on</code> lists <code>goal</code> (client protocol 1.9.0), so a rebuilt
-metadata cache keeps it. An event the goal projection rejects changes nothing
-there either.</p>
-<p>A stored checklist item carrying an <code>id</code> does not decode.</p>
+<p><code>GoalId</code> and <code>ProducerMessageId</code> are durable UUID identities. A <code>GoalItem</code>
+contains only a nonblank <code>description</code> and <code>status</code>: <code>pending</code>, <code>in_progress</code>,
+or <code>completed</code>. An unknown status is unmet. Unknown members are ignored by
+readers and refused by commands. Each accepted goal mutation advances the
+engine-owned revision and sets <code>updated_at</code> from the event timestamp;
+<code>started_at</code> comes from activation. An activation with <code>introduced: true</code>
+records that the model already received the start text as a tool result.
+Otherwise a committed model input covering the first reminder records the
+introduction. Queuing, claiming, or discarding a reminder does not.</p>
+<p>A checklist revision replaces the ordered list without changing lifecycle.
+A lifecycle event can carry a replacement and a reason with <code>completed</code> or
+<code>blocked</code>; the entire event folds or none of it does. Completion requires a
+nonempty list whose requirements are all completed, and new completions and
+blockers require a nonblank reason. A blocked goal can be resumed with its
+blocker reason as context, or cancelled. Only active goals accept new model
+updates; converted history can still contain checklist revisions or
+completions while paused, and completions without a reason.</p>
+<p>While the goal is active, <code>SessionMeta.waiting_on</code> lists <code>goal</code> (client
+protocol 1.9.0), so a rebuilt metadata cache keeps it. An event the goal
+projection rejects changes nothing there either.</p>
 <p><code>ProducerOwner</code> is tagged by <code>type</code>: <code>external { source, name }</code> (a plugin's
 or a runtime's named producer),
 <code>delegation { invocation_id }</code>, <code>goal { goal_id }</code>,

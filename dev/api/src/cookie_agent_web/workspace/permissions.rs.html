@@ -124,171 +124,170 @@
 <a href=#124 id=124 data-nosnippet>124</a>            <span class="kw">return</span>;
 <a href=#125 id=125 data-nosnippet>125</a>        };
 <a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">if </span><span class="self">self</span>.new_session.get_untracked()
-<a href=#127 id=127 data-nosnippet>127</a>            || !<span class="self">self</span>.supports_permission_suggestions.get_untracked()
-<a href=#128 id=128 data-nosnippet>128</a>            || !<span class="self">self</span>.configurable()
-<a href=#129 id=129 data-nosnippet>129</a>            || <span class="self">self
-<a href=#130 id=130 data-nosnippet>130</a>                </span>.suggestion_writes
-<a href=#131 id=131 data-nosnippet>131</a>                .with_untracked(|writes| writes.contains(<span class="kw-2">&amp;</span>session))
-<a href=#132 id=132 data-nosnippet>132</a>        {
-<a href=#133 id=133 data-nosnippet>133</a>            <span class="kw">return</span>;
-<a href=#134 id=134 data-nosnippet>134</a>        }
-<a href=#135 id=135 data-nosnippet>135</a>        edit(<span class="kw-2">&amp;mut </span>suggestions);
-<a href=#136 id=136 data-nosnippet>136</a>        <span class="self">self</span>.suggestion_writes.update(|writes| {
-<a href=#137 id=137 data-nosnippet>137</a>            writes.insert(session);
-<a href=#138 id=138 data-nosnippet>138</a>        });
-<a href=#139 id=139 data-nosnippet>139</a>        spawn_local(<span class="kw">async move </span>{
-<a href=#140 id=140 data-nosnippet>140</a>            <span class="kw">let </span>result = client
-<a href=#141 id=141 data-nosnippet>141</a>                .set_session_permission_suggestions(SessionPermissionSuggestionsSetParams {
-<a href=#142 id=142 data-nosnippet>142</a>                    session,
-<a href=#143 id=143 data-nosnippet>143</a>                    suggestions,
-<a href=#144 id=144 data-nosnippet>144</a>                })
-<a href=#145 id=145 data-nosnippet>145</a>                .<span class="kw">await</span>;
-<a href=#146 id=146 data-nosnippet>146</a>            <span class="kw">let </span>still_viewed = <span class="self">self</span>.panel.get_untracked() == <span class="prelude-val">Some</span>(Panel::Permissions)
-<a href=#147 id=147 data-nosnippet>147</a>                &amp;&amp; <span class="self">self</span>.selected.get_untracked() == <span class="prelude-val">Some</span>(session);
-<a href=#148 id=148 data-nosnippet>148</a>            <span class="kw">match </span>result {
-<a href=#149 id=149 data-nosnippet>149</a>                <span class="prelude-val">Ok</span>(result) <span class="kw">if </span>still_viewed =&gt; {
-<a href=#150 id=150 data-nosnippet>150</a>                    <span class="comment">// Use the returned list before unlocking the controls,
-<a href=#151 id=151 data-nosnippet>151</a>                    // so a quick second edit starts from the saved state.
-<a href=#152 id=152 data-nosnippet>152</a>                    </span><span class="self">self</span>.permission_suggestions
-<a href=#153 id=153 data-nosnippet>153</a>                        .set(<span class="prelude-val">Some</span>(<span class="prelude-val">Ok</span>(result.suggestions)));
-<a href=#154 id=154 data-nosnippet>154</a>                }
-<a href=#155 id=155 data-nosnippet>155</a>                <span class="prelude-val">Ok</span>(<span class="kw">_</span>) =&gt; {}
-<a href=#156 id=156 data-nosnippet>156</a>                <span class="prelude-val">Err</span>(error) =&gt; <span class="self">self</span>.status.set(<span class="macro">format!</span>(
-<a href=#157 id=157 data-nosnippet>157</a>                    <span class="string">"suggestions not saved: {}"</span>,
-<a href=#158 id=158 data-nosnippet>158</a>                    <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error)
-<a href=#159 id=159 data-nosnippet>159</a>                )),
-<a href=#160 id=160 data-nosnippet>160</a>            }
-<a href=#161 id=161 data-nosnippet>161</a>            <span class="self">self</span>.suggestion_writes.update(|writes| {
-<a href=#162 id=162 data-nosnippet>162</a>                writes.remove(<span class="kw-2">&amp;</span>session);
-<a href=#163 id=163 data-nosnippet>163</a>            });
-<a href=#164 id=164 data-nosnippet>164</a>            <span class="comment">// Supersede any in-flight read and pick up concurrent changes.
-<a href=#165 id=165 data-nosnippet>165</a>            </span><span class="kw">if </span>still_viewed {
-<a href=#166 id=166 data-nosnippet>166</a>                <span class="self">self</span>.load_permissions();
-<a href=#167 id=167 data-nosnippet>167</a>            }
-<a href=#168 id=168 data-nosnippet>168</a>        });
-<a href=#169 id=169 data-nosnippet>169</a>    }
-<a href=#170 id=170 data-nosnippet>170</a>
-<a href=#171 id=171 data-nosnippet>171</a>    <span class="doccomment">/// Sets `effect` for `action` (on `runtime` alone when given) on
-<a href=#172 id=172 data-nosnippet>172</a>    /// `resource`: a session override, or a draft rule. Editing a rule
-<a href=#173 id=173 data-nosnippet>173</a>    /// that changed its key or pattern, `replacing` names the old one,
-<a href=#174 id=174 data-nosnippet>174</a>    /// which the new rule replaces.
-<a href=#175 id=175 data-nosnippet>175</a>    </span><span class="kw">pub fn </span>set_permission(
-<a href=#176 id=176 data-nosnippet>176</a>        <span class="self">self</span>,
-<a href=#177 id=177 data-nosnippet>177</a>        action: PermissionAction,
-<a href=#178 id=178 data-nosnippet>178</a>        runtime: <span class="prelude-ty">Option</span>&lt;RuntimeId&gt;,
-<a href=#179 id=179 data-nosnippet>179</a>        resource: <span class="kw-2">&amp;</span>str,
-<a href=#180 id=180 data-nosnippet>180</a>        effect: PermissionEffect,
-<a href=#181 id=181 data-nosnippet>181</a>        replacing: <span class="prelude-ty">Option</span>&lt;RuleRef&gt;,
-<a href=#182 id=182 data-nosnippet>182</a>    ) {
-<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span><span class="prelude-val">Ok</span>(resource) = WildcardPattern::new(resource.trim()) <span class="kw">else </span>{
-<a href=#184 id=184 data-nosnippet>184</a>            <span class="self">self</span>.status
-<a href=#185 id=185 data-nosnippet>185</a>                .set(<span class="string">"a pattern must be a non-empty wildcard pattern"</span>.into());
-<a href=#186 id=186 data-nosnippet>186</a>            <span class="kw">return</span>;
-<a href=#187 id=187 data-nosnippet>187</a>        };
-<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw">let </span>replacing = replacing.filter(|old| {
-<a href=#189 id=189 data-nosnippet>189</a>            old.action != action || old.runtime != runtime || old.resource != resource
-<a href=#190 id=190 data-nosnippet>190</a>        });
-<a href=#191 id=191 data-nosnippet>191</a>        <span class="kw">if </span><span class="self">self</span>.new_session.get_untracked() {
-<a href=#192 id=192 data-nosnippet>192</a>            <span class="self">self</span>.draft_rules.update(|rules| {
-<a href=#193 id=193 data-nosnippet>193</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(old) = <span class="kw-2">&amp;</span>replacing {
-<a href=#194 id=194 data-nosnippet>194</a>                    remove_draft_rule(rules, <span class="kw-2">&amp;</span>old.action, old.runtime.as_ref(), <span class="kw-2">&amp;</span>old.resource);
-<a href=#195 id=195 data-nosnippet>195</a>                }
-<a href=#196 id=196 data-nosnippet>196</a>                set_draft_rule(
-<a href=#197 id=197 data-nosnippet>197</a>                    rules,
-<a href=#198 id=198 data-nosnippet>198</a>                    PermissionRule {
-<a href=#199 id=199 data-nosnippet>199</a>                        runtime,
-<a href=#200 id=200 data-nosnippet>200</a>                        action,
-<a href=#201 id=201 data-nosnippet>201</a>                        resource,
-<a href=#202 id=202 data-nosnippet>202</a>                        effect,
-<a href=#203 id=203 data-nosnippet>203</a>                    },
-<a href=#204 id=204 data-nosnippet>204</a>                );
-<a href=#205 id=205 data-nosnippet>205</a>            });
-<a href=#206 id=206 data-nosnippet>206</a>            <span class="self">self</span>.load_permissions();
-<a href=#207 id=207 data-nosnippet>207</a>            <span class="kw">return</span>;
-<a href=#208 id=208 data-nosnippet>208</a>        }
-<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">let </span>(<span class="prelude-val">Some</span>(client), <span class="prelude-val">Some</span>(session_id)) = (<span class="self">self</span>.client(), <span class="self">self</span>.selected.get_untracked())
-<a href=#210 id=210 data-nosnippet>210</a>        <span class="kw">else </span>{
-<a href=#211 id=211 data-nosnippet>211</a>            <span class="kw">return</span>;
-<a href=#212 id=212 data-nosnippet>212</a>        };
-<a href=#213 id=213 data-nosnippet>213</a>        <span class="kw">if </span>!<span class="self">self</span>.configurable() {
-<a href=#214 id=214 data-nosnippet>214</a>            <span class="self">self</span>.status
-<a href=#215 id=215 data-nosnippet>215</a>                .set(<span class="string">"cannot change permissions of a read-only session"</span>.into());
-<a href=#216 id=216 data-nosnippet>216</a>            <span class="kw">return</span>;
-<a href=#217 id=217 data-nosnippet>217</a>        }
-<a href=#218 id=218 data-nosnippet>218</a>        <span class="kw">let </span>request = <span class="self">self</span>.next_permission_request();
-<a href=#219 id=219 data-nosnippet>219</a>        spawn_local(<span class="kw">async move </span>{
-<a href=#220 id=220 data-nosnippet>220</a>            <span class="kw">let </span><span class="kw-2">mut </span>result = client
-<a href=#221 id=221 data-nosnippet>221</a>                .set_session_permission(SessionPermissionSetParams {
-<a href=#222 id=222 data-nosnippet>222</a>                    session: session_id,
-<a href=#223 id=223 data-nosnippet>223</a>                    action,
-<a href=#224 id=224 data-nosnippet>224</a>                    runtime,
-<a href=#225 id=225 data-nosnippet>225</a>                    resource,
-<a href=#226 id=226 data-nosnippet>226</a>                    effect,
-<a href=#227 id=227 data-nosnippet>227</a>                })
-<a href=#228 id=228 data-nosnippet>228</a>                .<span class="kw">await</span>;
-<a href=#229 id=229 data-nosnippet>229</a>            <span class="kw">if let </span>(<span class="prelude-val">Ok</span>(<span class="kw">_</span>), <span class="prelude-val">Some</span>(old)) = (<span class="kw-2">&amp;</span>result, replacing) {
-<a href=#230 id=230 data-nosnippet>230</a>                result = client
-<a href=#231 id=231 data-nosnippet>231</a>                    .clear_session_permission(SessionPermissionClearParams {
-<a href=#232 id=232 data-nosnippet>232</a>                        session: session_id,
-<a href=#233 id=233 data-nosnippet>233</a>                        action: old.action,
-<a href=#234 id=234 data-nosnippet>234</a>                        runtime: old.runtime,
-<a href=#235 id=235 data-nosnippet>235</a>                        resource: old.resource,
-<a href=#236 id=236 data-nosnippet>236</a>                    })
-<a href=#237 id=237 data-nosnippet>237</a>                    .<span class="kw">await</span>;
-<a href=#238 id=238 data-nosnippet>238</a>            }
-<a href=#239 id=239 data-nosnippet>239</a>            <span class="kw">let </span>result = result
-<a href=#240 id=240 data-nosnippet>240</a>                .map(|result| result.permissions)
-<a href=#241 id=241 data-nosnippet>241</a>                .map_err(|error| <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error));
-<a href=#242 id=242 data-nosnippet>242</a>            <span class="self">self</span>.install_permissions(request, result);
-<a href=#243 id=243 data-nosnippet>243</a>        });
-<a href=#244 id=244 data-nosnippet>244</a>    }
-<a href=#245 id=245 data-nosnippet>245</a>
-<a href=#246 id=246 data-nosnippet>246</a>    <span class="doccomment">/// Removes the session override (or draft rule) `rule`.
-<a href=#247 id=247 data-nosnippet>247</a>    </span><span class="kw">pub fn </span>clear_permission(<span class="self">self</span>, rule: RuleRef) {
-<a href=#248 id=248 data-nosnippet>248</a>        <span class="kw">if </span><span class="self">self</span>.new_session.get_untracked() {
-<a href=#249 id=249 data-nosnippet>249</a>            <span class="self">self</span>.draft_rules.update(|rules| {
-<a href=#250 id=250 data-nosnippet>250</a>                remove_draft_rule(rules, <span class="kw-2">&amp;</span>rule.action, rule.runtime.as_ref(), <span class="kw-2">&amp;</span>rule.resource);
-<a href=#251 id=251 data-nosnippet>251</a>            });
-<a href=#252 id=252 data-nosnippet>252</a>            <span class="self">self</span>.load_permissions();
-<a href=#253 id=253 data-nosnippet>253</a>            <span class="kw">return</span>;
-<a href=#254 id=254 data-nosnippet>254</a>        }
-<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">let </span>(<span class="prelude-val">Some</span>(client), <span class="prelude-val">Some</span>(session_id)) = (<span class="self">self</span>.client(), <span class="self">self</span>.selected.get_untracked())
-<a href=#256 id=256 data-nosnippet>256</a>        <span class="kw">else </span>{
-<a href=#257 id=257 data-nosnippet>257</a>            <span class="kw">return</span>;
-<a href=#258 id=258 data-nosnippet>258</a>        };
-<a href=#259 id=259 data-nosnippet>259</a>        <span class="kw">let </span>request = <span class="self">self</span>.next_permission_request();
-<a href=#260 id=260 data-nosnippet>260</a>        spawn_local(<span class="kw">async move </span>{
-<a href=#261 id=261 data-nosnippet>261</a>            <span class="kw">let </span>result = client
-<a href=#262 id=262 data-nosnippet>262</a>                .clear_session_permission(SessionPermissionClearParams {
-<a href=#263 id=263 data-nosnippet>263</a>                    session: session_id,
-<a href=#264 id=264 data-nosnippet>264</a>                    action: rule.action,
-<a href=#265 id=265 data-nosnippet>265</a>                    runtime: rule.runtime,
-<a href=#266 id=266 data-nosnippet>266</a>                    resource: rule.resource,
-<a href=#267 id=267 data-nosnippet>267</a>                })
-<a href=#268 id=268 data-nosnippet>268</a>                .<span class="kw">await
-<a href=#269 id=269 data-nosnippet>269</a>                </span>.map(|result| result.permissions)
-<a href=#270 id=270 data-nosnippet>270</a>                .map_err(|error| <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error));
-<a href=#271 id=271 data-nosnippet>271</a>            <span class="self">self</span>.install_permissions(request, result);
-<a href=#272 id=272 data-nosnippet>272</a>        });
-<a href=#273 id=273 data-nosnippet>273</a>    }
-<a href=#274 id=274 data-nosnippet>274</a>}
-<a href=#275 id=275 data-nosnippet>275</a>
-<a href=#276 id=276 data-nosnippet>276</a><span class="doccomment">/// One rule of the table, by key and pattern: `bash@labpc` on `git *`.
-<a href=#277 id=277 data-nosnippet>277</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
-<a href=#278 id=278 data-nosnippet>278</a></span><span class="kw">pub struct </span>RuleRef {
-<a href=#279 id=279 data-nosnippet>279</a>    <span class="kw">pub </span>action: PermissionAction,
-<a href=#280 id=280 data-nosnippet>280</a>    <span class="kw">pub </span>runtime: <span class="prelude-ty">Option</span>&lt;RuntimeId&gt;,
-<a href=#281 id=281 data-nosnippet>281</a>    <span class="kw">pub </span>resource: WildcardPattern,
-<a href=#282 id=282 data-nosnippet>282</a>}
-<a href=#283 id=283 data-nosnippet>283</a>
-<a href=#284 id=284 data-nosnippet>284</a><span class="kw">impl </span>RuleRef {
-<a href=#285 id=285 data-nosnippet>285</a>    <span class="doccomment">/// The rule a table row shows; none for a pattern that is not one.
-<a href=#286 id=286 data-nosnippet>286</a>    </span><span class="kw">pub fn </span>of(row: <span class="kw-2">&amp;</span>PermissionRow) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#287 id=287 data-nosnippet>287</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
-<a href=#288 id=288 data-nosnippet>288</a>            action: row.action.clone(),
-<a href=#289 id=289 data-nosnippet>289</a>            runtime: row.runtime.clone(),
-<a href=#290 id=290 data-nosnippet>290</a>            resource: WildcardPattern::new(row.resource.as_str()).ok()<span class="question-mark">?</span>,
-<a href=#291 id=291 data-nosnippet>291</a>        })
-<a href=#292 id=292 data-nosnippet>292</a>    }
-<a href=#293 id=293 data-nosnippet>293</a>}
+<a href=#127 id=127 data-nosnippet>127</a>            || !<span class="self">self</span>.configurable()
+<a href=#128 id=128 data-nosnippet>128</a>            || <span class="self">self
+<a href=#129 id=129 data-nosnippet>129</a>                </span>.suggestion_writes
+<a href=#130 id=130 data-nosnippet>130</a>                .with_untracked(|writes| writes.contains(<span class="kw-2">&amp;</span>session))
+<a href=#131 id=131 data-nosnippet>131</a>        {
+<a href=#132 id=132 data-nosnippet>132</a>            <span class="kw">return</span>;
+<a href=#133 id=133 data-nosnippet>133</a>        }
+<a href=#134 id=134 data-nosnippet>134</a>        edit(<span class="kw-2">&amp;mut </span>suggestions);
+<a href=#135 id=135 data-nosnippet>135</a>        <span class="self">self</span>.suggestion_writes.update(|writes| {
+<a href=#136 id=136 data-nosnippet>136</a>            writes.insert(session);
+<a href=#137 id=137 data-nosnippet>137</a>        });
+<a href=#138 id=138 data-nosnippet>138</a>        spawn_local(<span class="kw">async move </span>{
+<a href=#139 id=139 data-nosnippet>139</a>            <span class="kw">let </span>result = client
+<a href=#140 id=140 data-nosnippet>140</a>                .set_session_permission_suggestions(SessionPermissionSuggestionsSetParams {
+<a href=#141 id=141 data-nosnippet>141</a>                    session,
+<a href=#142 id=142 data-nosnippet>142</a>                    suggestions,
+<a href=#143 id=143 data-nosnippet>143</a>                })
+<a href=#144 id=144 data-nosnippet>144</a>                .<span class="kw">await</span>;
+<a href=#145 id=145 data-nosnippet>145</a>            <span class="kw">let </span>still_viewed = <span class="self">self</span>.panel.get_untracked() == <span class="prelude-val">Some</span>(Panel::Permissions)
+<a href=#146 id=146 data-nosnippet>146</a>                &amp;&amp; <span class="self">self</span>.selected.get_untracked() == <span class="prelude-val">Some</span>(session);
+<a href=#147 id=147 data-nosnippet>147</a>            <span class="kw">match </span>result {
+<a href=#148 id=148 data-nosnippet>148</a>                <span class="prelude-val">Ok</span>(result) <span class="kw">if </span>still_viewed =&gt; {
+<a href=#149 id=149 data-nosnippet>149</a>                    <span class="comment">// Use the returned list before unlocking the controls,
+<a href=#150 id=150 data-nosnippet>150</a>                    // so a quick second edit starts from the saved state.
+<a href=#151 id=151 data-nosnippet>151</a>                    </span><span class="self">self</span>.permission_suggestions
+<a href=#152 id=152 data-nosnippet>152</a>                        .set(<span class="prelude-val">Some</span>(<span class="prelude-val">Ok</span>(result.suggestions)));
+<a href=#153 id=153 data-nosnippet>153</a>                }
+<a href=#154 id=154 data-nosnippet>154</a>                <span class="prelude-val">Ok</span>(<span class="kw">_</span>) =&gt; {}
+<a href=#155 id=155 data-nosnippet>155</a>                <span class="prelude-val">Err</span>(error) =&gt; <span class="self">self</span>.status.set(<span class="macro">format!</span>(
+<a href=#156 id=156 data-nosnippet>156</a>                    <span class="string">"suggestions not saved: {}"</span>,
+<a href=#157 id=157 data-nosnippet>157</a>                    <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error)
+<a href=#158 id=158 data-nosnippet>158</a>                )),
+<a href=#159 id=159 data-nosnippet>159</a>            }
+<a href=#160 id=160 data-nosnippet>160</a>            <span class="self">self</span>.suggestion_writes.update(|writes| {
+<a href=#161 id=161 data-nosnippet>161</a>                writes.remove(<span class="kw-2">&amp;</span>session);
+<a href=#162 id=162 data-nosnippet>162</a>            });
+<a href=#163 id=163 data-nosnippet>163</a>            <span class="comment">// Supersede any in-flight read and pick up concurrent changes.
+<a href=#164 id=164 data-nosnippet>164</a>            </span><span class="kw">if </span>still_viewed {
+<a href=#165 id=165 data-nosnippet>165</a>                <span class="self">self</span>.load_permissions();
+<a href=#166 id=166 data-nosnippet>166</a>            }
+<a href=#167 id=167 data-nosnippet>167</a>        });
+<a href=#168 id=168 data-nosnippet>168</a>    }
+<a href=#169 id=169 data-nosnippet>169</a>
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="doccomment">/// Sets `effect` for `action` (on `runtime` alone when given) on
+<a href=#171 id=171 data-nosnippet>171</a>    /// `resource`: a session override, or a draft rule. Editing a rule
+<a href=#172 id=172 data-nosnippet>172</a>    /// that changed its key or pattern, `replacing` names the old one,
+<a href=#173 id=173 data-nosnippet>173</a>    /// which the new rule replaces.
+<a href=#174 id=174 data-nosnippet>174</a>    </span><span class="kw">pub fn </span>set_permission(
+<a href=#175 id=175 data-nosnippet>175</a>        <span class="self">self</span>,
+<a href=#176 id=176 data-nosnippet>176</a>        action: PermissionAction,
+<a href=#177 id=177 data-nosnippet>177</a>        runtime: <span class="prelude-ty">Option</span>&lt;RuntimeId&gt;,
+<a href=#178 id=178 data-nosnippet>178</a>        resource: <span class="kw-2">&amp;</span>str,
+<a href=#179 id=179 data-nosnippet>179</a>        effect: PermissionEffect,
+<a href=#180 id=180 data-nosnippet>180</a>        replacing: <span class="prelude-ty">Option</span>&lt;RuleRef&gt;,
+<a href=#181 id=181 data-nosnippet>181</a>    ) {
+<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">let </span><span class="prelude-val">Ok</span>(resource) = WildcardPattern::new(resource.trim()) <span class="kw">else </span>{
+<a href=#183 id=183 data-nosnippet>183</a>            <span class="self">self</span>.status
+<a href=#184 id=184 data-nosnippet>184</a>                .set(<span class="string">"a pattern must be a non-empty wildcard pattern"</span>.into());
+<a href=#185 id=185 data-nosnippet>185</a>            <span class="kw">return</span>;
+<a href=#186 id=186 data-nosnippet>186</a>        };
+<a href=#187 id=187 data-nosnippet>187</a>        <span class="kw">let </span>replacing = replacing.filter(|old| {
+<a href=#188 id=188 data-nosnippet>188</a>            old.action != action || old.runtime != runtime || old.resource != resource
+<a href=#189 id=189 data-nosnippet>189</a>        });
+<a href=#190 id=190 data-nosnippet>190</a>        <span class="kw">if </span><span class="self">self</span>.new_session.get_untracked() {
+<a href=#191 id=191 data-nosnippet>191</a>            <span class="self">self</span>.draft_rules.update(|rules| {
+<a href=#192 id=192 data-nosnippet>192</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(old) = <span class="kw-2">&amp;</span>replacing {
+<a href=#193 id=193 data-nosnippet>193</a>                    remove_draft_rule(rules, <span class="kw-2">&amp;</span>old.action, old.runtime.as_ref(), <span class="kw-2">&amp;</span>old.resource);
+<a href=#194 id=194 data-nosnippet>194</a>                }
+<a href=#195 id=195 data-nosnippet>195</a>                set_draft_rule(
+<a href=#196 id=196 data-nosnippet>196</a>                    rules,
+<a href=#197 id=197 data-nosnippet>197</a>                    PermissionRule {
+<a href=#198 id=198 data-nosnippet>198</a>                        runtime,
+<a href=#199 id=199 data-nosnippet>199</a>                        action,
+<a href=#200 id=200 data-nosnippet>200</a>                        resource,
+<a href=#201 id=201 data-nosnippet>201</a>                        effect,
+<a href=#202 id=202 data-nosnippet>202</a>                    },
+<a href=#203 id=203 data-nosnippet>203</a>                );
+<a href=#204 id=204 data-nosnippet>204</a>            });
+<a href=#205 id=205 data-nosnippet>205</a>            <span class="self">self</span>.load_permissions();
+<a href=#206 id=206 data-nosnippet>206</a>            <span class="kw">return</span>;
+<a href=#207 id=207 data-nosnippet>207</a>        }
+<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">let </span>(<span class="prelude-val">Some</span>(client), <span class="prelude-val">Some</span>(session_id)) = (<span class="self">self</span>.client(), <span class="self">self</span>.selected.get_untracked())
+<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">else </span>{
+<a href=#210 id=210 data-nosnippet>210</a>            <span class="kw">return</span>;
+<a href=#211 id=211 data-nosnippet>211</a>        };
+<a href=#212 id=212 data-nosnippet>212</a>        <span class="kw">if </span>!<span class="self">self</span>.configurable() {
+<a href=#213 id=213 data-nosnippet>213</a>            <span class="self">self</span>.status
+<a href=#214 id=214 data-nosnippet>214</a>                .set(<span class="string">"cannot change permissions of a read-only session"</span>.into());
+<a href=#215 id=215 data-nosnippet>215</a>            <span class="kw">return</span>;
+<a href=#216 id=216 data-nosnippet>216</a>        }
+<a href=#217 id=217 data-nosnippet>217</a>        <span class="kw">let </span>request = <span class="self">self</span>.next_permission_request();
+<a href=#218 id=218 data-nosnippet>218</a>        spawn_local(<span class="kw">async move </span>{
+<a href=#219 id=219 data-nosnippet>219</a>            <span class="kw">let </span><span class="kw-2">mut </span>result = client
+<a href=#220 id=220 data-nosnippet>220</a>                .set_session_permission(SessionPermissionSetParams {
+<a href=#221 id=221 data-nosnippet>221</a>                    session: session_id,
+<a href=#222 id=222 data-nosnippet>222</a>                    action,
+<a href=#223 id=223 data-nosnippet>223</a>                    runtime,
+<a href=#224 id=224 data-nosnippet>224</a>                    resource,
+<a href=#225 id=225 data-nosnippet>225</a>                    effect,
+<a href=#226 id=226 data-nosnippet>226</a>                })
+<a href=#227 id=227 data-nosnippet>227</a>                .<span class="kw">await</span>;
+<a href=#228 id=228 data-nosnippet>228</a>            <span class="kw">if let </span>(<span class="prelude-val">Ok</span>(<span class="kw">_</span>), <span class="prelude-val">Some</span>(old)) = (<span class="kw-2">&amp;</span>result, replacing) {
+<a href=#229 id=229 data-nosnippet>229</a>                result = client
+<a href=#230 id=230 data-nosnippet>230</a>                    .clear_session_permission(SessionPermissionClearParams {
+<a href=#231 id=231 data-nosnippet>231</a>                        session: session_id,
+<a href=#232 id=232 data-nosnippet>232</a>                        action: old.action,
+<a href=#233 id=233 data-nosnippet>233</a>                        runtime: old.runtime,
+<a href=#234 id=234 data-nosnippet>234</a>                        resource: old.resource,
+<a href=#235 id=235 data-nosnippet>235</a>                    })
+<a href=#236 id=236 data-nosnippet>236</a>                    .<span class="kw">await</span>;
+<a href=#237 id=237 data-nosnippet>237</a>            }
+<a href=#238 id=238 data-nosnippet>238</a>            <span class="kw">let </span>result = result
+<a href=#239 id=239 data-nosnippet>239</a>                .map(|result| result.permissions)
+<a href=#240 id=240 data-nosnippet>240</a>                .map_err(|error| <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error));
+<a href=#241 id=241 data-nosnippet>241</a>            <span class="self">self</span>.install_permissions(request, result);
+<a href=#242 id=242 data-nosnippet>242</a>        });
+<a href=#243 id=243 data-nosnippet>243</a>    }
+<a href=#244 id=244 data-nosnippet>244</a>
+<a href=#245 id=245 data-nosnippet>245</a>    <span class="doccomment">/// Removes the session override (or draft rule) `rule`.
+<a href=#246 id=246 data-nosnippet>246</a>    </span><span class="kw">pub fn </span>clear_permission(<span class="self">self</span>, rule: RuleRef) {
+<a href=#247 id=247 data-nosnippet>247</a>        <span class="kw">if </span><span class="self">self</span>.new_session.get_untracked() {
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="self">self</span>.draft_rules.update(|rules| {
+<a href=#249 id=249 data-nosnippet>249</a>                remove_draft_rule(rules, <span class="kw-2">&amp;</span>rule.action, rule.runtime.as_ref(), <span class="kw-2">&amp;</span>rule.resource);
+<a href=#250 id=250 data-nosnippet>250</a>            });
+<a href=#251 id=251 data-nosnippet>251</a>            <span class="self">self</span>.load_permissions();
+<a href=#252 id=252 data-nosnippet>252</a>            <span class="kw">return</span>;
+<a href=#253 id=253 data-nosnippet>253</a>        }
+<a href=#254 id=254 data-nosnippet>254</a>        <span class="kw">let </span>(<span class="prelude-val">Some</span>(client), <span class="prelude-val">Some</span>(session_id)) = (<span class="self">self</span>.client(), <span class="self">self</span>.selected.get_untracked())
+<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">else </span>{
+<a href=#256 id=256 data-nosnippet>256</a>            <span class="kw">return</span>;
+<a href=#257 id=257 data-nosnippet>257</a>        };
+<a href=#258 id=258 data-nosnippet>258</a>        <span class="kw">let </span>request = <span class="self">self</span>.next_permission_request();
+<a href=#259 id=259 data-nosnippet>259</a>        spawn_local(<span class="kw">async move </span>{
+<a href=#260 id=260 data-nosnippet>260</a>            <span class="kw">let </span>result = client
+<a href=#261 id=261 data-nosnippet>261</a>                .clear_session_permission(SessionPermissionClearParams {
+<a href=#262 id=262 data-nosnippet>262</a>                    session: session_id,
+<a href=#263 id=263 data-nosnippet>263</a>                    action: rule.action,
+<a href=#264 id=264 data-nosnippet>264</a>                    runtime: rule.runtime,
+<a href=#265 id=265 data-nosnippet>265</a>                    resource: rule.resource,
+<a href=#266 id=266 data-nosnippet>266</a>                })
+<a href=#267 id=267 data-nosnippet>267</a>                .<span class="kw">await
+<a href=#268 id=268 data-nosnippet>268</a>                </span>.map(|result| result.permissions)
+<a href=#269 id=269 data-nosnippet>269</a>                .map_err(|error| <span class="kw">crate</span>::errors::describe_full(<span class="kw-2">&amp;</span>error));
+<a href=#270 id=270 data-nosnippet>270</a>            <span class="self">self</span>.install_permissions(request, result);
+<a href=#271 id=271 data-nosnippet>271</a>        });
+<a href=#272 id=272 data-nosnippet>272</a>    }
+<a href=#273 id=273 data-nosnippet>273</a>}
+<a href=#274 id=274 data-nosnippet>274</a>
+<a href=#275 id=275 data-nosnippet>275</a><span class="doccomment">/// One rule of the table, by key and pattern: `bash@labpc` on `git *`.
+<a href=#276 id=276 data-nosnippet>276</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
+<a href=#277 id=277 data-nosnippet>277</a></span><span class="kw">pub struct </span>RuleRef {
+<a href=#278 id=278 data-nosnippet>278</a>    <span class="kw">pub </span>action: PermissionAction,
+<a href=#279 id=279 data-nosnippet>279</a>    <span class="kw">pub </span>runtime: <span class="prelude-ty">Option</span>&lt;RuntimeId&gt;,
+<a href=#280 id=280 data-nosnippet>280</a>    <span class="kw">pub </span>resource: WildcardPattern,
+<a href=#281 id=281 data-nosnippet>281</a>}
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a><span class="kw">impl </span>RuleRef {
+<a href=#284 id=284 data-nosnippet>284</a>    <span class="doccomment">/// The rule a table row shows; none for a pattern that is not one.
+<a href=#285 id=285 data-nosnippet>285</a>    </span><span class="kw">pub fn </span>of(row: <span class="kw-2">&amp;</span>PermissionRow) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#286 id=286 data-nosnippet>286</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
+<a href=#287 id=287 data-nosnippet>287</a>            action: row.action.clone(),
+<a href=#288 id=288 data-nosnippet>288</a>            runtime: row.runtime.clone(),
+<a href=#289 id=289 data-nosnippet>289</a>            resource: WildcardPattern::new(row.resource.as_str()).ok()<span class="question-mark">?</span>,
+<a href=#290 id=290 data-nosnippet>290</a>        })
+<a href=#291 id=291 data-nosnippet>291</a>    }
+<a href=#292 id=292 data-nosnippet>292</a>}
 </code></pre></div></section></main></body></html>
