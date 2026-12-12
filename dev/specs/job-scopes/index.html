@@ -1,0 +1,5893 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the Cookie Agent coding harness">
+      
+      
+      
+        <link rel="canonical" href="https://cookie-agent.github.io/doc/dev/specs/job-scopes/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../streaming-file-transfers/">
+      
+      
+      <link rel="icon" href="../../assets/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.6.18">
+    
+    
+      
+        <title>Agent jobs in their own systemd scopes - Cookie Agent</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.7e37652d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/cookie.css">
+    
+    <script>__md_scope=new URL("/",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#agent-jobs-in-their-own-systemd-scopes" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      <header class="md-header md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title cookie-title">
+      <div class="md-header__topic">
+        <a class="cookie-brand" href="https://cookie-agent.github.io/">
+          <img src="../../assets/logo.svg" alt="" width="32" height="32">
+          <span>Cookie Agent</span>
+        </a>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    <div class="cookie-nav" aria-label="Primary">
+      <a href="../.." aria-current="page">Docs</a>
+      <a href="https://github.com/cookie-agent/cookie-agent">GitHub</a>
+    </div>
+  </nav>
+  
+    
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../install/" class="md-tabs__link">
+          
+  
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/daemon/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../clients/tui/" class="md-tabs__link">
+          
+  
+  
+  Clients
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../daemon/persistent/" class="md-tabs__link">
+          
+  
+  
+  Daemon
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../runtimes/" class="md-tabs__link">
+          
+  
+  
+  Runtimes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../sessions/" class="md-tabs__link">
+          
+  
+  
+  Working with sessions
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../extend/agents/" class="md-tabs__link">
+          
+  
+  
+  Extend
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../engine/configuration/" class="md-tabs__link">
+          
+  
+  
+  Configuration
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/tools/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+          
+  
+  
+  Build on cookie
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+  Specs
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="https://cookie-agent.github.io/" title="Cookie Agent" class="md-nav__button md-logo" aria-label="Cookie Agent" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    Cookie Agent
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/cookie-agent/cookie-agent" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    cookie-agent/cookie-agent
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Home
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Get started
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Get started
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Install
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Quickstart
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Concepts
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Concepts
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/daemon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    The daemon
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Clients
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtimes and capabilities
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/machines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Machines
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agents and presets
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/permissions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Permissions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Memory
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Projects
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Clients
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Clients
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/tui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Terminal UI
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/web/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Web
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Command line
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Daemon
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Daemon
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../daemon/persistent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Persistent daemon
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../daemon/remote-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Remote access
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../daemon/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Security
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Runtimes
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            Runtimes
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtimes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runtimes/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtime templates
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runtimes/dial-in/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtimes that dial in
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runtimes/service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Running as a service
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runtimes/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    MCP servers and ACP agents
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Working with sessions
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            Working with sessions
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Delegating to runtimes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/media/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Attaching media
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Assets and attachments
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Share links
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/compaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Compaction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/goals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Goal mode
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Memory
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/scheduling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Scheduling prompts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/webhooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Webhooks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/forwards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Forwards
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/held/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Held sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sessions/usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Usage and cost
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Extend
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            Extend
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agents and presets
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Skills
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/providers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Providers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    MCP servers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/acp-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP agents
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/browser/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Giving agents a browser
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../extend/plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugins
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Configuration
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            Configuration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    config.toml
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Server [server]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/tool_output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tool Output [tool_output]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/subagent_output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Subagent Output [subagent_output]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/agent_md/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    AGENTS.md Context [agent_md]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/loop_warning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Loop Warning [loop_warning]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/deferred_tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Deferred Tools [deferred_tools]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Approval [approval]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/model_retry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Model Retry [model_retry]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/restart_recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Restart Recovery [restart_recovery]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/context_compaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Context Compaction [context_compaction]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/session_title/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Session Title [session_title]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Delegation [delegation]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/messaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agent Messaging [messaging]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/producers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    External Producers [producers]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Memory [memory]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/cron/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Cron Jobs [cron]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Push Notifications [notifications]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/shell_environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Shell Environment [shell_environment]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/processes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Processes [processes]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/acp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP Agents [acp]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/transfer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Transfers [transfer]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/public/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Public Address [public]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/share/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Share links [share]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/speech/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Voice input [speech]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/webhooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Webhooks [webhooks]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../engine/headers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Request Header [headers]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_28" >
+        
+          
+          <label class="md-nav__link" for="__nav_9_28" id="__nav_9_28_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    tui.toml
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_28_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_28">
+            <span class="md-nav__icon md-icon"></span>
+            tui.toml
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tui/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    tui.toml
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tui/minimum_event_level/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Minimum Event Level [minimum_event_level]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tui/theme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Theme [theme]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tui/transcript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Transcript [transcript]
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Reference
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            Reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tools
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/system-prompt/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    System prompt
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Client protocol
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/protocol-changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Protocol changelog
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Events
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Errors
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/runtime-protocol/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtime protocol
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Schemas
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Compatibility
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Build on cookie
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            Build on cookie
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Architecture
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/building/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Building and testing
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Write a client
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Write a runtime
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugin development
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Rust API
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    Specs
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            Specs
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Status and scope
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_12_2" id="__nav_12_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    Implemented
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_12_2">
+            <span class="md-nav__icon md-icon"></span>
+            Implemented
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    Agent jobs in their own systemd scopes
+    
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agent jobs in their own systemd scopes
+    
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Problem
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Goals
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. The mechanism
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. The mechanism">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-processes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which processes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#grouping-and-the-cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      Grouping and the cost
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-oomd-kills-a-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      When oomd kills a job
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stopping-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stopping a call
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-daemon-and-runtime-restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Daemon and runtime restarts
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Configuration
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-how-other-agents-handle-this" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. How other agents handle this
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-phases-and-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Phases and checks
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Decisions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-implementation-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Implementation notes
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming-file-transfers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Streaming large files between machines
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../live-tool-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Reading a background call's output while it runs
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-v1-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP v1 agents through a translator
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../voice-input/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Voice input
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-schedules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    A session's schedules and webhooks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webhooks-view/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    The Webhooks view, polished, and titles for webhook sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-polish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Web polish: a second pass after Quiet Ink
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webhooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Webhooks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../history-format-6/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    History format 6: artifact ownership
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../history-format-3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    History format 3: an ACP tool's images stored once
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-newest-first/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    The web page opens a session newest first
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-call-machines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    The machine on a tool call
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../conversation-shares/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Conversation shares
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime-token/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    The runtime token
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../share-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Share links
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugin web pages and settings
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quiet-ink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Quiet Ink: a new look for both clients
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-onboarding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Onboarding with ACP agents
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-several-runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP agents across several machines
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-permissions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP agent permissions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Assets: files agents give the user
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../asset-thumbnails/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Asset thumbnails
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../message-attachments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Attachments in assistant messages
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-pins-and-filters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Session pins and filters
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../daemon-startup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Daemon startup and status
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self-update/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    `cookie update`: self-update by channel
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-header-wrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Full tool headers on open rows
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reduced-transcript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Reduced transcript display
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stable-prefix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    A stable prompt prefix
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unread-sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Unread sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chatgpt-sign-in/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Sign in with ChatGPT
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-v2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP v2: self-wakes, subagents, background work
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../push-notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Push notifications
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native-compaction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Native compaction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-reviewer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Approval reviewer
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-client/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Web client and local daemon use
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-mcp-oauth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    MCP OAuth from the web client
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Memory
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Runtimes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../background-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Background tool calls
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../external-producers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    External producers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime-capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Persistent daemon and runtime capabilities
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine-configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Live engine configuration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugins (tools, hooks, events, producers)
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Compatibility v1
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../goal-mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Goal mode and producers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../goal-requirements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Goal requirements
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-output-streams/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tool output streams
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-messaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Agent messaging
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../subagent-handles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Subagent handles
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-ownership-lock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tree-scoped session ownership lock
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-local-sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tree-local sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../store-lock-retention/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Store lock retention
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_3" id="__nav_12_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    Drafts and records
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_3">
+            <span class="md-nav__icon md-icon"></span>
+            Drafts and records
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scoped-agent-md/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Scoped AGENTS.md: daemon user, workspace, and directory instructions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage-dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Workspace Usage: cost, tokens, and caching
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stream-reads-and-background-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Reading every stream, and listing background calls
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../restart-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Restart recovery and the queue box
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-naming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Consistent tool, parameter, and permission names
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-switch-handoff/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Switching agents: a summary for the incoming ACP agent
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file-browsing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Browsing and managing a machine's files
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../github-star/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Asking for a GitHub star
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../temporary-runtimes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Temporary runtimes: one runtime per session tree
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../attachment-handling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Attachments: recognition, delivery, and display
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../folded-media/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Media the agent saw, in folded work
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-tool-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Session tool groups and skills
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-storage-v3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Responsive session loading and storage v3
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../store-locks-and-durability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Session store locks and durability
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Projects
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime-delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Delegating to runtimes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cron/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Cron jobs
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../permission-consolidation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Permission consolidation
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-tool-filters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    MCP tool filters
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acp-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    ACP agents
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deferred-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Deferred tool loading in oven-sdk
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deferred-tools-cookie/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Deferred tools in cookie
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../default-models-and-onboarding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Default models and onboarding
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shell-environment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Shell environment for runtimes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../machines-on-demand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Machines on demand
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../runtime-management/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Managing runtimes from clients
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model-configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Model configuration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documentation-overhaul/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Documentation overhaul
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../refactor-phase-1-test-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Refactor phase 1 (test layout)
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../refactor-phase-2-dependencies-ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Refactor phase 2 (dependencies, CI)
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../refactor-phase-3-module-splits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Refactor phase 3 (module splits)
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Problem
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Goals
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. The mechanism
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. The mechanism">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#which-processes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which processes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#grouping-and-the-cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      Grouping and the cost
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-oomd-kills-a-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      When oomd kills a job
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stopping-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stopping a call
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-daemon-and-runtime-restarts" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Daemon and runtime restarts
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Configuration
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-how-other-agents-handle-this" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. How other agents handle this
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-phases-and-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Phases and checks
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Decisions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-implementation-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Implementation notes
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="agent-jobs-in-their-own-systemd-scopes">Agent jobs in their own systemd scopes<a class="headerlink" href="#agent-jobs-in-their-own-systemd-scopes" title="Permanent link">&para;</a></h1>
+<p>Status: <strong>implemented</strong> (2026-12-12; runtime protocol 1.25.0), with the
+user's decisions in <a href="#8-decisions">section 8</a> and the implementation notes
+in <a href="#9-implementation-notes">section 9</a>. The user guide is
+<a href="../../engine/processes/">Processes</a>.</p>
+<h2 id="1-problem">1. Problem<a class="headerlink" href="#1-problem" title="Permanent link">&para;</a></h2>
+<p>On Linux every process an agent starts lives in the cgroup of the process
+that started it. For the daemon running as a systemd user service, that is
+<code>cookie-daemon.service</code>: the <code>bash</code> tool's commands, their <code>setsid nohup</code>
+jobs, ACP agents and everything they run, MCP servers. systemd-oomd watches
+memory pressure on the whole user manager (<code>user@&lt;uid&gt;.service</code>; Ubuntu's
+default is <code>ManagedOOMMemoryPressure=kill</code> at 50% for 20 s), and when the
+pressure stays high it kills the <strong>whole cgroup</strong> with the most reclaim
+activity. With every job inside the daemon's unit, that cgroup is the
+daemon's, so one runaway job takes down the daemon and every other job,
+agent, and turn with it.</p>
+<p>It happened twice on yunhao-labserver (125 GB RAM, 8 GB swap):</p>
+<ul>
+<li><strong>2026-12-07 04:00:44.</strong> Memory 93% used, 190% committed, swap 89%;
+  oomd reported 116.8 GB in <code>cookie-daemon.service</code>. About a dozen UniEnv
+  agents were running perf work, one had just started
+  <code>mj_write.py mujoco 4096</code>, and the 03:00 nightly cron was running.</li>
+<li><strong>2026-12-12 04:30:37.</strong> Pressure 79% (avg10) against 39% (avg60): the
+  spike began about 04:29:50. oomd reported 108.8 GB in the unit. Six
+  <code>render.py</code> jobs, OptiX rechecks, a room-builder sweep, the nightly's MJX
+  phase, and a cargo clippy-and-test check were running at once. Which
+  process grew cannot be told: oomd logs only cgroups, and sysstat samples
+  every 10 minutes.</li>
+</ul>
+<p><code>OOMPolicy=continue</code>, which the service pages already recommend
+(<code>docs/site/daemon/persistent.md</code>, <code>docs/site/runtimes/service.md</code>), covers
+only the kernel's OOM killer, which kills one process. It does nothing
+against oomd, which kills cgroups.</p>
+<h2 id="2-goals">2. Goals<a class="headerlink" href="#2-goals" title="Permanent link">&para;</a></h2>
+<ol>
+<li>A job that thrashes memory is the only thing oomd kills. The daemon, the
+   runtime, and other agents' jobs keep running.</li>
+<li>The agent whose job was killed is told why, so it does not just rerun it.</li>
+<li>No change where it cannot apply: macOS, Windows, containers, machines
+   without a systemd user manager. Those run as today.</li>
+<li>Spawning stays fast enough not to matter (measured below).</li>
+</ol>
+<p>Not goals: limiting how much memory a job may use (an optional collective
+limit is decision D3, nothing per job), sandboxing, or changing how a
+call is stopped.</p>
+<h2 id="3-the-mechanism">3. The mechanism<a class="headerlink" href="#3-the-mechanism" title="Permanent link">&para;</a></h2>
+<p><code>systemd-run --user --scope</code> asks the user manager for a new transient
+scope unit, moves itself into it, then <code>exec</code>s the command. The command
+keeps systemd-run's PID, environment, working directory, and stdio pipes,
+so everything cookie does with the child today (process group, pipes,
+<code>kill_on_drop</code>, kill by group) is unchanged. Only the cgroup differs.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="sd">/// Wraps `program args` in a transient systemd scope when scopes work on</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="sd">/// this machine; otherwise returns the plain command.</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">fn</span><span class="w"> </span><span class="nf">scoped_command</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span><span class="w"> </span><span class="nc">ScopeKind</span><span class="p">,</span><span class="w"> </span><span class="n">program</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">OsStr</span><span class="p">,</span><span class="w"> </span><span class="n">args</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="p">[</span><span class="n">OsString</span><span class="p">])</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">Command</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="o">!</span><span class="n">SCOPES</span><span class="p">.</span><span class="n">available</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Command</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">program</span><span class="p">);</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">        </span><span class="n">command</span><span class="p">.</span><span class="n">args</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">command</span><span class="p">;</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="c1">// `cookie-bash-&lt;runtime pid&gt;-&lt;random&gt;.scope`: random so a scope left</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="c1">// from an earlier process never collides ("Unit already exists").</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">unit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">format!</span><span class="p">(</span><span class="s">"cookie-{kind}-{}-{}.scope"</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="p">::</span><span class="n">process</span><span class="p">::</span><span class="n">id</span><span class="p">(),</span><span class="w"> </span><span class="n">random_suffix</span><span class="p">());</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Command</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="s">"systemd-run"</span><span class="p">);</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="n">command</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">        </span><span class="p">.</span><span class="n">args</span><span class="p">([</span><span class="s">"--user"</span><span class="p">,</span><span class="w"> </span><span class="s">"--scope"</span><span class="p">,</span><span class="w"> </span><span class="s">"--quiet"</span><span class="p">,</span><span class="w"> </span><span class="s">"--collect"</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">               </span><span class="s">"--expand-environment=no"</span><span class="p">,</span><span class="w"> </span><span class="c1">// systemd &gt;= 254 would expand $VARS</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">               </span><span class="s">"--slice"</span><span class="p">,</span><span class="w"> </span><span class="s">"cookie-jobs.slice"</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">               </span><span class="s">"--unit"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">unit</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">               </span><span class="s">"-p"</span><span class="p">,</span><span class="w"> </span><span class="s">"MemoryAccounting=yes"</span><span class="p">])</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">        </span><span class="p">.</span><span class="n">args</span><span class="p">(</span><span class="n">SCOPES</span><span class="p">.</span><span class="n">slice_properties</span><span class="p">())</span><span class="w">  </span><span class="c1">// D3, empty by default</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">        </span><span class="p">.</span><span class="n">arg</span><span class="p">(</span><span class="s">"--"</span><span class="p">)</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">        </span><span class="p">.</span><span class="n">arg</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">        </span><span class="p">.</span><span class="n">args</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">    </span><span class="n">command</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>ScopeSupport::available()</code> runs
+<code>systemd-run --user --scope --quiet --collect -- /bin/sh -c 'exit 0'</code> and
+caches the answer for 60 seconds, both ways: the user bus can disappear
+(no linger, logout) and appear later. When the probe fails, it logs one
+warning per process that names the reason and the consequence ("agent jobs
+share the daemon's cgroup; a job that exhausts memory can get the daemon
+killed by systemd-oomd") and spawns plainly. Older systemd-run versions
+reject <code>--expand-environment</code>; the probe retries without it and remembers.</p>
+<h3 id="which-processes">Which processes<a class="headerlink" href="#which-processes" title="Permanent link">&para;</a></h3>
+<p>All are in the runtime, so the daemon's own <code>local</code> runtime and
+<code>cookie runtime serve</code> on other machines get the same treatment:</p>
+<table>
+<thead>
+<tr>
+<th>Spawn site</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bash</code> tool, foreground and background (<code>BashExecutor::spawn</code>, <code>crates/coding_runtime/src/bash.rs</code>)</td>
+<td>one per call</td>
+</tr>
+<tr>
+<td>ACP agent processes (<code>AcpHost::start</code>, <code>crates/coding_runtime/src/acp_host.rs</code>)</td>
+<td>one per agent process, which holds everything the agent runs itself (Claude Code's Bash tool, its background tasks)</td>
+</tr>
+<tr>
+<td>stdio MCP servers (<code>crates/mcp/src/lib.rs</code>)</td>
+<td>one per server</td>
+</tr>
+</tbody>
+</table>
+<p>On 12-12 most of the load came from ACP agents' own shells, so scoping only
+cookie's <code>bash</code> tool would not have saved the daemon. Short helper
+processes the daemon runs and waits for (thumbnails, the shell-environment
+snapshot, <code>git</code> for the star check) stay unscoped.</p>
+<h3 id="grouping-and-the-cost">Grouping and the cost<a class="headerlink" href="#grouping-and-the-cost" title="Permanent link">&para;</a></h3>
+<p>Scopes go in one slice, <code>cookie-jobs.slice</code>, beside <code>app.slice</code> under the
+user manager. <code>systemctl --user status cookie-jobs.slice</code> then lists every
+running job, and the slice is where the optional collective limit (D3)
+goes. On yunhao-labserver a scope added about 27 ms per spawn (20 runs:
+0.05 s plain, 0.58 s scoped). An ACP agent or MCP server starts once, so
+only <code>bash</code> calls pay it per call. If it ever matters, the runtime can call
+the manager's <code>StartTransientUnit</code> over D-Bus itself, with the child's PID
+after spawn, instead of running systemd-run.</p>
+<h3 id="when-oomd-kills-a-job">When oomd kills a job<a class="headerlink" href="#when-oomd-kills-a-job" title="Permanent link">&para;</a></h3>
+<p>oomd now picks the job's scope. The call ends as killed by <code>SIGKILL</code>; the
+runtime then reads the scope's <code>Result</code> (<code>oom-kill</code> when oomd or the kernel
+killed it; to be confirmed in phase 1) and the tool result says so:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Killed by systemd-oomd: memory on this machine ran out (the job's scope was
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>using 61.2 GB). Other jobs were running too; reduce this job's memory or
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>run fewer at once before retrying.
+</code></pre></div>
+<p>An ACP agent killed this way ends its session's turn the way a crashed
+agent process does today, with the same reason in the error.</p>
+<h3 id="stopping-a-call">Stopping a call<a class="headerlink" href="#stopping-a-call" title="Permanent link">&para;</a></h3>
+<p>Unchanged: a cancelled or timed-out call's process group is killed, and
+processes that left the group with <code>setsid</code> keep running, as today. The
+scope goes away by itself (<code>--collect</code>) once its last process exits.</p>
+<h2 id="4-daemon-and-runtime-restarts">4. Daemon and runtime restarts<a class="headerlink" href="#4-daemon-and-runtime-restarts" title="Permanent link">&para;</a></h2>
+<p>Today a restart of the service (crash, oomd, <code>systemctl restart</code>, an
+update) kills everything in its cgroup, <code>setsid nohup</code> jobs included.
+Agents have learned to make long jobs resumable and restart them from a
+scheduled check because of it. In scopes, jobs are no longer in the
+service's cgroup, so what dies on a restart has to be chosen (D1).</p>
+<p>Under the recommended choice (D1-B), on startup the runtime finds scopes
+named <code>cookie-*-&lt;pid&gt;-*.scope</code> whose <code>&lt;pid&gt;</code> is not running (an earlier
+runtime process), kills each one's original process group, and leaves the
+rest of the scope running. The runtime knows each group when it spawns, so
+it records <code>unit → process group</code> in a small file in its state directory
+and removes the entry when the call ends. The cut-off call's own process
+then dies as today (its pipe to the old daemon is gone anyway), and what it
+detached survives.</p>
+<p>The restart notice (<code>docs/site/specs/restart-recovery.md</code>, section 4)
+changes its ACP line accordingly: "Your own process restarted too; its
+shells and subagents were stopped, but jobs you started detached
+(<code>setsid</code>/<code>nohup</code>) may still be running. Check before starting them
+again." For cookie's <code>bash</code> background calls, the line naming them stays,
+plus the same remark about detached jobs.</p>
+<h2 id="5-configuration">5. Configuration<a class="headerlink" href="#5-configuration" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[processes]</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># "auto": use systemd scopes where `systemd-run --user --scope` works.</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># "off": spawn plainly, as before.</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">systemd_scopes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"auto"</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># Optional (D3): a MemoryHigh= for cookie-jobs.slice as a whole. Past it,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># the kernel throttles and reclaims from the jobs instead of the rest of</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># the machine. Unset: no limit.</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># jobs_memory_high = "100G"</span>
+</code></pre></div>
+<p>Per runtime, like the rest of a runtime's settings.</p>
+<h2 id="6-how-other-agents-handle-this">6. How other agents handle this<a class="headerlink" href="#6-how-other-agents-handle-this" title="Permanent link">&para;</a></h2>
+<p>Checked in the source on 2026-12-12 (shallow clones of each repository's
+default branch):</p>
+<ul>
+<li><strong>Hermes Agent (Nous Research)</strong> hit the same failure: oomd killed its
+  whole gateway because commands ran in the gateway's service (their issue
+  #70716). Its fix is this design:</li>
+<li>background commands in <code>systemd-run --user --scope --collect
+    --unit hermes-…</code> with <code>MemoryMax</code> = min(the gateway's own
+    <code>memory.max</code>, half of RAM, 4 GiB);</li>
+<li>foreground commands later in their own scope (<code>hermes-fg-&lt;pid&gt;-&lt;rand&gt;.scope</code>)
+    with no limit, "the isolation alone protects the gateway";</li>
+<li>only when the gateway runs under systemd (<code>INVOCATION_ID</code> set), with
+    a probe cached for 60 s and a warning once when it falls back;</li>
+<li><code>--expand-environment=no</code>, random unit names, and a sweep of scopes
+    whose gateway died from the gateway unit's <code>ExecStopPost</code>;</li>
+<li>no <code>OOMPolicy=</code> on scopes: systemd before 253 rejects it there.</li>
+<li><strong>Codex</strong> kills commands by process group and sandboxes them
+  (bubblewrap or Landlock); its only resource limits are <code>RLIMIT_NOFILE</code>
+  and <code>RLIMIT_CORE</code>. No cgroups.</li>
+<li><strong>Goose</strong> and <strong>OpenCode</strong> use a process group with kill-on-drop or
+  <code>detached</code>, as cookie does today. No memory isolation.</li>
+<li><strong>OpenHands</strong> runs commands in a Docker sandbox by default, a separate
+  cgroup by construction; nothing in its main repository limits memory.</li>
+</ul>
+<p>Two differences from Hermes, on purpose: no per-job <code>MemoryMax</code> (renders and
+builds here legitimately take 5–10 GB), and scopes wherever the probe works
+rather than only under a systemd-supervised process (D2).</p>
+<h2 id="7-phases-and-checks">7. Phases and checks<a class="headerlink" href="#7-phases-and-checks" title="Permanent link">&para;</a></h2>
+<p><strong>Phase 1: scopes.</strong> <code>ScopeSupport</code>, the wrapper at the three spawn sites,
+<code>[processes]</code>, the oomd result text, docs. Checks:</p>
+<ul>
+<li>A <code>bash</code> call's <code>/proc/self/cgroup</code> is a <code>cookie-bash-*.scope</code> under
+  <code>cookie-jobs.slice</code>; an ACP agent's and an MCP server's likewise; a call
+  run in the background, likewise.</li>
+<li>Pipes, exit codes, timeouts, cancellation, and process-group kills behave
+  as before inside a scope.</li>
+<li>With <code>systemd-run</code> missing from <code>PATH</code>, or the user bus unreachable,
+  calls run unscoped and one warning is logged.</li>
+<li><code>systemd_scopes = "off"</code> spawns plainly.</li>
+<li><code>oomctl dump</code> lists the job scopes as candidates under the user manager
+  (checked by hand; making oomd fire on a shared machine is not a test).</li>
+<li>A scope a test kills with <code>systemctl --user kill --signal=SIGKILL</code> reports
+  the result text's path; the exact <code>Result</code> value for an oomd kill is
+  confirmed from a real one before the text claims oomd.</li>
+</ul>
+<p>Tests that need a user manager skip without one (CI containers).</p>
+<p><strong>Phase 2: restarts</strong> (after D1). The <code>unit → process group</code> file, the
+startup sweep, and the restart notice's wording. Checks: after a restart, a
+leftover scope's original group is dead and a <code>setsid</code> child in it is
+alive; a scope from the running process is never touched.</p>
+<p>Docs in both phases: <code>docs/site/daemon/persistent.md</code> and
+<code>docs/site/runtimes/service.md</code> explain scopes next to <code>OOMPolicy=continue</code>
+(still useful where scopes are off), and the configuration reference gains
+<code>[processes]</code>.</p>
+<h2 id="8-decisions">8. Decisions<a class="headerlink" href="#8-decisions" title="Permanent link">&para;</a></h2>
+<p>The user accepted every recommendation on 2026-12-12:</p>
+<ul>
+<li><strong>D1. What a restart kills: B.</strong> The cut-off call's process group and
+  ACP agent processes die; jobs they detached with <code>setsid</code>/<code>nohup</code>
+  survive. (Rejected: A, everything dies as before; C, nothing dies.)</li>
+<li><strong>D2. Where scopes are used: wherever the probe works</strong>, including a
+  runtime started over <code>ssh</code> and a daemon run from a terminal, not only
+  under systemd as Hermes does.</li>
+<li><strong>D3. A limit for all jobs together: the <code>jobs_memory_high</code> option,
+  unset by default.</strong> No per-job limit.</li>
+<li><strong>D4. MCP servers: in scopes too</strong>, one per server.</li>
+</ul>
+<h2 id="9-implementation-notes">9. Implementation notes<a class="headerlink" href="#9-implementation-notes" title="Permanent link">&para;</a></h2>
+<p><code>cookie_agent_runtime_api::process_scope</code> holds the mechanism; the three
+spawn sites call <code>launch</code>, and the runtime calls <code>configure</code> at
+<code>runtime/initialize</code> and <code>runtime/settings_changed</code>. Where the code
+differs from the sections above:</p>
+<ul>
+<li><strong>The slice nests.</strong> A dash in a slice name makes systemd nest it, so the
+  scopes live in <code>cookie.slice/cookie-jobs.slice</code>.</li>
+<li><strong><code>OOMPolicy=continue</code> on every scope</strong> where systemd takes it (253 and
+  later), which section 3 did not plan. Scopes default to <code>stop</code>: a single
+  kernel OOM kill would otherwise stop the whole scope, an ACP agent with
+  everything it runs. The probe drops it, and <code>--expand-environment=no</code>,
+  on a systemd that refuses them.</li>
+<li><strong>The kill reason comes from the unit's journal</strong>, not the scope's
+  <code>Result</code>: with <code>OOMPolicy=continue</code> a kernel OOM kill leaves <code>Result</code>
+  <code>success</code>, and <code>--collect</code> drops the unit once it ends. After a <code>SIGKILL</code>
+  (or a shell's <code>137</code>) the runtime reads <code>journalctl --user --unit &lt;scope&gt;</code>
+  for "systemd-oomd killed" or "killed by the OOM killer", for up to a
+  second. A <code>bash</code> call that died gets the reason in its error; one whose
+  shell lived on gets a <code>cookie:</code> line at the end of its output; an ACP
+  agent's exit message carries it. MCP servers get scopes but no reason.
+  Checked with a real kernel OOM kill in a scope capped at 64 MiB. A real
+  systemd-oomd kill has not been seen yet: the 12-12 kill log listed leaf
+  units two levels below the user manager as candidates, and the scopes are
+  leaves one level deeper.</li>
+<li><strong>The pinned shell.</strong> The <code>bash</code> tool runs a shell it opened at
+  preparation as <code>/proc/self/fd/&lt;n&gt;</code>; inside a scope it runs
+  <code>/proc/&lt;runtime pid&gt;/fd/&lt;n&gt;</code>, which <code>systemd-run</code> can open without
+  inheriting the descriptor.</li>
+<li><strong>systemd-run's environment.</strong> A captured shell environment may lack
+  <code>XDG_RUNTIME_DIR</code> or hold a stale <code>DBUS_SESSION_BUS_ADDRESS</code>, so a scoped
+  launch takes the runtime's own values of both; the command sees them too.</li>
+<li><strong>Unconfigured processes start plainly.</strong> Until <code>configure</code> runs (a
+  process that hosts no runtime, most tests) nothing is scoped. Settings
+  without <code>processes</code>, from an older daemon, mean <code>auto</code>.</li>
+<li><strong>The limit</strong> is set with <code>systemctl --user set-property --runtime</code>,
+  which works before the slice exists and lasts until reboot. A runtime
+  without a limit touches the slice only to lift one it set itself, so a
+  second runtime or a test never lifts the daemon's.</li>
+<li><strong>Records</strong> of started scopes are files under
+  <code>$XDG_RUNTIME_DIR/cookie-agent/scopes/</code> named by unit, holding the process
+  group. The sweep kills a gone runtime's group only in processes whose
+  cgroup is still that unit, so a reused group ID is never touched.</li>
+<li><strong>The restart notice</strong> says that what background calls or an ACP agent
+  detached with <code>setsid</code> may still be running, and no longer that nothing
+  is (<a href="../restart-recovery/">restart recovery</a>, section 4).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      <div class="md-progress" data-md-component="progress" role="progressbar"></div>
+    
+    
+    
+      
+      <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.instant", "navigation.instant.progress", "navigation.sections", "content.code.copy"], "search": "../../assets/javascripts/workers/search.973d3a69.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.92b07e13.min.js"></script>
+      
+    
+  </body>
+</html>

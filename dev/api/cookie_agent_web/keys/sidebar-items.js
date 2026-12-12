@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["COMPOSER_MAX_LINES"],"enum":["ComposerAction","ComposerButtons"],"fn":["composer_action","composer_buttons","composer_height"],"struct":["KeyPress"]};
+window.SIDEBAR_ITEMS = {"constant":["COMPOSER_MAX_LINES","COMPOSITION_ENTER_GRACE_MS"],"enum":["ComposerAction","ComposerButtons"],"fn":["composer_action","composer_buttons","composer_height","ime_owns"],"struct":["KeyPress"]};

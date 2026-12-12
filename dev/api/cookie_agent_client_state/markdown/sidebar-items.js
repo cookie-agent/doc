@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["MarkdownBlockKind"],"struct":["MarkdownBlock","MarkdownDocument","RendererCache"]};
+window.SIDEBAR_ITEMS = {"enum":["MarkdownBlockKind"],"fn":["find_urls"],"struct":["MarkdownBlock","MarkdownDocument","RendererCache"]};
