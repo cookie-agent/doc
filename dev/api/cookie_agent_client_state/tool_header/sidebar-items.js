@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["flatten_header_argument","hint_icon","is_memory_url","memory_url_span","shown_arguments"],"struct":["ResultSummary"]};
+window.SIDEBAR_ITEMS = {"fn":["flatten_header_argument","hint_icon","is_memory_url","memory_url_span","relative_paths","shown_arguments","split_cd_prefix"],"struct":["QuietHeader","ResultSummary"]};
