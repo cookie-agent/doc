@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["MENU"],"enum":["Command"],"fn":["entry","offered","offered_to_guest"],"struct":["Keeps","MenuEntry"]};
+window.SIDEBAR_ITEMS = {"constant":["MENU"],"enum":["Command","Slash"],"fn":["entry","offered","offered_to_guest","slash_entries","slash_query"],"struct":["Keeps","MenuEntry","SlashEntry"]};

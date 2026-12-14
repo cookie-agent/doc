@@ -2,8 +2,8 @@
 <a href=#2 id=2 data-nosnippet>2</a>//! [`STATUS_LIVE`], dims out over the last [`STATUS_FADE`] of it, and is
 <a href=#3 id=3 data-nosnippet>3</a>//! cleared. An error ([`App::show_error`]) shows in the error style and
 <a href=#4 id=4 data-nosnippet>4</a>//! stays until a key or click after it has been on screen for
-<a href=#5 id=5 data-nosnippet>5</a>//! [`ERROR_MIN_SHOWN`]. What stays true for a while (the daemon is
-<a href=#6 id=6 data-nosnippet>6</a>//! reconnecting, the model catalog did not refresh) shows there too,
+<a href=#5 id=5 data-nosnippet>5</a>//! [`ERROR_MIN_SHOWN`]. What stays true for a while (why a redial of
+<a href=#6 id=6 data-nosnippet>6</a>//! the daemon failed, the model catalog did not refresh) shows there too,
 <a href=#7 id=7 data-nosnippet>7</a>//! without fading, for as long as it lasts. Every message is kept, the last
 <a href=#8 id=8 data-nosnippet>8</a>//! [`STATUS_LOG_LEN`] of them, for `/messages`.
 <a href=#9 id=9 data-nosnippet>9</a>
@@ -147,79 +147,74 @@
 <a href=#147 id=147 data-nosnippet>147</a>    <span class="doccomment">/// What lasts while it is true, before the status message.
 <a href=#148 id=148 data-nosnippet>148</a>    </span><span class="kw">fn </span>lasting_status(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;String&gt; {
 <a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">let </span><span class="kw-2">mut </span>lasting = Vec::new();
-<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw">if </span><span class="self">self</span>.reconnecting {
-<a href=#151 id=151 data-nosnippet>151</a>            <span class="kw">let </span>starting = <span class="self">self
-<a href=#152 id=152 data-nosnippet>152</a>                </span>.restart
-<a href=#153 id=153 data-nosnippet>153</a>                .status
-<a href=#154 id=154 data-nosnippet>154</a>                .as_ref()
-<a href=#155 id=155 data-nosnippet>155</a>                .is_some_and(cookie_agent_client_state::daemon_status::is_starting);
-<a href=#156 id=156 data-nosnippet>156</a>            lasting.push(<span class="kw">match </span><span class="kw-2">&amp;</span><span class="self">self</span>.reconnect_error {
-<a href=#157 id=157 data-nosnippet>157</a>                <span class="prelude-val">Some</span>(error) =&gt; <span class="macro">format!</span>(<span class="string">"daemon disconnected — reconnecting ({error})"</span>),
-<a href=#158 id=158 data-nosnippet>158</a>                <span class="prelude-val">None </span><span class="kw">if </span>starting =&gt; <span class="string">"daemon starting — waiting until it is ready…"</span>.to_owned(),
-<a href=#159 id=159 data-nosnippet>159</a>                <span class="prelude-val">None </span>=&gt; <span class="string">"daemon disconnected — reconnecting…"</span>.to_owned(),
-<a href=#160 id=160 data-nosnippet>160</a>            });
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="comment">// The disconnect banner says the connection is down; here, why the
+<a href=#151 id=151 data-nosnippet>151</a>        // last try failed.
+<a href=#152 id=152 data-nosnippet>152</a>        </span><span class="kw">if </span><span class="self">self</span>.reconnecting
+<a href=#153 id=153 data-nosnippet>153</a>            &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(error) = <span class="kw-2">&amp;</span><span class="self">self</span>.reconnect_error
+<a href=#154 id=154 data-nosnippet>154</a>        {
+<a href=#155 id=155 data-nosnippet>155</a>            lasting.push(<span class="macro">format!</span>(<span class="string">"reconnect failed: {error}"</span>));
+<a href=#156 id=156 data-nosnippet>156</a>        }
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(explanation) = <span class="self">self</span>.runtime.durable_explanation()
+<a href=#158 id=158 data-nosnippet>158</a>            &amp;&amp; !<span class="self">self</span>.status.contains(explanation)
+<a href=#159 id=159 data-nosnippet>159</a>        {
+<a href=#160 id=160 data-nosnippet>160</a>            lasting.push(explanation.to_owned());
 <a href=#161 id=161 data-nosnippet>161</a>        }
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(explanation) = <span class="self">self</span>.runtime.durable_explanation()
-<a href=#163 id=163 data-nosnippet>163</a>            &amp;&amp; !<span class="self">self</span>.status.contains(explanation)
-<a href=#164 id=164 data-nosnippet>164</a>        {
-<a href=#165 id=165 data-nosnippet>165</a>            lasting.push(explanation.to_owned());
-<a href=#166 id=166 data-nosnippet>166</a>        }
-<a href=#167 id=167 data-nosnippet>167</a>        lasting
-<a href=#168 id=168 data-nosnippet>168</a>    }
-<a href=#169 id=169 data-nosnippet>169</a>
-<a href=#170 id=170 data-nosnippet>170</a>    <span class="doccomment">/// Draws the status into the bottom border of the composer at `input`,
-<a href=#171 id=171 data-nosnippet>171</a>    /// right-aligned, in what `taken` columns of attachment chips leave.
-<a href=#172 id=172 data-nosnippet>172</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>render_status(<span class="kw-2">&amp;</span><span class="self">self</span>, frame: <span class="kw-2">&amp;mut </span>ratatui::Frame, input: Rect, taken: u16) {
-<a href=#173 id=173 data-nosnippet>173</a>        <span class="kw">if </span>input.height &lt; <span class="number">2 </span>|| input.width &lt; <span class="number">8 </span>{
-<a href=#174 id=174 data-nosnippet>174</a>            <span class="kw">return</span>;
-<a href=#175 id=175 data-nosnippet>175</a>        }
-<a href=#176 id=176 data-nosnippet>176</a>        <span class="kw">let </span><span class="kw-2">mut </span>parts: Vec&lt;(String, Style)&gt; = <span class="self">self
-<a href=#177 id=177 data-nosnippet>177</a>            </span>.lasting_status()
-<a href=#178 id=178 data-nosnippet>178</a>            .into_iter()
-<a href=#179 id=179 data-nosnippet>179</a>            .map(|part| (part, <span class="self">self</span>.theme.muted()))
-<a href=#180 id=180 data-nosnippet>180</a>            .collect();
-<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">if </span>!<span class="self">self</span>.status.is_empty() {
-<a href=#182 id=182 data-nosnippet>182</a>            <span class="kw">let </span>style = <span class="kw">if </span><span class="self">self</span>.status_is_error() {
-<a href=#183 id=183 data-nosnippet>183</a>                <span class="self">self</span>.theme.error()
-<a href=#184 id=184 data-nosnippet>184</a>            } <span class="kw">else </span>{
-<a href=#185 id=185 data-nosnippet>185</a>                <span class="self">self</span>.theme.muted_fading(<span class="self">self</span>.status_fade(), FADE_STEPS + <span class="number">1</span>)
-<a href=#186 id=186 data-nosnippet>186</a>            };
-<a href=#187 id=187 data-nosnippet>187</a>            parts.push((<span class="self">self</span>.status.clone(), style));
-<a href=#188 id=188 data-nosnippet>188</a>        }
-<a href=#189 id=189 data-nosnippet>189</a>        <span class="comment">// Two border columns each side, and a gap after the chips.
-<a href=#190 id=190 data-nosnippet>190</a>        </span><span class="kw">let </span>room =
-<a href=#191 id=191 data-nosnippet>191</a>            input
-<a href=#192 id=192 data-nosnippet>192</a>                .width
-<a href=#193 id=193 data-nosnippet>193</a>                .saturating_sub(<span class="number">4</span>)
-<a href=#194 id=194 data-nosnippet>194</a>                .saturating_sub(<span class="kw">if </span>taken &gt; <span class="number">0 </span>{ taken + <span class="number">1 </span>} <span class="kw">else </span>{ <span class="number">0 </span>});
-<a href=#195 id=195 data-nosnippet>195</a>        <span class="comment">// A blank column either side of the text.
-<a href=#196 id=196 data-nosnippet>196</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>left = usize::from(room).saturating_sub(<span class="number">2</span>);
-<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">if </span>parts.is_empty() || left &lt; <span class="number">2 </span>{
-<a href=#198 id=198 data-nosnippet>198</a>            <span class="kw">return</span>;
-<a href=#199 id=199 data-nosnippet>199</a>        }
-<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span><span class="kw-2">mut </span>spans = <span class="macro">vec!</span>[Span::raw(<span class="string">" "</span>)];
-<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">for </span>(index, (text, style)) <span class="kw">in </span>parts.into_iter().enumerate() {
-<a href=#202 id=202 data-nosnippet>202</a>            <span class="kw">if </span>index &gt; <span class="number">0 </span>{
-<a href=#203 id=203 data-nosnippet>203</a>                <span class="kw">if </span>left &lt;= SEPARATOR.width() {
-<a href=#204 id=204 data-nosnippet>204</a>                    <span class="kw">break</span>;
-<a href=#205 id=205 data-nosnippet>205</a>                }
-<a href=#206 id=206 data-nosnippet>206</a>                spans.push(Span::styled(SEPARATOR, style));
-<a href=#207 id=207 data-nosnippet>207</a>                left -= SEPARATOR.width();
-<a href=#208 id=208 data-nosnippet>208</a>            }
-<a href=#209 id=209 data-nosnippet>209</a>            <span class="kw">let </span>text = truncate_with_ellipsis(<span class="kw-2">&amp;</span>text, left);
-<a href=#210 id=210 data-nosnippet>210</a>            left = left.saturating_sub(text.width());
-<a href=#211 id=211 data-nosnippet>211</a>            spans.push(Span::styled(text, style));
-<a href=#212 id=212 data-nosnippet>212</a>        }
-<a href=#213 id=213 data-nosnippet>213</a>        spans.push(Span::raw(<span class="string">" "</span>));
-<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">let </span>line = Line::from(spans);
-<a href=#215 id=215 data-nosnippet>215</a>        <span class="kw">let </span>width = u16::try_from(line.width())
-<a href=#216 id=216 data-nosnippet>216</a>            .unwrap_or(u16::MAX)
-<a href=#217 id=217 data-nosnippet>217</a>            .min(input.width);
-<a href=#218 id=218 data-nosnippet>218</a>        <span class="kw">let </span>x = input.right().saturating_sub(<span class="number">2</span>).saturating_sub(width);
-<a href=#219 id=219 data-nosnippet>219</a>        frame.render_widget(
-<a href=#220 id=220 data-nosnippet>220</a>            Paragraph::new(line),
-<a href=#221 id=221 data-nosnippet>221</a>            Rect::new(x, input.bottom() - <span class="number">1</span>, width, <span class="number">1</span>),
-<a href=#222 id=222 data-nosnippet>222</a>        );
-<a href=#223 id=223 data-nosnippet>223</a>    }
-<a href=#224 id=224 data-nosnippet>224</a>}
+<a href=#162 id=162 data-nosnippet>162</a>        lasting
+<a href=#163 id=163 data-nosnippet>163</a>    }
+<a href=#164 id=164 data-nosnippet>164</a>
+<a href=#165 id=165 data-nosnippet>165</a>    <span class="doccomment">/// Draws the status into the bottom border of the composer at `input`,
+<a href=#166 id=166 data-nosnippet>166</a>    /// right-aligned, in what `taken` columns of attachment chips leave.
+<a href=#167 id=167 data-nosnippet>167</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>render_status(<span class="kw-2">&amp;</span><span class="self">self</span>, frame: <span class="kw-2">&amp;mut </span>ratatui::Frame, input: Rect, taken: u16) {
+<a href=#168 id=168 data-nosnippet>168</a>        <span class="kw">if </span>input.height &lt; <span class="number">2 </span>|| input.width &lt; <span class="number">8 </span>{
+<a href=#169 id=169 data-nosnippet>169</a>            <span class="kw">return</span>;
+<a href=#170 id=170 data-nosnippet>170</a>        }
+<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">let </span><span class="kw-2">mut </span>parts: Vec&lt;(String, Style)&gt; = <span class="self">self
+<a href=#172 id=172 data-nosnippet>172</a>            </span>.lasting_status()
+<a href=#173 id=173 data-nosnippet>173</a>            .into_iter()
+<a href=#174 id=174 data-nosnippet>174</a>            .map(|part| (part, <span class="self">self</span>.theme.muted()))
+<a href=#175 id=175 data-nosnippet>175</a>            .collect();
+<a href=#176 id=176 data-nosnippet>176</a>        <span class="kw">if </span>!<span class="self">self</span>.status.is_empty() {
+<a href=#177 id=177 data-nosnippet>177</a>            <span class="kw">let </span>style = <span class="kw">if </span><span class="self">self</span>.status_is_error() {
+<a href=#178 id=178 data-nosnippet>178</a>                <span class="self">self</span>.theme.error()
+<a href=#179 id=179 data-nosnippet>179</a>            } <span class="kw">else </span>{
+<a href=#180 id=180 data-nosnippet>180</a>                <span class="self">self</span>.theme.muted_fading(<span class="self">self</span>.status_fade(), FADE_STEPS + <span class="number">1</span>)
+<a href=#181 id=181 data-nosnippet>181</a>            };
+<a href=#182 id=182 data-nosnippet>182</a>            parts.push((<span class="self">self</span>.status.clone(), style));
+<a href=#183 id=183 data-nosnippet>183</a>        }
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="comment">// Two border columns each side, and a gap after the chips.
+<a href=#185 id=185 data-nosnippet>185</a>        </span><span class="kw">let </span>room =
+<a href=#186 id=186 data-nosnippet>186</a>            input
+<a href=#187 id=187 data-nosnippet>187</a>                .width
+<a href=#188 id=188 data-nosnippet>188</a>                .saturating_sub(<span class="number">4</span>)
+<a href=#189 id=189 data-nosnippet>189</a>                .saturating_sub(<span class="kw">if </span>taken &gt; <span class="number">0 </span>{ taken + <span class="number">1 </span>} <span class="kw">else </span>{ <span class="number">0 </span>});
+<a href=#190 id=190 data-nosnippet>190</a>        <span class="comment">// A blank column either side of the text.
+<a href=#191 id=191 data-nosnippet>191</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>left = usize::from(room).saturating_sub(<span class="number">2</span>);
+<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">if </span>parts.is_empty() || left &lt; <span class="number">2 </span>{
+<a href=#193 id=193 data-nosnippet>193</a>            <span class="kw">return</span>;
+<a href=#194 id=194 data-nosnippet>194</a>        }
+<a href=#195 id=195 data-nosnippet>195</a>        <span class="kw">let </span><span class="kw-2">mut </span>spans = <span class="macro">vec!</span>[Span::raw(<span class="string">" "</span>)];
+<a href=#196 id=196 data-nosnippet>196</a>        <span class="kw">for </span>(index, (text, style)) <span class="kw">in </span>parts.into_iter().enumerate() {
+<a href=#197 id=197 data-nosnippet>197</a>            <span class="kw">if </span>index &gt; <span class="number">0 </span>{
+<a href=#198 id=198 data-nosnippet>198</a>                <span class="kw">if </span>left &lt;= SEPARATOR.width() {
+<a href=#199 id=199 data-nosnippet>199</a>                    <span class="kw">break</span>;
+<a href=#200 id=200 data-nosnippet>200</a>                }
+<a href=#201 id=201 data-nosnippet>201</a>                spans.push(Span::styled(SEPARATOR, style));
+<a href=#202 id=202 data-nosnippet>202</a>                left -= SEPARATOR.width();
+<a href=#203 id=203 data-nosnippet>203</a>            }
+<a href=#204 id=204 data-nosnippet>204</a>            <span class="kw">let </span>text = truncate_with_ellipsis(<span class="kw-2">&amp;</span>text, left);
+<a href=#205 id=205 data-nosnippet>205</a>            left = left.saturating_sub(text.width());
+<a href=#206 id=206 data-nosnippet>206</a>            spans.push(Span::styled(text, style));
+<a href=#207 id=207 data-nosnippet>207</a>        }
+<a href=#208 id=208 data-nosnippet>208</a>        spans.push(Span::raw(<span class="string">" "</span>));
+<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">let </span>line = Line::from(spans);
+<a href=#210 id=210 data-nosnippet>210</a>        <span class="kw">let </span>width = u16::try_from(line.width())
+<a href=#211 id=211 data-nosnippet>211</a>            .unwrap_or(u16::MAX)
+<a href=#212 id=212 data-nosnippet>212</a>            .min(input.width);
+<a href=#213 id=213 data-nosnippet>213</a>        <span class="kw">let </span>x = input.right().saturating_sub(<span class="number">2</span>).saturating_sub(width);
+<a href=#214 id=214 data-nosnippet>214</a>        frame.render_widget(
+<a href=#215 id=215 data-nosnippet>215</a>            Paragraph::new(line),
+<a href=#216 id=216 data-nosnippet>216</a>            Rect::new(x, input.bottom() - <span class="number">1</span>, width, <span class="number">1</span>),
+<a href=#217 id=217 data-nosnippet>217</a>        );
+<a href=#218 id=218 data-nosnippet>218</a>    }
+<a href=#219 id=219 data-nosnippet>219</a>}
 </code></pre></div></section></main></body></html>
