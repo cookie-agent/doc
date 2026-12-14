@@ -199,23 +199,23 @@
 <a href=#199 id=199 data-nosnippet>199</a>    <span class="doccomment">/// Asks the server to compact once the request's rendered input passes
 <a href=#200 id=200 data-nosnippet>200</a>    /// `threshold` tokens. Models that do not compact in the stream ignore it.
 <a href=#201 id=201 data-nosnippet>201</a>    </span><span class="attr">#[must_use]
-<a href=#202 id=202 data-nosnippet>202</a>    </span><span class="kw">pub fn </span>with_compact_threshold(<span class="kw-2">&amp;</span><span class="self">self</span>, <span class="kw-2">mut </span>request: Request, threshold: u64) -&gt; Request {
+<a href=#202 id=202 data-nosnippet>202</a>    </span><span class="kw">pub fn </span>with_compact_threshold(<span class="kw-2">&amp;</span><span class="self">self</span>, request: Request, threshold: u64) -&gt; Request {
 <a href=#203 id=203 data-nosnippet>203</a>        <span class="kw">if </span>!<span class="self">self</span>.compacts_in_stream || threshold == <span class="number">0 </span>{
 <a href=#204 id=204 data-nosnippet>204</a>            <span class="kw">return </span>request;
 <a href=#205 id=205 data-nosnippet>205</a>        }
-<a href=#206 id=206 data-nosnippet>206</a>        <span class="kw">let </span>openai = request
-<a href=#207 id=207 data-nosnippet>207</a>            .provider_options
-<a href=#208 id=208 data-nosnippet>208</a>            .entry(<span class="string">"openai"</span>.to_owned())
-<a href=#209 id=209 data-nosnippet>209</a>            .or_insert_with(|| <span class="macro">serde_json::json!</span>({}));
-<a href=#210 id=210 data-nosnippet>210</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(openai) = openai.as_object_mut() {
-<a href=#211 id=211 data-nosnippet>211</a>            <span class="kw">let </span>responses = openai
-<a href=#212 id=212 data-nosnippet>212</a>                .entry(<span class="string">"responses"</span>.to_owned())
-<a href=#213 id=213 data-nosnippet>213</a>                .or_insert_with(|| <span class="macro">serde_json::json!</span>({}));
-<a href=#214 id=214 data-nosnippet>214</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(responses) = responses.as_object_mut() {
-<a href=#215 id=215 data-nosnippet>215</a>                responses.insert(<span class="string">"compact_threshold"</span>.to_owned(), threshold.into());
-<a href=#216 id=216 data-nosnippet>216</a>            }
+<a href=#206 id=206 data-nosnippet>206</a>        with_responses_option(request, <span class="string">"compact_threshold"</span>, threshold.into())
+<a href=#207 id=207 data-nosnippet>207</a>    }
+<a href=#208 id=208 data-nosnippet>208</a>
+<a href=#209 id=209 data-nosnippet>209</a>    <span class="doccomment">/// Keeps the first `turns` history turns in place when the request
+<a href=#210 id=210 data-nosnippet>210</a>    /// starts at the latest server-side compaction item, which stands for
+<a href=#211 id=211 data-nosnippet>211</a>    /// everything else before it. Models that do not compact in the stream
+<a href=#212 id=212 data-nosnippet>212</a>    /// ignore it.
+<a href=#213 id=213 data-nosnippet>213</a>    </span><span class="attr">#[must_use]
+<a href=#214 id=214 data-nosnippet>214</a>    </span><span class="kw">pub fn </span>with_compaction_kept_turns(<span class="kw-2">&amp;</span><span class="self">self</span>, request: Request, turns: usize) -&gt; Request {
+<a href=#215 id=215 data-nosnippet>215</a>        <span class="kw">if </span>!<span class="self">self</span>.compacts_in_stream || turns == <span class="number">0 </span>{
+<a href=#216 id=216 data-nosnippet>216</a>            <span class="kw">return </span>request;
 <a href=#217 id=217 data-nosnippet>217</a>        }
-<a href=#218 id=218 data-nosnippet>218</a>        request
+<a href=#218 id=218 data-nosnippet>218</a>        with_responses_option(request, <span class="string">"compaction_kept_turns"</span>, turns.into())
 <a href=#219 id=219 data-nosnippet>219</a>    }
 <a href=#220 id=220 data-nosnippet>220</a>
 <a href=#221 id=221 data-nosnippet>221</a>    <span class="attr">#[must_use]
@@ -3051,89 +3051,106 @@
 <a href=#3051 id=3051 data-nosnippet>3051</a>    })
 <a href=#3052 id=3052 data-nosnippet>3052</a>}
 <a href=#3053 id=3053 data-nosnippet>3053</a>
-<a href=#3054 id=3054 data-nosnippet>3054</a><span class="attr">#[cfg(test)]
-<a href=#3055 id=3055 data-nosnippet>3055</a></span><span class="kw">mod </span>cache_strategy_tests;
-<a href=#3056 id=3056 data-nosnippet>3056</a>
-<a href=#3057 id=3057 data-nosnippet>3057</a><span class="kw">fn </span>mutation_provider(mutation: <span class="kw-2">&amp;</span>ProviderStoreMutation) -&gt; <span class="kw-2">&amp;</span>ProviderId {
-<a href=#3058 id=3058 data-nosnippet>3058</a>    <span class="kw">match </span>mutation {
-<a href=#3059 id=3059 data-nosnippet>3059</a>        ProviderStoreMutation::Connect {
-<a href=#3060 id=3060 data-nosnippet>3060</a>            durable_connection, ..
-<a href=#3061 id=3061 data-nosnippet>3061</a>        } =&gt; <span class="kw-2">&amp;</span>durable_connection.provider_id,
-<a href=#3062 id=3062 data-nosnippet>3062</a>        ProviderStoreMutation::Disconnect { provider_id, .. } =&gt; provider_id,
-<a href=#3063 id=3063 data-nosnippet>3063</a>    }
-<a href=#3064 id=3064 data-nosnippet>3064</a>}
-<a href=#3065 id=3065 data-nosnippet>3065</a>
-<a href=#3066 id=3066 data-nosnippet>3066</a><span class="doccomment">/// Maps a failed commit to a manager error. A lost commit-time compare-and-swap
-<a href=#3067 id=3067 data-nosnippet>3067</a>/// is a distinct retryable outcome; the client layer resubmits the identical
-<a href=#3068 id=3068 data-nosnippet>3068</a>/// request (same id) exactly once. The manager never replays it internally.
-<a href=#3069 id=3069 data-nosnippet>3069</a></span><span class="kw">fn </span>map_commit_error(error: ProviderStoreError) -&gt; ModelManagerError {
-<a href=#3070 id=3070 data-nosnippet>3070</a>    <span class="kw">match </span>error {
-<a href=#3071 id=3071 data-nosnippet>3071</a>        ProviderStoreError::Stale =&gt; ModelManagerError::Contention,
-<a href=#3072 id=3072 data-nosnippet>3072</a>        error =&gt; ModelManagerError::ProviderStore(error),
-<a href=#3073 id=3073 data-nosnippet>3073</a>    }
-<a href=#3074 id=3074 data-nosnippet>3074</a>}
-<a href=#3075 id=3075 data-nosnippet>3075</a>
-<a href=#3076 id=3076 data-nosnippet>3076</a><span class="kw">fn </span>effective_auth_for(
-<a href=#3077 id=3077 data-nosnippet>3077</a>    runtime: <span class="kw-2">&amp;</span>CompiledModelRuntime,
-<a href=#3078 id=3078 data-nosnippet>3078</a>    provider_id: <span class="kw-2">&amp;</span>ProviderId,
-<a href=#3079 id=3079 data-nosnippet>3079</a>) -&gt; EffectiveCredentialSource {
-<a href=#3080 id=3080 data-nosnippet>3080</a>    runtime
-<a href=#3081 id=3081 data-nosnippet>3081</a>        .providers
-<a href=#3082 id=3082 data-nosnippet>3082</a>        .iter()
-<a href=#3083 id=3083 data-nosnippet>3083</a>        .find(|provider| <span class="kw-2">&amp;</span>provider.id == provider_id)
-<a href=#3084 id=3084 data-nosnippet>3084</a>        .map_or(EffectiveCredentialSource::Unavailable, |provider| {
-<a href=#3085 id=3085 data-nosnippet>3085</a>            provider.effective_auth
-<a href=#3086 id=3086 data-nosnippet>3086</a>        })
-<a href=#3087 id=3087 data-nosnippet>3087</a>}
-<a href=#3088 id=3088 data-nosnippet>3088</a>
-<a href=#3089 id=3089 data-nosnippet>3089</a><span class="kw">fn </span>lock&lt;T&gt;(mutex: <span class="kw-2">&amp;</span>Mutex&lt;T&gt;) -&gt; std::sync::MutexGuard&lt;<span class="lifetime">'_</span>, T&gt; {
-<a href=#3090 id=3090 data-nosnippet>3090</a>    mutex.lock().unwrap_or_else(|error| error.into_inner())
+<a href=#3054 id=3054 data-nosnippet>3054</a><span class="doccomment">/// `request` with the OpenAI Responses option `key` set to `value`.
+<a href=#3055 id=3055 data-nosnippet>3055</a></span><span class="kw">fn </span>with_responses_option(<span class="kw-2">mut </span>request: Request, key: <span class="kw-2">&amp;</span>str, value: serde_json::Value) -&gt; Request {
+<a href=#3056 id=3056 data-nosnippet>3056</a>    <span class="kw">let </span>openai = request
+<a href=#3057 id=3057 data-nosnippet>3057</a>        .provider_options
+<a href=#3058 id=3058 data-nosnippet>3058</a>        .entry(<span class="string">"openai"</span>.to_owned())
+<a href=#3059 id=3059 data-nosnippet>3059</a>        .or_insert_with(|| <span class="macro">serde_json::json!</span>({}));
+<a href=#3060 id=3060 data-nosnippet>3060</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(openai) = openai.as_object_mut() {
+<a href=#3061 id=3061 data-nosnippet>3061</a>        <span class="kw">let </span>responses = openai
+<a href=#3062 id=3062 data-nosnippet>3062</a>            .entry(<span class="string">"responses"</span>.to_owned())
+<a href=#3063 id=3063 data-nosnippet>3063</a>            .or_insert_with(|| <span class="macro">serde_json::json!</span>({}));
+<a href=#3064 id=3064 data-nosnippet>3064</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(responses) = responses.as_object_mut() {
+<a href=#3065 id=3065 data-nosnippet>3065</a>            responses.insert(key.to_owned(), value);
+<a href=#3066 id=3066 data-nosnippet>3066</a>        }
+<a href=#3067 id=3067 data-nosnippet>3067</a>    }
+<a href=#3068 id=3068 data-nosnippet>3068</a>    request
+<a href=#3069 id=3069 data-nosnippet>3069</a>}
+<a href=#3070 id=3070 data-nosnippet>3070</a>
+<a href=#3071 id=3071 data-nosnippet>3071</a><span class="attr">#[cfg(test)]
+<a href=#3072 id=3072 data-nosnippet>3072</a></span><span class="kw">mod </span>cache_strategy_tests;
+<a href=#3073 id=3073 data-nosnippet>3073</a>
+<a href=#3074 id=3074 data-nosnippet>3074</a><span class="kw">fn </span>mutation_provider(mutation: <span class="kw-2">&amp;</span>ProviderStoreMutation) -&gt; <span class="kw-2">&amp;</span>ProviderId {
+<a href=#3075 id=3075 data-nosnippet>3075</a>    <span class="kw">match </span>mutation {
+<a href=#3076 id=3076 data-nosnippet>3076</a>        ProviderStoreMutation::Connect {
+<a href=#3077 id=3077 data-nosnippet>3077</a>            durable_connection, ..
+<a href=#3078 id=3078 data-nosnippet>3078</a>        } =&gt; <span class="kw-2">&amp;</span>durable_connection.provider_id,
+<a href=#3079 id=3079 data-nosnippet>3079</a>        ProviderStoreMutation::Disconnect { provider_id, .. } =&gt; provider_id,
+<a href=#3080 id=3080 data-nosnippet>3080</a>    }
+<a href=#3081 id=3081 data-nosnippet>3081</a>}
+<a href=#3082 id=3082 data-nosnippet>3082</a>
+<a href=#3083 id=3083 data-nosnippet>3083</a><span class="doccomment">/// Maps a failed commit to a manager error. A lost commit-time compare-and-swap
+<a href=#3084 id=3084 data-nosnippet>3084</a>/// is a distinct retryable outcome; the client layer resubmits the identical
+<a href=#3085 id=3085 data-nosnippet>3085</a>/// request (same id) exactly once. The manager never replays it internally.
+<a href=#3086 id=3086 data-nosnippet>3086</a></span><span class="kw">fn </span>map_commit_error(error: ProviderStoreError) -&gt; ModelManagerError {
+<a href=#3087 id=3087 data-nosnippet>3087</a>    <span class="kw">match </span>error {
+<a href=#3088 id=3088 data-nosnippet>3088</a>        ProviderStoreError::Stale =&gt; ModelManagerError::Contention,
+<a href=#3089 id=3089 data-nosnippet>3089</a>        error =&gt; ModelManagerError::ProviderStore(error),
+<a href=#3090 id=3090 data-nosnippet>3090</a>    }
 <a href=#3091 id=3091 data-nosnippet>3091</a>}
 <a href=#3092 id=3092 data-nosnippet>3092</a>
-<a href=#3093 id=3093 data-nosnippet>3093</a><span class="attr">#[derive(Debug, Error)]
-<a href=#3094 id=3094 data-nosnippet>3094</a></span><span class="kw">pub enum </span>ModelManagerError {
-<a href=#3095 id=3095 data-nosnippet>3095</a>    <span class="attr">#[error(<span class="string">"unknown_provider"</span>)]
-<a href=#3096 id=3096 data-nosnippet>3096</a>    </span>UnknownProvider,
-<a href=#3097 id=3097 data-nosnippet>3097</a>    <span class="attr">#[error(<span class="string">"unsupported_provider"</span>)]
-<a href=#3098 id=3098 data-nosnippet>3098</a>    </span>UnsupportedProvider,
-<a href=#3099 id=3099 data-nosnippet>3099</a>    <span class="attr">#[error(<span class="string">"removed_without_retained_recipe_match"</span>)]
-<a href=#3100 id=3100 data-nosnippet>3100</a>    </span>RemovedWithoutRetainedRecipeMatch,
-<a href=#3101 id=3101 data-nosnippet>3101</a>    <span class="attr">#[error(<span class="string">"custom_provider_not_store_backed"</span>)]
-<a href=#3102 id=3102 data-nosnippet>3102</a>    </span>CustomProviderNotStoreBacked,
-<a href=#3103 id=3103 data-nosnippet>3103</a>    <span class="attr">#[error(<span class="string">"invalid_setup"</span>)]
-<a href=#3104 id=3104 data-nosnippet>3104</a>    </span>InvalidSetup,
-<a href=#3105 id=3105 data-nosnippet>3105</a>    <span class="attr">#[error(<span class="string">"missing_setup"</span>)]
-<a href=#3106 id=3106 data-nosnippet>3106</a>    </span>MissingSetup,
-<a href=#3107 id=3107 data-nosnippet>3107</a>    <span class="attr">#[error(<span class="string">"unsupported_auth_method"</span>)]
-<a href=#3108 id=3108 data-nosnippet>3108</a>    </span>UnsupportedAuthMethod,
-<a href=#3109 id=3109 data-nosnippet>3109</a>    <span class="attr">#[error(<span class="string">"invalid_credentials"</span>)]
-<a href=#3110 id=3110 data-nosnippet>3110</a>    </span>InvalidCredentials,
-<a href=#3111 id=3111 data-nosnippet>3111</a>    <span class="attr">#[error(<span class="string">"missing_credentials"</span>)]
-<a href=#3112 id=3112 data-nosnippet>3112</a>    </span>MissingCredentials,
-<a href=#3113 id=3113 data-nosnippet>3113</a>    <span class="attr">#[error(<span class="string">"runtime_compile_failed"</span>)]
-<a href=#3114 id=3114 data-nosnippet>3114</a>    </span>RuntimeCompileFailed,
-<a href=#3115 id=3115 data-nosnippet>3115</a>    <span class="attr">#[error(<span class="string">"unknown_model"</span>)]
-<a href=#3116 id=3116 data-nosnippet>3116</a>    </span>UnknownModel(ModelKey),
-<a href=#3117 id=3117 data-nosnippet>3117</a>    <span class="attr">#[error(<span class="string">"unknown_variant"</span>)]
-<a href=#3118 id=3118 data-nosnippet>3118</a>    </span>UnknownVariant(ModelSelection),
-<a href=#3119 id=3119 data-nosnippet>3119</a>    <span class="attr">#[error(<span class="string">"model_unavailable"</span>)]
-<a href=#3120 id=3120 data-nosnippet>3120</a>    </span>ModelUnavailable(ModelKey),
-<a href=#3121 id=3121 data-nosnippet>3121</a>    <span class="attr">#[error(<span class="string">"duplicate model `{0}`"</span>)]
-<a href=#3122 id=3122 data-nosnippet>3122</a>    </span>DuplicateModel(ModelKey),
-<a href=#3123 id=3123 data-nosnippet>3123</a>    <span class="attr">#[error(<span class="string">"dynamic model compilation failed: {0}"</span>)]
-<a href=#3124 id=3124 data-nosnippet>3124</a>    </span>DynamicCompile(<span class="attr">#[from] </span>DynamicCompileError),
-<a href=#3125 id=3125 data-nosnippet>3125</a>    <span class="attr">#[error(<span class="string">"invalid cache config for provider `{provider}`: {reason}"</span>)]
-<a href=#3126 id=3126 data-nosnippet>3126</a>    </span>ProviderCache {
-<a href=#3127 id=3127 data-nosnippet>3127</a>        provider: ProviderId,
-<a href=#3128 id=3128 data-nosnippet>3128</a>        reason: String,
-<a href=#3129 id=3129 data-nosnippet>3129</a>    },
+<a href=#3093 id=3093 data-nosnippet>3093</a><span class="kw">fn </span>effective_auth_for(
+<a href=#3094 id=3094 data-nosnippet>3094</a>    runtime: <span class="kw-2">&amp;</span>CompiledModelRuntime,
+<a href=#3095 id=3095 data-nosnippet>3095</a>    provider_id: <span class="kw-2">&amp;</span>ProviderId,
+<a href=#3096 id=3096 data-nosnippet>3096</a>) -&gt; EffectiveCredentialSource {
+<a href=#3097 id=3097 data-nosnippet>3097</a>    runtime
+<a href=#3098 id=3098 data-nosnippet>3098</a>        .providers
+<a href=#3099 id=3099 data-nosnippet>3099</a>        .iter()
+<a href=#3100 id=3100 data-nosnippet>3100</a>        .find(|provider| <span class="kw-2">&amp;</span>provider.id == provider_id)
+<a href=#3101 id=3101 data-nosnippet>3101</a>        .map_or(EffectiveCredentialSource::Unavailable, |provider| {
+<a href=#3102 id=3102 data-nosnippet>3102</a>            provider.effective_auth
+<a href=#3103 id=3103 data-nosnippet>3103</a>        })
+<a href=#3104 id=3104 data-nosnippet>3104</a>}
+<a href=#3105 id=3105 data-nosnippet>3105</a>
+<a href=#3106 id=3106 data-nosnippet>3106</a><span class="kw">fn </span>lock&lt;T&gt;(mutex: <span class="kw-2">&amp;</span>Mutex&lt;T&gt;) -&gt; std::sync::MutexGuard&lt;<span class="lifetime">'_</span>, T&gt; {
+<a href=#3107 id=3107 data-nosnippet>3107</a>    mutex.lock().unwrap_or_else(|error| error.into_inner())
+<a href=#3108 id=3108 data-nosnippet>3108</a>}
+<a href=#3109 id=3109 data-nosnippet>3109</a>
+<a href=#3110 id=3110 data-nosnippet>3110</a><span class="attr">#[derive(Debug, Error)]
+<a href=#3111 id=3111 data-nosnippet>3111</a></span><span class="kw">pub enum </span>ModelManagerError {
+<a href=#3112 id=3112 data-nosnippet>3112</a>    <span class="attr">#[error(<span class="string">"unknown_provider"</span>)]
+<a href=#3113 id=3113 data-nosnippet>3113</a>    </span>UnknownProvider,
+<a href=#3114 id=3114 data-nosnippet>3114</a>    <span class="attr">#[error(<span class="string">"unsupported_provider"</span>)]
+<a href=#3115 id=3115 data-nosnippet>3115</a>    </span>UnsupportedProvider,
+<a href=#3116 id=3116 data-nosnippet>3116</a>    <span class="attr">#[error(<span class="string">"removed_without_retained_recipe_match"</span>)]
+<a href=#3117 id=3117 data-nosnippet>3117</a>    </span>RemovedWithoutRetainedRecipeMatch,
+<a href=#3118 id=3118 data-nosnippet>3118</a>    <span class="attr">#[error(<span class="string">"custom_provider_not_store_backed"</span>)]
+<a href=#3119 id=3119 data-nosnippet>3119</a>    </span>CustomProviderNotStoreBacked,
+<a href=#3120 id=3120 data-nosnippet>3120</a>    <span class="attr">#[error(<span class="string">"invalid_setup"</span>)]
+<a href=#3121 id=3121 data-nosnippet>3121</a>    </span>InvalidSetup,
+<a href=#3122 id=3122 data-nosnippet>3122</a>    <span class="attr">#[error(<span class="string">"missing_setup"</span>)]
+<a href=#3123 id=3123 data-nosnippet>3123</a>    </span>MissingSetup,
+<a href=#3124 id=3124 data-nosnippet>3124</a>    <span class="attr">#[error(<span class="string">"unsupported_auth_method"</span>)]
+<a href=#3125 id=3125 data-nosnippet>3125</a>    </span>UnsupportedAuthMethod,
+<a href=#3126 id=3126 data-nosnippet>3126</a>    <span class="attr">#[error(<span class="string">"invalid_credentials"</span>)]
+<a href=#3127 id=3127 data-nosnippet>3127</a>    </span>InvalidCredentials,
+<a href=#3128 id=3128 data-nosnippet>3128</a>    <span class="attr">#[error(<span class="string">"missing_credentials"</span>)]
+<a href=#3129 id=3129 data-nosnippet>3129</a>    </span>MissingCredentials,
 <a href=#3130 id=3130 data-nosnippet>3130</a>    <span class="attr">#[error(<span class="string">"runtime_compile_failed"</span>)]
-<a href=#3131 id=3131 data-nosnippet>3131</a>    </span>ExecutableBuild(<span class="attr">#[from] </span>ModelBuildError),
-<a href=#3132 id=3132 data-nosnippet>3132</a>    <span class="attr">#[error(<span class="string">"provider_store_reload_failed"</span>)]
-<a href=#3133 id=3133 data-nosnippet>3133</a>    </span>ProviderStore(<span class="attr">#[from] </span>ProviderStoreError),
-<a href=#3134 id=3134 data-nosnippet>3134</a>    <span class="attr">#[error(<span class="string">"provider store contention"</span>)]
-<a href=#3135 id=3135 data-nosnippet>3135</a>    </span>Contention,
-<a href=#3136 id=3136 data-nosnippet>3136</a>    <span class="attr">#[error(<span class="string">"model manifest construction failed"</span>)]
-<a href=#3137 id=3137 data-nosnippet>3137</a>    </span>Manifest(<span class="attr">#[from] </span><span class="kw">crate</span>::manifests::ManifestError),
-<a href=#3138 id=3138 data-nosnippet>3138</a>}
+<a href=#3131 id=3131 data-nosnippet>3131</a>    </span>RuntimeCompileFailed,
+<a href=#3132 id=3132 data-nosnippet>3132</a>    <span class="attr">#[error(<span class="string">"unknown_model"</span>)]
+<a href=#3133 id=3133 data-nosnippet>3133</a>    </span>UnknownModel(ModelKey),
+<a href=#3134 id=3134 data-nosnippet>3134</a>    <span class="attr">#[error(<span class="string">"unknown_variant"</span>)]
+<a href=#3135 id=3135 data-nosnippet>3135</a>    </span>UnknownVariant(ModelSelection),
+<a href=#3136 id=3136 data-nosnippet>3136</a>    <span class="attr">#[error(<span class="string">"model_unavailable"</span>)]
+<a href=#3137 id=3137 data-nosnippet>3137</a>    </span>ModelUnavailable(ModelKey),
+<a href=#3138 id=3138 data-nosnippet>3138</a>    <span class="attr">#[error(<span class="string">"duplicate model `{0}`"</span>)]
+<a href=#3139 id=3139 data-nosnippet>3139</a>    </span>DuplicateModel(ModelKey),
+<a href=#3140 id=3140 data-nosnippet>3140</a>    <span class="attr">#[error(<span class="string">"dynamic model compilation failed: {0}"</span>)]
+<a href=#3141 id=3141 data-nosnippet>3141</a>    </span>DynamicCompile(<span class="attr">#[from] </span>DynamicCompileError),
+<a href=#3142 id=3142 data-nosnippet>3142</a>    <span class="attr">#[error(<span class="string">"invalid cache config for provider `{provider}`: {reason}"</span>)]
+<a href=#3143 id=3143 data-nosnippet>3143</a>    </span>ProviderCache {
+<a href=#3144 id=3144 data-nosnippet>3144</a>        provider: ProviderId,
+<a href=#3145 id=3145 data-nosnippet>3145</a>        reason: String,
+<a href=#3146 id=3146 data-nosnippet>3146</a>    },
+<a href=#3147 id=3147 data-nosnippet>3147</a>    <span class="attr">#[error(<span class="string">"runtime_compile_failed"</span>)]
+<a href=#3148 id=3148 data-nosnippet>3148</a>    </span>ExecutableBuild(<span class="attr">#[from] </span>ModelBuildError),
+<a href=#3149 id=3149 data-nosnippet>3149</a>    <span class="attr">#[error(<span class="string">"provider_store_reload_failed"</span>)]
+<a href=#3150 id=3150 data-nosnippet>3150</a>    </span>ProviderStore(<span class="attr">#[from] </span>ProviderStoreError),
+<a href=#3151 id=3151 data-nosnippet>3151</a>    <span class="attr">#[error(<span class="string">"provider store contention"</span>)]
+<a href=#3152 id=3152 data-nosnippet>3152</a>    </span>Contention,
+<a href=#3153 id=3153 data-nosnippet>3153</a>    <span class="attr">#[error(<span class="string">"model manifest construction failed"</span>)]
+<a href=#3154 id=3154 data-nosnippet>3154</a>    </span>Manifest(<span class="attr">#[from] </span><span class="kw">crate</span>::manifests::ManifestError),
+<a href=#3155 id=3155 data-nosnippet>3155</a>}
 </code></pre></div></section></main></body></html>

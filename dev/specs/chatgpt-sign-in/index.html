@@ -6405,28 +6405,59 @@ server would never compact, so the server must be the first to act.</p>
   <code>[context_compaction]</code> table, and each request carries the threshold of
   its own model.</li>
 </ul>
-<p><strong>Recording the window.</strong> When a response's output carries compaction
-items, the engine keeps the last one as the session's native window:</p>
+<p><strong>Recording the window.</strong> When a committed turn's output carries
+compaction items, the engine records the last one as the native window of a
+summary checkpoint (D11, user, 2026-12-14). This replaces the window-only
+checkpoint first designed here, which freed nothing until its summary
+landed and needed a new history event:</p>
 <ol>
-<li><strong>The window commits at once.</strong> It is a checkpoint with the window and
-   no summary yet.</li>
-<li>The window-only checkpoints of older sessions already work this way:
-     they serve their own model, and another model first summarizes the
-     events they cover (<a href="../native-compaction/">native compaction</a>, "Older
-     sessions").</li>
-<li>Requests on the same provider and model send the window and the
-     items after it, and drop everything before it.</li>
-<li><strong>The summary follows in the background.</strong> The internal summary of the
-   span the window covers starts right away, beside the continuing
-   session. This matches today's "native beside the summary".</li>
-<li>When it lands, the checkpoint gains its summary, so a later model
-     switch needs no wait.</li>
-<li>A failed summary leaves the window-only checkpoint. The next switch
-     summarizes on demand, as for older sessions.</li>
-<li><strong>A refused window marks the provider.</strong> A window refused with
+<li><strong>The summary starts at once, in the background.</strong> It is the ordinary
+   internal summary, beside the continuing session, and it covers the log
+   as compaction finds it.</li>
+<li>When it lands, it commits an ordinary summary checkpoint. Its native
+     window is a record of the turn's latest compaction item, and its
+     <code>source_through_seq</code> is the <code>input_through_seq</code> of the request that
+     compacted: the span the item stands for.</li>
+<li>The history format is unchanged. The record is
+     <code>oven_sdk::replay::responses_compaction_window</code>, whose payload format
+     is <code>oven.openai.responses.in_stream_compaction.v1</code>.</li>
+<li>A failed summary commits nothing, and the log stays as it was.</li>
+<li>One summary runs per session at a time. A compaction while one runs is
+     covered by the next one or by the backstop, which waits while a
+     summary runs.</li>
+<li>A daemon restart drops a running summary, and the next server
+     compaction starts another. So does the end of a one-shot <code>cookie run</code>,
+     whose engine does not wait for it.</li>
+<li><strong>The same provider and model read from the window.</strong> The request
+   assembles from the events after the window's <code>source_through_seq</code> and
+   from the pinned context. The window record itself is not sent: the turn
+   after it carries the compaction item in its replay, so the item goes out
+   once. A request on a model that compacts in the stream takes no native
+   context.</li>
+<li><strong>oven-sdk starts the request at the latest compaction item.</strong> Before
+   it stay only developer messages (the system prompt), deferred tool
+   loads, and the first <code>compaction_kept_turns</code> history turns. Cookie
+   passes the pinned turns there (<code>AGENTS.md</code>, memory, skills).</li>
+<li>OpenAI's compaction guide allows this for stateless requests ("you can
+     drop items that came before the most recent compaction item").</li>
+<li>So a request from the window equals the request from the whole log.
+     Both drop the conversation before the item, which the item stands for.</li>
+<li>The rule holds before the summary lands too, so requests shrink as
+     soon as the server compacts.</li>
+<li><strong>Another model reads the summary.</strong> The window serves only its own
+   provider and model, as before.</li>
+<li><strong>The log lets go.</strong> The checkpoint's window start is the earlier of the
+   summary's kept range and the turn after the window, so the log no longer
+   holds what came before it (forever sessions, section 6).</li>
+<li><strong>A refused item marks the provider.</strong> An item refused with
    <code>invalid_encrypted_content</code> marks the provider <code>rejects_windows</code>, as
-   today, and requests fall back to the summary or the full history.</li>
+   today. Requests then fall back to the summary view, whose kept turns
+   still carry the item to the same model.</li>
 </ol>
+<p>A build from before this change reads such a window as a native context
+to send. On a ChatGPT model, which takes none, that build's same-model
+requests fail. Cookie is not run downgraded, so nothing guards against
+this.</p>
 <p><strong>oven-sdk.</strong> <code>OpenAiResponsesCompaction</code> gains a third mode, <code>InStream</code>:
 - The request carries <code>context_management: [{type: "compaction",
   compact_threshold}]</code>, with the threshold taken from a per-request
@@ -6444,10 +6475,9 @@ items, the engine keeps the last one as the session's native window:</p>
   value of an existing key, so it needs a configuration reference update
   and tests.
 - OpenAI API keys keep <code>V1</code> by default (D10).</p>
-<p><strong>Protocol and history.</strong> Adding a summary to a committed checkpoint is a
-new event, for example <code>context_checkpoint_summarized</code>. That means a
-client protocol minor bump, and a history format bump with its converter,
-if <code>check-compat.py</code> classes it so.</p>
+<p><strong>Protocol and history.</strong> None: the checkpoint commits only once its
+summary lands, in today's format, so no event adds a summary to a committed
+checkpoint.</p>
 <h2 id="8-model-list">8. Model list<a class="headerlink" href="#8-model-list" title="Permanent link">&para;</a></h2>
 <p>models.dev has no ChatGPT provider, and the plan's lineup differs by plan
 and changes often. In 2026 it went from <code>gpt-5.3-codex</code> to <code>gpt-6-*</code> and
@@ -6642,7 +6672,8 @@ clients.</p>
 <p>Each change is a separate oven-sdk commit and version bump. Cookie pins
 the new rev, and the crates.io publish needed before a release covers it.</p>
 <h2 id="12-decisions">12. Decisions<a class="headerlink" href="#12-decisions" title="Permanent link">&para;</a></h2>
-<p>The user decided D1 to D7 on 2026-10-27, and D8 to D10 on 2026-10-28.</p>
+<p>The user decided D1 to D7 on 2026-10-27, D8 to D10 on 2026-10-28, and D11
+on 2026-12-14.</p>
 <table>
 <thead>
 <tr>
@@ -6701,6 +6732,11 @@ the new rev, and the crates.io publish needed before a release covers it.</p>
 <td>D10</td>
 <td>Should OpenAI API-key models default to in-stream compaction instead of the standalone endpoint?</td>
 <td><strong>No for now</strong> (user, 2026-10-28): the standalone <code>V1</code> works there, and in-stream proves itself on <code>chatgpt</code> first. <code>compaction = "in_stream"</code> opts a model in</td>
+</tr>
+<tr>
+<td>D11</td>
+<td>How a server compaction lets the log go (the user's largest sessions kept their whole log, as nothing committed)</td>
+<td><strong>A summary checkpoint beside the item</strong> (user, 2026-12-14): the summary follows in the background and commits with the turn's latest compaction item as its window; no new history event; oven-sdk starts same-model requests at the latest item, keeping the pinned turns (7.4)</td>
 </tr>
 </tbody>
 </table>
@@ -6863,8 +6899,8 @@ above, this section is what the code does.</p>
     and the paste-back field.</li>
 <li><strong>Default headers.</strong> <code>session-id</code> and <code>thread-id</code> are shipped for every
   provider (section 7.2).</li>
-<li><strong>Phase 6, in-stream compaction</strong> (oven-sdk <code>013d9a3</code>). It is simpler
-  than section 7.4's "Recording the window":</li>
+<li><strong>Phase 6, in-stream compaction</strong> (oven-sdk <code>013d9a3</code>). It was simpler
+  than section 7.4's "Recording the window", until D11 below:</li>
 <li>No window checkpoint and no background summary. The <code>compaction</code>
     items stay in their turn's native replay, which oven-sdk replays to the
     same model only. Phase 0 showed that the server continues from them, and
@@ -6876,6 +6912,21 @@ above, this section is what the code does.</p>
 <li>oven-sdk accepts a compacted response's empty terminal <code>output</code> when
     its streamed compaction items were finalized.</li>
 <li>No protocol or history change.</li>
+<li><strong>Recording the window, D11</strong> (oven-sdk <code>5a7065f</code>, 2026-12-14). Section
+  7.4's summary checkpoint replaces phase 6's "no window checkpoint":</li>
+<li><code>Engine::spawn_in_stream_checkpoint</code> runs <code>maybe_compact_context</code> as a
+    forced compaction whose native outcome is the item's record. It skips
+    the producer-input claim and does not count toward the run's automatic
+    compaction failures.</li>
+<li><code>usable_window</code> reads from a record it does not send.</li>
+<li><code>ModelContext::pinned_turns</code> becomes the request's
+    <code>compaction_kept_turns</code>.</li>
+<li>Tests: <code>a_server_compaction_commits_a_summary_beside_its_item</code> covers
+    the request shape from the window, a model switch onto the summary, and
+    the log letting go.
+    <code>a_failed_summary_of_a_server_compaction_changes_nothing</code> covers the
+    whole-log request being equal to the window's. In oven-sdk,
+    <code>the_same_model_starts_at_the_latest_compaction_item_keeping_instructions_and_kept_turns</code>.</li>
 </ul>
 
 
