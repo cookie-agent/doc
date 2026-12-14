@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Unsent"],"fn":["submit_input"]};
+window.SIDEBAR_ITEMS = {"enum":["Unsent"],"fn":["record","submit_input"]};

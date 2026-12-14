@@ -2884,6 +2884,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Live-only stream output">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#run-preparation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Run preparation
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3455,6 +3470,29 @@
             Implemented
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/send-feedback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Send feedback: a sent message stays visible until the daemon records it
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -5561,6 +5599,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Live-only stream output">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#run-preparation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Run preparation
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -6328,12 +6381,18 @@ never stored.</p>
 <td>run</td>
 <td><a href="#live-only-stream-output">Stream output</a></td>
 </tr>
+<tr>
+<td><code>run_preparing</code></td>
+<td>live-only</td>
+<td>runless</td>
+<td><a href="#run-preparation">A requested run's start waits</a> (since client protocol 4.2.0)</td>
+</tr>
 </tbody>
 </table>
 <h2 id="live-only-stream-output">Live-only stream output<a class="headerlink" href="#live-only-stream-output" title="Permanent link">&para;</a></h2>
 <p><code>text_delta</code>, <code>reasoning_delta</code>, <code>internal_agent_text_delta</code>,
 <code>native_compaction_started</code>, <code>native_compaction_finished</code>,
-<code>tool_call_progress</code>, and <code>acp_live_update</code> are live-only. The engine
+<code>tool_call_progress</code>, <code>acp_live_update</code>, and <code>run_preparing</code> are live-only. The engine
 delivers them to event subscribers and plugins as they stream but never
 appends them to <code>events.jsonl</code> or to a session's in-memory log, and a stored
 record carrying one fails validation. Their durable record is the committed
@@ -6380,6 +6439,17 @@ agent's summary text. Other internal agents do not stream.
 <code>native_compaction_started</code> and <code>native_compaction_finished</code> (<code>resolved_model</code>)
 bracket a provider-native compaction call, whether or not it succeeds; a
 committed <code>context_checkpoint_committed</code> is the durable record of a success.</p>
+<h3 id="run-preparation">Run preparation<a class="headerlink" href="#run-preparation" title="Permanent link">&para;</a></h3>
+<p><code>run_preparing</code> (<code>client_run_id</code>, <code>stage</code>; since client protocol 4.2.0,
+<a href="../../specs/send-feedback/">send feedback</a>) says that the start a client
+asked for with <code>session.submit_input</code> still waits, and on what: a step of
+preparing the run that takes more than a moment publishes it, runless, before
+<code>run_started</code>. <code>stage</code> is open, tagged by <code>type</code>: <code>waiting_for_session</code> (a
+compaction or another start holds the session), <code>starting_runtime</code>
+(<code>runtime</code>), <code>connecting_mcp</code>, <code>running_plugins</code>, or <code>reading_instructions</code>;
+a client that does not know a stage shows a generic one. Nothing follows it
+when the start fails: the request's error says why. It is not kept for a
+later subscriber.</p>
 <p><code>model_output_started</code> (<code>attempt_id</code>, <code>kind</code>: <code>text</code> or <code>reasoning</code>) is the
 durable trace of streaming. The engine appends it before the first delta of each
 streamed part: an attempt's first output and every switch between text and
@@ -7101,6 +7171,11 @@ appends a runless <code>user_input_recalled</code> naming each such admission so
 inputs cannot leak into a later resume. Promotion appends the ordinary run-owned
 <code>user_input_submitted</code> event, so transcript rendering and model history use the
 same path as interactive run steering.</p>
+<p><code>user_input_submitted</code> and <code>user_input_admitted</code> carry <code>client_input_id</code>
+(since client protocol 4.2.0) when a client submitted the input: the
+<code>client_run_id</code> of its <code>session.submit_input</code>, so the client matches the
+message it shows as sending to its record. Input no client submitted, input
+promoted from a steer or carried over a restart, and older logs carry none.</p>
 <p>Every input-lane event stores its input as <code>content: UserContent</code>, a nonempty
 list of parts tagged by <code>type</code>: <code>text { text }</code> or
 <code>file { artifact: { sha256, byte_length, media_type, filename? } }</code>. That covers

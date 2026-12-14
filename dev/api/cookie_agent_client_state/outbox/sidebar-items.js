@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["SEND_DEADLINE","SLOW_AFTER","WAITING_AFTER"],"enum":["InputKey","OutgoingState","Phase"],"fn":["stage_label"],"struct":["Message","Outbox","Outgoing"]};
