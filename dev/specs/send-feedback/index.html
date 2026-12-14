@@ -5634,15 +5634,21 @@ web #1, #5 and TUI #1/#4, #36.</p>
 <p>Choices made while implementing, within that approval:</p>
 <ul>
 <li>The key is the existing <code>client_run_id</code>; no second id on the wire.</li>
-<li>The answer to <code>session.submit_input</code> still comes when the start is set up,
-  not when it is admitted, and the user's message is still recorded after
-  the run's context (AGENTS.md, memory, refresh notices, hook messages,
-  input a restart carried over). Answering early would hide setup errors
-  from clients older than 4.2.0, which read them from the answer; moving the
-  record would reorder what the model reads against the frozen-context and
-  restart-recovery rules. The outbox, <code>run_preparing</code>, and idempotent
-  resends cover what both were for: the message is on screen at once, says
-  what it waits on, and a resend is safe.</li>
+<li>The daemon records the user's message right after <code>run_started</code>, before
+  the run's context (AGENTS.md, memory, refresh notices, hook messages), and
+  answers <code>session.submit_input</code> as soon as it is recorded: the start is
+  admitted then (2026-12-14, the deferred part of the UX review's send path,
+  approved by the user 2026-12-13). Earlier the message came last in setup
+  and the answer after it. What the model reads keeps its order: it reads
+  the message where the loop applies it (<code>user_input_applied</code>), after that
+  context, as before; input a restart carried over is still submitted
+  before the user's. A setup step after the record that fails ends the run
+  as failed; the client hears it from the run, not the answer, and a daemon
+  stopped meanwhile carries the input over as any interrupted run's.
+  Waiting for a compaction or another start to release the session comes
+  before the start is admitted, so the answer still waits for it, with its
+  <code>run_preparing</code> stage. A delegate admission still answers after the whole
+  setup, as its parent records the child's run from it.</li>
 <li>A promoted steer's <code>user_input_submitted</code> and input a restart carried
   over carry no key: the admission already did.</li>
 <li>The time limit counts from the last sign of the daemon (the send or a
@@ -5663,7 +5669,9 @@ web #1, #5 and TUI #1/#4, #36.</p>
   plugin protocol 4.1.0.</li>
 <li>Engine: <code>Engine::submitted_input</code>, <code>steer_input</code>, <code>recent_steers</code>,
   <code>Engine::preparing</code> around each setup step of <code>start_run_direct</code>, and
-  <code>prepare_session_runtimes</code> (one stage per runtime).</li>
+  <code>prepare_session_runtimes</code> (one stage per runtime). <code>start_run_direct</code>
+  takes an <code>admitted</code> sender it signals once the input is recorded; the
+  session actor's <code>Start</code> answers from it for a client's start.</li>
 <li>Clients: <code>cookie_agent_client_state::outbox</code>; the web's
   <code>workspace/outbox.rs</code> and <code>views/outbox.rs</code>; the TUI's <code>app/outbox.rs</code>
   and <code>transcript/outgoing.rs</code>.</li>
