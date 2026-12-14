@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["FOOTNOTE","MODES"],"fn":["choice","mode_name"],"struct":["ModeChoice"]};
+window.SIDEBAR_ITEMS = {"constant":["FOOTNOTE","MODES"],"fn":["choice","mode_chip","mode_label","mode_name"],"struct":["ModeChoice"]};

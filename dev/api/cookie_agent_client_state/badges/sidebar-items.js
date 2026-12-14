@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["BADGE_HUES"],"enum":["SessionBadge"],"fn":["badge_hue","badges_tooltip","hue_key","project_badges","project_badges_tooltip","runtime_machine","session_badges","session_machines"]};
+window.SIDEBAR_ITEMS = {"constant":["BADGE_HUES"],"enum":["SessionBadge"],"fn":["badge_hue","badges_tooltip","folder_name","hue_key","project_badges","project_badges_tooltip","runtime_machine","session_badges","session_machines","short_machine_name"]};
