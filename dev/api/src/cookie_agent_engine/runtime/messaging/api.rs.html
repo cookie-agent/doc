@@ -320,261 +320,277 @@
 <a href=#320 id=320 data-nosnippet>320</a>        recipient: SessionId,
 <a href=#321 id=321 data-nosnippet>321</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'static </span>str, EngineError&gt; {
 <a href=#322 id=322 data-nosnippet>322</a>        <span class="kw">let </span>sender_origin = <span class="self">self</span>.messaging_projection(sender)<span class="question-mark">?</span>.meta.origin.clone();
-<a href=#323 id=323 data-nosnippet>323</a>        <span class="kw">let </span>recipient_origin = <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>.meta.origin.clone();
-<a href=#324 id=324 data-nosnippet>324</a>        <span class="prelude-val">Ok</span>(relationship_label(
-<a href=#325 id=325 data-nosnippet>325</a>            <span class="kw-2">&amp;</span>sender_origin,
-<a href=#326 id=326 data-nosnippet>326</a>            <span class="kw-2">&amp;</span>recipient_origin,
-<a href=#327 id=327 data-nosnippet>327</a>            sender,
-<a href=#328 id=328 data-nosnippet>328</a>            recipient,
-<a href=#329 id=329 data-nosnippet>329</a>        ))
-<a href=#330 id=330 data-nosnippet>330</a>    }
-<a href=#331 id=331 data-nosnippet>331</a>
-<a href=#332 id=332 data-nosnippet>332</a>    <span class="doccomment">/// Recipient check: any session the daemon owns takes mail, in the
-<a href=#333 id=333 data-nosnippet>333</a>    /// sender's tree or another (spec Resolved Decision 1, amended
-<a href=#334 id=334 data-nosnippet>334</a>    /// 2026-11-14); whether a send may go is the `message` permission's
-<a href=#335 id=335 data-nosnippet>335</a>    /// call, on the relationship label. Refused here: a send to oneself, an
-<a href=#336 id=336 data-nosnippet>336</a>    /// unknown session, and an ACP agent's own subagent, which takes no
-<a href=#337 id=337 data-nosnippet>337</a>    /// prompts, so mail to it could never be delivered.
-<a href=#338 id=338 data-nosnippet>338</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>ensure_messageable(
-<a href=#339 id=339 data-nosnippet>339</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#340 id=340 data-nosnippet>340</a>        sender: SessionId,
-<a href=#341 id=341 data-nosnippet>341</a>        recipient: SessionId,
-<a href=#342 id=342 data-nosnippet>342</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#343 id=343 data-nosnippet>343</a>        <span class="kw">if </span>sender == recipient {
-<a href=#344 id=344 data-nosnippet>344</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_SELF_SEND));
-<a href=#345 id=345 data-nosnippet>345</a>        }
-<a href=#346 id=346 data-nosnippet>346</a>        <span class="self">self</span>.messaging_projection(sender)<span class="question-mark">?</span>;
-<a href=#347 id=347 data-nosnippet>347</a>        <span class="kw">let </span>projection = <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>;
-<a href=#348 id=348 data-nosnippet>348</a>        <span class="kw">if </span>projection.log.is_acp_subagent() {
-<a href=#349 id=349 data-nosnippet>349</a>            <span class="kw">let </span>name = |session: SessionId| {
-<a href=#350 id=350 data-nosnippet>350</a>                <span class="self">self</span>.messaging_projection(session)
-<a href=#351 id=351 data-nosnippet>351</a>                    .ok()
-<a href=#352 id=352 data-nosnippet>352</a>                    .and_then(|projection| projection.meta.short_id.clone())
-<a href=#353 id=353 data-nosnippet>353</a>                    .unwrap_or_else(|| session.to_string())
-<a href=#354 id=354 data-nosnippet>354</a>            };
-<a href=#355 id=355 data-nosnippet>355</a>            <span class="kw">let </span>agent = <span class="kw-2">&amp;</span>projection.creation_agent.agent;
-<a href=#356 id=356 data-nosnippet>356</a>            <span class="kw">let </span>parent = <span class="self">self</span>.parent_of(recipient);
-<a href=#357 id=357 data-nosnippet>357</a>            <span class="kw">let </span>instead = <span class="kw">if </span>parent == <span class="prelude-val">Some</span>(sender) {
-<a href=#358 id=358 data-nosnippet>358</a>                <span class="string">" Reach it with your harness's own tools instead."</span>.to_owned()
-<a href=#359 id=359 data-nosnippet>359</a>            } <span class="kw">else if let </span><span class="prelude-val">Some</span>(parent) = parent {
-<a href=#360 id=360 data-nosnippet>360</a>                <span class="macro">format!</span>(<span class="string">" Message its parent `{}` instead."</span>, name(parent))
-<a href=#361 id=361 data-nosnippet>361</a>            } <span class="kw">else </span>{
-<a href=#362 id=362 data-nosnippet>362</a>                String::new()
-<a href=#363 id=363 data-nosnippet>363</a>            };
-<a href=#364 id=364 data-nosnippet>364</a>            <span class="kw">let </span>recipient = name(recipient);
-<a href=#365 id=365 data-nosnippet>365</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Messaging(<span class="macro">format!</span>(
-<a href=#366 id=366 data-nosnippet>366</a>                <span class="string">"{MESSAGE_ACP_SUBAGENT}: `{recipient}` is `{agent}`'s own subagent, started by \
-<a href=#367 id=367 data-nosnippet>367</a>                 the agent's harness rather than by cookie, and cookie cannot prompt \
-<a href=#368 id=368 data-nosnippet>368</a>                 it.{instead}"
-<a href=#369 id=369 data-nosnippet>369</a>            </span>)));
-<a href=#370 id=370 data-nosnippet>370</a>        }
-<a href=#371 id=371 data-nosnippet>371</a>        <span class="prelude-val">Ok</span>(())
-<a href=#372 id=372 data-nosnippet>372</a>    }
-<a href=#373 id=373 data-nosnippet>373</a>
-<a href=#374 id=374 data-nosnippet>374</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_recipient_state(
-<a href=#375 id=375 data-nosnippet>375</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#376 id=376 data-nosnippet>376</a>        recipient: SessionId,
-<a href=#377 id=377 data-nosnippet>377</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;AgentRecipientState, EngineError&gt; {
-<a href=#378 id=378 data-nosnippet>378</a>        <span class="kw">let </span>projection = <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>;
-<a href=#379 id=379 data-nosnippet>379</a>        <span class="kw">let </span>running = projection.status == SessionStatus::Running
-<a href=#380 id=380 data-nosnippet>380</a>            || <span class="self">self
-<a href=#381 id=381 data-nosnippet>381</a>                </span>.inner
-<a href=#382 id=382 data-nosnippet>382</a>                .sessions
-<a href=#383 id=383 data-nosnippet>383</a>                .active
-<a href=#384 id=384 data-nosnippet>384</a>                .lock()
-<a href=#385 id=385 data-nosnippet>385</a>                .unwrap_or_else(|error| error.into_inner())
-<a href=#386 id=386 data-nosnippet>386</a>                .values()
-<a href=#387 id=387 data-nosnippet>387</a>                .any(|active| active.session == recipient);
-<a href=#388 id=388 data-nosnippet>388</a>        <span class="kw">if </span>running {
-<a href=#389 id=389 data-nosnippet>389</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(AgentRecipientState::Running);
-<a href=#390 id=390 data-nosnippet>390</a>        }
-<a href=#391 id=391 data-nosnippet>391</a>        <span class="kw">if </span><span class="macro">matches!</span>(
-<a href=#392 id=392 data-nosnippet>392</a>            projection.status,
-<a href=#393 id=393 data-nosnippet>393</a>            SessionStatus::Completed
-<a href=#394 id=394 data-nosnippet>394</a>                | SessionStatus::Failed
-<a href=#395 id=395 data-nosnippet>395</a>                | SessionStatus::Interrupted
-<a href=#396 id=396 data-nosnippet>396</a>                | SessionStatus::Cancelled
-<a href=#397 id=397 data-nosnippet>397</a>        ) {
-<a href=#398 id=398 data-nosnippet>398</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(AgentRecipientState::WakingFinished);
-<a href=#399 id=399 data-nosnippet>399</a>        }
-<a href=#400 id=400 data-nosnippet>400</a>        <span class="comment">// Idle and delegation-queued recipients share one state: the durable
-<a href=#401 id=401 data-nosnippet>401</a>        // acceptance lands now and is claimed when that recipient's next run
-<a href=#402 id=402 data-nosnippet>402</a>        // starts.
-<a href=#403 id=403 data-nosnippet>403</a>        </span><span class="prelude-val">Ok</span>(AgentRecipientState::Queued)
-<a href=#404 id=404 data-nosnippet>404</a>    }
-<a href=#405 id=405 data-nosnippet>405</a>
-<a href=#406 id=406 data-nosnippet>406</a>    <span class="doccomment">/// Durably accepts one agent message into the recipient's producer inbox.
-<a href=#407 id=407 data-nosnippet>407</a>    ///
-<a href=#408 id=408 data-nosnippet>408</a>    /// The sender's `ProducerOwner::Agent` registration on the recipient is
-<a href=#409 id=409 data-nosnippet>409</a>    /// found-or-registered per send; registrations are runtime-only by
-<a href=#410 id=410 data-nosnippet>410</a>    /// contract, so re-registration after a process restart is expected and
-<a href=#411 id=411 data-nosnippet>411</a>    /// cheap. The idempotency key derives from `(sender session, run, tool
-<a href=#412 id=412 data-nosnippet>412</a>    /// call)`: a retried call returns the original `message_id` and delivers
-<a href=#413 id=413 data-nosnippet>413</a>    /// once. Registration, the inbox and chain guards, and durable acceptance
-<a href=#414 id=414 data-nosnippet>414</a>    /// run in one command on the recipient's actor.
-<a href=#415 id=415 data-nosnippet>415</a>    ///
-<a href=#416 id=416 data-nosnippet>416</a>    /// Chain depth is computed here, from the *sender's* log, because the hop
-<a href=#417 id=417 data-nosnippet>417</a>    /// basis is the sender run's own durable observation of agent mail — a
-<a href=#418 id=418 data-nosnippet>418</a>    /// different actor's state that the recipient must not reach into. Depth is
-<a href=#419 id=419 data-nosnippet>419</a>    /// monotonic within a run, so two concurrent sends from one run resolve to
-<a href=#420 id=420 data-nosnippet>420</a>    /// the same value, which is the correct answer for both.
-<a href=#421 id=421 data-nosnippet>421</a>    ///
-<a href=#422 id=422 data-nosnippet>422</a>    /// # Errors
+<a href=#323 id=323 data-nosnippet>323</a>        <span class="comment">// An archived recipient is known from its tree index.
+<a href=#324 id=324 data-nosnippet>324</a>        </span><span class="kw">let </span>recipient_origin = <span class="kw">match </span><span class="self">self</span>.archived_member(recipient) {
+<a href=#325 id=325 data-nosnippet>325</a>            <span class="prelude-val">Some</span>(member) =&gt; member.summary.meta.origin,
+<a href=#326 id=326 data-nosnippet>326</a>            <span class="prelude-val">None </span>=&gt; <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>.meta.origin.clone(),
+<a href=#327 id=327 data-nosnippet>327</a>        };
+<a href=#328 id=328 data-nosnippet>328</a>        <span class="prelude-val">Ok</span>(relationship_label(
+<a href=#329 id=329 data-nosnippet>329</a>            <span class="kw-2">&amp;</span>sender_origin,
+<a href=#330 id=330 data-nosnippet>330</a>            <span class="kw-2">&amp;</span>recipient_origin,
+<a href=#331 id=331 data-nosnippet>331</a>            sender,
+<a href=#332 id=332 data-nosnippet>332</a>            recipient,
+<a href=#333 id=333 data-nosnippet>333</a>        ))
+<a href=#334 id=334 data-nosnippet>334</a>    }
+<a href=#335 id=335 data-nosnippet>335</a>
+<a href=#336 id=336 data-nosnippet>336</a>    <span class="doccomment">/// Recipient check: any session the daemon owns takes mail, in the
+<a href=#337 id=337 data-nosnippet>337</a>    /// sender's tree or another (spec Resolved Decision 1, amended
+<a href=#338 id=338 data-nosnippet>338</a>    /// 2026-11-14); whether a send may go is the `message` permission's
+<a href=#339 id=339 data-nosnippet>339</a>    /// call, on the relationship label. Refused here: a send to oneself, an
+<a href=#340 id=340 data-nosnippet>340</a>    /// unknown session, and an ACP agent's own subagent, which takes no
+<a href=#341 id=341 data-nosnippet>341</a>    /// prompts, so mail to it could never be delivered.
+<a href=#342 id=342 data-nosnippet>342</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>ensure_messageable(
+<a href=#343 id=343 data-nosnippet>343</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#344 id=344 data-nosnippet>344</a>        sender: SessionId,
+<a href=#345 id=345 data-nosnippet>345</a>        recipient: SessionId,
+<a href=#346 id=346 data-nosnippet>346</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#347 id=347 data-nosnippet>347</a>        <span class="kw">if </span>sender == recipient {
+<a href=#348 id=348 data-nosnippet>348</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_SELF_SEND));
+<a href=#349 id=349 data-nosnippet>349</a>        }
+<a href=#350 id=350 data-nosnippet>350</a>        <span class="self">self</span>.messaging_projection(sender)<span class="question-mark">?</span>;
+<a href=#351 id=351 data-nosnippet>351</a>        <span class="comment">// A message to an archived subagent unarchives it
+<a href=#352 id=352 data-nosnippet>352</a>        // (`docs/site/specs/large-sessions.md` section 3.4); an archived
+<a href=#353 id=353 data-nosnippet>353</a>        // root is the user's to bring back.
+<a href=#354 id=354 data-nosnippet>354</a>        </span><span class="kw">if let </span><span class="prelude-val">Some</span>(member) = <span class="self">self</span>.archived_member(recipient) {
+<a href=#355 id=355 data-nosnippet>355</a>            <span class="kw">return match </span>member.summary.meta.origin {
+<a href=#356 id=356 data-nosnippet>356</a>                cookie_agent_protocol::SessionOrigin::Delegated { .. } =&gt; <span class="prelude-val">Ok</span>(()),
+<a href=#357 id=357 data-nosnippet>357</a>                cookie_agent_protocol::SessionOrigin::Root =&gt; <span class="prelude-val">Err</span>(EngineError::Messaging(<span class="macro">format!</span>(
+<a href=#358 id=358 data-nosnippet>358</a>                    <span class="string">"session {recipient} is archived, and only a subagent is unarchived by a \
+<a href=#359 id=359 data-nosnippet>359</a>                     message; the user can unarchive it from its Archived page"
+<a href=#360 id=360 data-nosnippet>360</a>                </span>))),
+<a href=#361 id=361 data-nosnippet>361</a>            };
+<a href=#362 id=362 data-nosnippet>362</a>        }
+<a href=#363 id=363 data-nosnippet>363</a>        <span class="kw">let </span>projection = <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>;
+<a href=#364 id=364 data-nosnippet>364</a>        <span class="kw">if </span>projection.log.is_acp_subagent() {
+<a href=#365 id=365 data-nosnippet>365</a>            <span class="kw">let </span>name = |session: SessionId| {
+<a href=#366 id=366 data-nosnippet>366</a>                <span class="self">self</span>.messaging_projection(session)
+<a href=#367 id=367 data-nosnippet>367</a>                    .ok()
+<a href=#368 id=368 data-nosnippet>368</a>                    .and_then(|projection| projection.meta.short_id.clone())
+<a href=#369 id=369 data-nosnippet>369</a>                    .unwrap_or_else(|| session.to_string())
+<a href=#370 id=370 data-nosnippet>370</a>            };
+<a href=#371 id=371 data-nosnippet>371</a>            <span class="kw">let </span>agent = <span class="kw-2">&amp;</span>projection.creation_agent.agent;
+<a href=#372 id=372 data-nosnippet>372</a>            <span class="kw">let </span>parent = <span class="self">self</span>.parent_of(recipient);
+<a href=#373 id=373 data-nosnippet>373</a>            <span class="kw">let </span>instead = <span class="kw">if </span>parent == <span class="prelude-val">Some</span>(sender) {
+<a href=#374 id=374 data-nosnippet>374</a>                <span class="string">" Reach it with your harness's own tools instead."</span>.to_owned()
+<a href=#375 id=375 data-nosnippet>375</a>            } <span class="kw">else if let </span><span class="prelude-val">Some</span>(parent) = parent {
+<a href=#376 id=376 data-nosnippet>376</a>                <span class="macro">format!</span>(<span class="string">" Message its parent `{}` instead."</span>, name(parent))
+<a href=#377 id=377 data-nosnippet>377</a>            } <span class="kw">else </span>{
+<a href=#378 id=378 data-nosnippet>378</a>                String::new()
+<a href=#379 id=379 data-nosnippet>379</a>            };
+<a href=#380 id=380 data-nosnippet>380</a>            <span class="kw">let </span>recipient = name(recipient);
+<a href=#381 id=381 data-nosnippet>381</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Messaging(<span class="macro">format!</span>(
+<a href=#382 id=382 data-nosnippet>382</a>                <span class="string">"{MESSAGE_ACP_SUBAGENT}: `{recipient}` is `{agent}`'s own subagent, started by \
+<a href=#383 id=383 data-nosnippet>383</a>                 the agent's harness rather than by cookie, and cookie cannot prompt \
+<a href=#384 id=384 data-nosnippet>384</a>                 it.{instead}"
+<a href=#385 id=385 data-nosnippet>385</a>            </span>)));
+<a href=#386 id=386 data-nosnippet>386</a>        }
+<a href=#387 id=387 data-nosnippet>387</a>        <span class="prelude-val">Ok</span>(())
+<a href=#388 id=388 data-nosnippet>388</a>    }
+<a href=#389 id=389 data-nosnippet>389</a>
+<a href=#390 id=390 data-nosnippet>390</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_recipient_state(
+<a href=#391 id=391 data-nosnippet>391</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#392 id=392 data-nosnippet>392</a>        recipient: SessionId,
+<a href=#393 id=393 data-nosnippet>393</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;AgentRecipientState, EngineError&gt; {
+<a href=#394 id=394 data-nosnippet>394</a>        <span class="kw">let </span>projection = <span class="self">self</span>.messaging_projection(recipient)<span class="question-mark">?</span>;
+<a href=#395 id=395 data-nosnippet>395</a>        <span class="kw">let </span>running = projection.status == SessionStatus::Running
+<a href=#396 id=396 data-nosnippet>396</a>            || <span class="self">self
+<a href=#397 id=397 data-nosnippet>397</a>                </span>.inner
+<a href=#398 id=398 data-nosnippet>398</a>                .sessions
+<a href=#399 id=399 data-nosnippet>399</a>                .active
+<a href=#400 id=400 data-nosnippet>400</a>                .lock()
+<a href=#401 id=401 data-nosnippet>401</a>                .unwrap_or_else(|error| error.into_inner())
+<a href=#402 id=402 data-nosnippet>402</a>                .values()
+<a href=#403 id=403 data-nosnippet>403</a>                .any(|active| active.session == recipient);
+<a href=#404 id=404 data-nosnippet>404</a>        <span class="kw">if </span>running {
+<a href=#405 id=405 data-nosnippet>405</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(AgentRecipientState::Running);
+<a href=#406 id=406 data-nosnippet>406</a>        }
+<a href=#407 id=407 data-nosnippet>407</a>        <span class="kw">if </span><span class="macro">matches!</span>(
+<a href=#408 id=408 data-nosnippet>408</a>            projection.status,
+<a href=#409 id=409 data-nosnippet>409</a>            SessionStatus::Completed
+<a href=#410 id=410 data-nosnippet>410</a>                | SessionStatus::Failed
+<a href=#411 id=411 data-nosnippet>411</a>                | SessionStatus::Interrupted
+<a href=#412 id=412 data-nosnippet>412</a>                | SessionStatus::Cancelled
+<a href=#413 id=413 data-nosnippet>413</a>        ) {
+<a href=#414 id=414 data-nosnippet>414</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(AgentRecipientState::WakingFinished);
+<a href=#415 id=415 data-nosnippet>415</a>        }
+<a href=#416 id=416 data-nosnippet>416</a>        <span class="comment">// Idle and delegation-queued recipients share one state: the durable
+<a href=#417 id=417 data-nosnippet>417</a>        // acceptance lands now and is claimed when that recipient's next run
+<a href=#418 id=418 data-nosnippet>418</a>        // starts.
+<a href=#419 id=419 data-nosnippet>419</a>        </span><span class="prelude-val">Ok</span>(AgentRecipientState::Queued)
+<a href=#420 id=420 data-nosnippet>420</a>    }
+<a href=#421 id=421 data-nosnippet>421</a>
+<a href=#422 id=422 data-nosnippet>422</a>    <span class="doccomment">/// Durably accepts one agent message into the recipient's producer inbox.
 <a href=#423 id=423 data-nosnippet>423</a>    ///
-<a href=#424 id=424 data-nosnippet>424</a>    /// Returns [`EngineError::Messaging`] stable codes for disabled messaging,
-<a href=#425 id=425 data-nosnippet>425</a>    /// invalid bodies, unknown recipients, self sends, full inboxes,
-<a href=#426 id=426 data-nosnippet>426</a>    /// exhausted pair windows, chains past `max_hops`, and shutdown races; [`EngineError::Producer`] for idempotency payload
-<a href=#427 id=427 data-nosnippet>427</a>    /// conflicts.
-<a href=#428 id=428 data-nosnippet>428</a>    </span><span class="kw">pub async fn </span>send_agent_message(
-<a href=#429 id=429 data-nosnippet>429</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#430 id=430 data-nosnippet>430</a>        invocation: AgentMessageInvocation,
-<a href=#431 id=431 data-nosnippet>431</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;AgentMessageHandle, EngineError&gt; {
-<a href=#432 id=432 data-nosnippet>432</a>        <span class="kw">let </span>messaging = <span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime.messaging;
-<a href=#433 id=433 data-nosnippet>433</a>        <span class="kw">if </span>!messaging.enabled {
-<a href=#434 id=434 data-nosnippet>434</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_DISABLED));
-<a href=#435 id=435 data-nosnippet>435</a>        }
-<a href=#436 id=436 data-nosnippet>436</a>        <span class="kw">if </span>invocation.body.trim().is_empty() || invocation.body.len() &gt; messaging.max_body_bytes {
-<a href=#437 id=437 data-nosnippet>437</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_INVALID_BODY));
-<a href=#438 id=438 data-nosnippet>438</a>        }
-<a href=#439 id=439 data-nosnippet>439</a>        <span class="self">self</span>.ensure_messageable(
-<a href=#440 id=440 data-nosnippet>440</a>            invocation.sender_session_id,
-<a href=#441 id=441 data-nosnippet>441</a>            invocation.recipient_session_id,
-<a href=#442 id=442 data-nosnippet>442</a>        )<span class="question-mark">?</span>;
-<a href=#443 id=443 data-nosnippet>443</a>        <span class="kw">let </span>recipient_state = <span class="self">self</span>.agent_recipient_state(invocation.recipient_session_id)<span class="question-mark">?</span>;
-<a href=#444 id=444 data-nosnippet>444</a>        <span class="kw">let </span>reply = <span class="self">self</span>.reply_hint(
-<a href=#445 id=445 data-nosnippet>445</a>            invocation.sender_session_id,
-<a href=#446 id=446 data-nosnippet>446</a>            invocation.recipient_session_id,
-<a href=#447 id=447 data-nosnippet>447</a>        )<span class="question-mark">?</span>;
-<a href=#448 id=448 data-nosnippet>448</a>        <span class="kw">let </span>sender = <span class="self">self</span>.messaging_projection(invocation.sender_session_id)<span class="question-mark">?</span>;
-<a href=#449 id=449 data-nosnippet>449</a>        <span class="kw">let </span>sender_agent_type = sender.creation_agent.agent.to_string();
-<a href=#450 id=450 data-nosnippet>450</a>        <span class="kw">let </span><span class="kw-2">mut </span>hop = <span class="self">self
-<a href=#451 id=451 data-nosnippet>451</a>            </span>.goal_producer_projection(invocation.sender_session_id)<span class="question-mark">?
-<a href=#452 id=452 data-nosnippet>452</a>            </span>.inherited_agent_hop(invocation.sender_run_id);
-<a href=#453 id=453 data-nosnippet>453</a>        <span class="comment">// Mail between a parent and its direct child is not a hop: it carries
-<a href=#454 id=454 data-nosnippet>454</a>        // the depth the sender inherited unchanged, so the pair can exchange
-<a href=#455 id=455 data-nosnippet>455</a>        // as much as they need and `max_hops` never refuses it.
-<a href=#456 id=456 data-nosnippet>456</a>        </span><span class="kw">if </span><span class="self">self</span>.parent_and_child(
-<a href=#457 id=457 data-nosnippet>457</a>            invocation.sender_session_id,
-<a href=#458 id=458 data-nosnippet>458</a>            invocation.recipient_session_id,
-<a href=#459 id=459 data-nosnippet>459</a>        ) {
-<a href=#460 id=460 data-nosnippet>460</a>            hop = hop.saturating_sub(<span class="number">1</span>);
-<a href=#461 id=461 data-nosnippet>461</a>        }
-<a href=#462 id=462 data-nosnippet>462</a>        <span class="kw">let </span>authority = ProducerAuthority {
-<a href=#463 id=463 data-nosnippet>463</a>            owner: ProducerOwner::Agent {
-<a href=#464 id=464 data-nosnippet>464</a>                session_id: invocation.sender_session_id,
-<a href=#465 id=465 data-nosnippet>465</a>            },
-<a href=#466 id=466 data-nosnippet>466</a>            connection_epoch: <span class="prelude-val">None</span>,
-<a href=#467 id=467 data-nosnippet>467</a>        };
-<a href=#468 id=468 data-nosnippet>468</a>        <span class="kw">let </span>key = ProducerIdempotencyKey::new(<span class="macro">format!</span>(
-<a href=#469 id=469 data-nosnippet>469</a>            <span class="string">"agent-message:{}:{}:{}"</span>,
-<a href=#470 id=470 data-nosnippet>470</a>            invocation.sender_session_id, invocation.sender_run_id, invocation.sender_tool_call_id
-<a href=#471 id=471 data-nosnippet>471</a>        ))
-<a href=#472 id=472 data-nosnippet>472</a>        .expect(<span class="string">"agent message idempotency key fits the producer key bound"</span>);
-<a href=#473 id=473 data-nosnippet>473</a>        <span class="comment">// Where it came from, as the recipient's transcript labels it.
-<a href=#474 id=474 data-nosnippet>474</a>        </span><span class="kw">let </span>source = <span class="kw">match </span><span class="self">self</span>.message_relationship(
-<a href=#475 id=475 data-nosnippet>475</a>            invocation.sender_session_id,
-<a href=#476 id=476 data-nosnippet>476</a>            invocation.recipient_session_id,
-<a href=#477 id=477 data-nosnippet>477</a>        )<span class="question-mark">? </span>{
-<a href=#478 id=478 data-nosnippet>478</a>            <span class="string">"child" </span>=&gt; cookie_agent_protocol::MessageSource::Parent,
-<a href=#479 id=479 data-nosnippet>479</a>            <span class="string">"sibling" </span>=&gt; cookie_agent_protocol::MessageSource::Sibling,
-<a href=#480 id=480 data-nosnippet>480</a>            <span class="string">"parent" </span>=&gt; cookie_agent_protocol::MessageSource::Child,
-<a href=#481 id=481 data-nosnippet>481</a>            <span class="string">"*" </span>=&gt; cookie_agent_protocol::MessageSource::Tree,
-<a href=#482 id=482 data-nosnippet>482</a>            <span class="kw">_ </span>=&gt; cookie_agent_protocol::MessageSource::OtherTree,
+<a href=#424 id=424 data-nosnippet>424</a>    /// The sender's `ProducerOwner::Agent` registration on the recipient is
+<a href=#425 id=425 data-nosnippet>425</a>    /// found-or-registered per send; registrations are runtime-only by
+<a href=#426 id=426 data-nosnippet>426</a>    /// contract, so re-registration after a process restart is expected and
+<a href=#427 id=427 data-nosnippet>427</a>    /// cheap. The idempotency key derives from `(sender session, run, tool
+<a href=#428 id=428 data-nosnippet>428</a>    /// call)`: a retried call returns the original `message_id` and delivers
+<a href=#429 id=429 data-nosnippet>429</a>    /// once. Registration, the inbox and chain guards, and durable acceptance
+<a href=#430 id=430 data-nosnippet>430</a>    /// run in one command on the recipient's actor.
+<a href=#431 id=431 data-nosnippet>431</a>    ///
+<a href=#432 id=432 data-nosnippet>432</a>    /// Chain depth is computed here, from the *sender's* log, because the hop
+<a href=#433 id=433 data-nosnippet>433</a>    /// basis is the sender run's own durable observation of agent mail — a
+<a href=#434 id=434 data-nosnippet>434</a>    /// different actor's state that the recipient must not reach into. Depth is
+<a href=#435 id=435 data-nosnippet>435</a>    /// monotonic within a run, so two concurrent sends from one run resolve to
+<a href=#436 id=436 data-nosnippet>436</a>    /// the same value, which is the correct answer for both.
+<a href=#437 id=437 data-nosnippet>437</a>    ///
+<a href=#438 id=438 data-nosnippet>438</a>    /// # Errors
+<a href=#439 id=439 data-nosnippet>439</a>    ///
+<a href=#440 id=440 data-nosnippet>440</a>    /// Returns [`EngineError::Messaging`] stable codes for disabled messaging,
+<a href=#441 id=441 data-nosnippet>441</a>    /// invalid bodies, unknown recipients, self sends, full inboxes,
+<a href=#442 id=442 data-nosnippet>442</a>    /// exhausted pair windows, chains past `max_hops`, and shutdown races; [`EngineError::Producer`] for idempotency payload
+<a href=#443 id=443 data-nosnippet>443</a>    /// conflicts.
+<a href=#444 id=444 data-nosnippet>444</a>    </span><span class="kw">pub async fn </span>send_agent_message(
+<a href=#445 id=445 data-nosnippet>445</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#446 id=446 data-nosnippet>446</a>        invocation: AgentMessageInvocation,
+<a href=#447 id=447 data-nosnippet>447</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;AgentMessageHandle, EngineError&gt; {
+<a href=#448 id=448 data-nosnippet>448</a>        <span class="kw">let </span>messaging = <span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime.messaging;
+<a href=#449 id=449 data-nosnippet>449</a>        <span class="kw">if </span>!messaging.enabled {
+<a href=#450 id=450 data-nosnippet>450</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_DISABLED));
+<a href=#451 id=451 data-nosnippet>451</a>        }
+<a href=#452 id=452 data-nosnippet>452</a>        <span class="kw">if </span>invocation.body.trim().is_empty() || invocation.body.len() &gt; messaging.max_body_bytes {
+<a href=#453 id=453 data-nosnippet>453</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(messaging_error(MESSAGE_INVALID_BODY));
+<a href=#454 id=454 data-nosnippet>454</a>        }
+<a href=#455 id=455 data-nosnippet>455</a>        <span class="self">self</span>.ensure_messageable(
+<a href=#456 id=456 data-nosnippet>456</a>            invocation.sender_session_id,
+<a href=#457 id=457 data-nosnippet>457</a>            invocation.recipient_session_id,
+<a href=#458 id=458 data-nosnippet>458</a>        )<span class="question-mark">?</span>;
+<a href=#459 id=459 data-nosnippet>459</a>        <span class="kw">let </span>recipient_state = <span class="self">self</span>.agent_recipient_state(invocation.recipient_session_id)<span class="question-mark">?</span>;
+<a href=#460 id=460 data-nosnippet>460</a>        <span class="kw">let </span>reply = <span class="self">self</span>.reply_hint(
+<a href=#461 id=461 data-nosnippet>461</a>            invocation.sender_session_id,
+<a href=#462 id=462 data-nosnippet>462</a>            invocation.recipient_session_id,
+<a href=#463 id=463 data-nosnippet>463</a>        )<span class="question-mark">?</span>;
+<a href=#464 id=464 data-nosnippet>464</a>        <span class="kw">let </span>sender = <span class="self">self</span>.messaging_projection(invocation.sender_session_id)<span class="question-mark">?</span>;
+<a href=#465 id=465 data-nosnippet>465</a>        <span class="kw">let </span>sender_agent_type = sender.creation_agent.agent.to_string();
+<a href=#466 id=466 data-nosnippet>466</a>        <span class="kw">let </span><span class="kw-2">mut </span>hop = <span class="self">self
+<a href=#467 id=467 data-nosnippet>467</a>            </span>.goal_producer_projection(invocation.sender_session_id)<span class="question-mark">?
+<a href=#468 id=468 data-nosnippet>468</a>            </span>.inherited_agent_hop(invocation.sender_run_id);
+<a href=#469 id=469 data-nosnippet>469</a>        <span class="comment">// Mail between a parent and its direct child is not a hop: it carries
+<a href=#470 id=470 data-nosnippet>470</a>        // the depth the sender inherited unchanged, so the pair can exchange
+<a href=#471 id=471 data-nosnippet>471</a>        // as much as they need and `max_hops` never refuses it.
+<a href=#472 id=472 data-nosnippet>472</a>        </span><span class="kw">if </span><span class="self">self</span>.parent_and_child(
+<a href=#473 id=473 data-nosnippet>473</a>            invocation.sender_session_id,
+<a href=#474 id=474 data-nosnippet>474</a>            invocation.recipient_session_id,
+<a href=#475 id=475 data-nosnippet>475</a>        ) {
+<a href=#476 id=476 data-nosnippet>476</a>            hop = hop.saturating_sub(<span class="number">1</span>);
+<a href=#477 id=477 data-nosnippet>477</a>        }
+<a href=#478 id=478 data-nosnippet>478</a>        <span class="kw">let </span>authority = ProducerAuthority {
+<a href=#479 id=479 data-nosnippet>479</a>            owner: ProducerOwner::Agent {
+<a href=#480 id=480 data-nosnippet>480</a>                session_id: invocation.sender_session_id,
+<a href=#481 id=481 data-nosnippet>481</a>            },
+<a href=#482 id=482 data-nosnippet>482</a>            connection_epoch: <span class="prelude-val">None</span>,
 <a href=#483 id=483 data-nosnippet>483</a>        };
-<a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">let </span>description = producer_description(
-<a href=#485 id=485 data-nosnippet>485</a>            cookie_agent_protocol::AGENT_MESSAGE_DESCRIPTION_PREFIX,
-<a href=#486 id=486 data-nosnippet>486</a>            <span class="kw-2">&amp;</span>cookie_agent_protocol::message_source(
-<a href=#487 id=487 data-nosnippet>487</a>                source,
-<a href=#488 id=488 data-nosnippet>488</a>                sender.meta.short_id.as_deref(),
-<a href=#489 id=489 data-nosnippet>489</a>                invocation.sender_session_id,
-<a href=#490 id=490 data-nosnippet>490</a>            ),
-<a href=#491 id=491 data-nosnippet>491</a>        );
-<a href=#492 id=492 data-nosnippet>492</a>        <span class="kw">let </span>recipient = invocation.recipient_session_id;
-<a href=#493 id=493 data-nosnippet>493</a>        <span class="kw">let </span>mode = invocation.mode;
-<a href=#494 id=494 data-nosnippet>494</a>        <span class="kw">let </span>message_id = <span class="self">self
-<a href=#495 id=495 data-nosnippet>495</a>            </span>.on_actor(recipient, <span class="kw">move </span>|engine| {
-<a href=#496 id=496 data-nosnippet>496</a>                <span class="kw">let </span>producer_id =
-<a href=#497 id=497 data-nosnippet>497</a>                    engine.find_or_register_agent_producer_direct(recipient, <span class="kw-2">&amp;</span>authority)<span class="question-mark">?</span>;
-<a href=#498 id=498 data-nosnippet>498</a>                engine.accept_agent_message_direct(
-<a href=#499 id=499 data-nosnippet>499</a>                    recipient,
-<a href=#500 id=500 data-nosnippet>500</a>                    <span class="kw-2">&amp;</span>authority,
-<a href=#501 id=501 data-nosnippet>501</a>                    producer_id,
-<a href=#502 id=502 data-nosnippet>502</a>                    mode,
-<a href=#503 id=503 data-nosnippet>503</a>                    key,
-<a href=#504 id=504 data-nosnippet>504</a>                    description,
-<a href=#505 id=505 data-nosnippet>505</a>                    invocation.sender_session_id,
-<a href=#506 id=506 data-nosnippet>506</a>                    <span class="kw-2">&amp;</span>sender_agent_type,
-<a href=#507 id=507 data-nosnippet>507</a>                    invocation.body,
-<a href=#508 id=508 data-nosnippet>508</a>                    reply,
-<a href=#509 id=509 data-nosnippet>509</a>                    hop,
-<a href=#510 id=510 data-nosnippet>510</a>                )
-<a href=#511 id=511 data-nosnippet>511</a>            })
-<a href=#512 id=512 data-nosnippet>512</a>            .<span class="kw">await
-<a href=#513 id=513 data-nosnippet>513</a>            </span>.map_err(map_shutdown)<span class="question-mark">?</span>;
-<a href=#514 id=514 data-nosnippet>514</a>        <span class="prelude-val">Ok</span>(AgentMessageHandle {
-<a href=#515 id=515 data-nosnippet>515</a>            message_id,
-<a href=#516 id=516 data-nosnippet>516</a>            mode: invocation.mode,
-<a href=#517 id=517 data-nosnippet>517</a>            recipient_state,
-<a href=#518 id=518 data-nosnippet>518</a>        })
-<a href=#519 id=519 data-nosnippet>519</a>    }
-<a href=#520 id=520 data-nosnippet>520</a>
-<a href=#521 id=521 data-nosnippet>521</a>    <span class="doccomment">/// Whether one of the two sessions is the other's direct parent.
-<a href=#522 id=522 data-nosnippet>522</a>    </span><span class="kw">fn </span>parent_and_child(<span class="kw-2">&amp;</span><span class="self">self</span>, a: SessionId, b: SessionId) -&gt; bool {
-<a href=#523 id=523 data-nosnippet>523</a>        <span class="self">self</span>.parent_of(a) == <span class="prelude-val">Some</span>(b) || <span class="self">self</span>.parent_of(b) == <span class="prelude-val">Some</span>(a)
-<a href=#524 id=524 data-nosnippet>524</a>    }
-<a href=#525 id=525 data-nosnippet>525</a>
-<a href=#526 id=526 data-nosnippet>526</a>    <span class="doccomment">/// The session `session` was delegated from, if any.
-<a href=#527 id=527 data-nosnippet>527</a>    </span><span class="kw">fn </span>parent_of(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt; {
-<a href=#528 id=528 data-nosnippet>528</a>        <span class="kw">match </span><span class="self">self</span>.inner.store.get(session).ok()<span class="question-mark">?</span>.meta.origin {
-<a href=#529 id=529 data-nosnippet>529</a>            SessionOrigin::Delegated {
-<a href=#530 id=530 data-nosnippet>530</a>                parent_session_id, ..
-<a href=#531 id=531 data-nosnippet>531</a>            } =&gt; <span class="prelude-val">Some</span>(parent_session_id),
-<a href=#532 id=532 data-nosnippet>532</a>            SessionOrigin::Root =&gt; <span class="prelude-val">None</span>,
-<a href=#533 id=533 data-nosnippet>533</a>        }
-<a href=#534 id=534 data-nosnippet>534</a>    }
-<a href=#535 id=535 data-nosnippet>535</a>}
+<a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">let </span>key = ProducerIdempotencyKey::new(<span class="macro">format!</span>(
+<a href=#485 id=485 data-nosnippet>485</a>            <span class="string">"agent-message:{}:{}:{}"</span>,
+<a href=#486 id=486 data-nosnippet>486</a>            invocation.sender_session_id, invocation.sender_run_id, invocation.sender_tool_call_id
+<a href=#487 id=487 data-nosnippet>487</a>        ))
+<a href=#488 id=488 data-nosnippet>488</a>        .expect(<span class="string">"agent message idempotency key fits the producer key bound"</span>);
+<a href=#489 id=489 data-nosnippet>489</a>        <span class="comment">// Where it came from, as the recipient's transcript labels it.
+<a href=#490 id=490 data-nosnippet>490</a>        </span><span class="kw">let </span>source = <span class="kw">match </span><span class="self">self</span>.message_relationship(
+<a href=#491 id=491 data-nosnippet>491</a>            invocation.sender_session_id,
+<a href=#492 id=492 data-nosnippet>492</a>            invocation.recipient_session_id,
+<a href=#493 id=493 data-nosnippet>493</a>        )<span class="question-mark">? </span>{
+<a href=#494 id=494 data-nosnippet>494</a>            <span class="string">"child" </span>=&gt; cookie_agent_protocol::MessageSource::Parent,
+<a href=#495 id=495 data-nosnippet>495</a>            <span class="string">"sibling" </span>=&gt; cookie_agent_protocol::MessageSource::Sibling,
+<a href=#496 id=496 data-nosnippet>496</a>            <span class="string">"parent" </span>=&gt; cookie_agent_protocol::MessageSource::Child,
+<a href=#497 id=497 data-nosnippet>497</a>            <span class="string">"*" </span>=&gt; cookie_agent_protocol::MessageSource::Tree,
+<a href=#498 id=498 data-nosnippet>498</a>            <span class="kw">_ </span>=&gt; cookie_agent_protocol::MessageSource::OtherTree,
+<a href=#499 id=499 data-nosnippet>499</a>        };
+<a href=#500 id=500 data-nosnippet>500</a>        <span class="kw">let </span>description = producer_description(
+<a href=#501 id=501 data-nosnippet>501</a>            cookie_agent_protocol::AGENT_MESSAGE_DESCRIPTION_PREFIX,
+<a href=#502 id=502 data-nosnippet>502</a>            <span class="kw-2">&amp;</span>cookie_agent_protocol::message_source(
+<a href=#503 id=503 data-nosnippet>503</a>                source,
+<a href=#504 id=504 data-nosnippet>504</a>                sender.meta.short_id.as_deref(),
+<a href=#505 id=505 data-nosnippet>505</a>                invocation.sender_session_id,
+<a href=#506 id=506 data-nosnippet>506</a>            ),
+<a href=#507 id=507 data-nosnippet>507</a>        );
+<a href=#508 id=508 data-nosnippet>508</a>        <span class="kw">let </span>recipient = invocation.recipient_session_id;
+<a href=#509 id=509 data-nosnippet>509</a>        <span class="kw">let </span>mode = invocation.mode;
+<a href=#510 id=510 data-nosnippet>510</a>        <span class="kw">let </span>message_id = <span class="self">self
+<a href=#511 id=511 data-nosnippet>511</a>            </span>.on_actor(recipient, <span class="kw">move </span>|engine| {
+<a href=#512 id=512 data-nosnippet>512</a>                <span class="kw">let </span>producer_id =
+<a href=#513 id=513 data-nosnippet>513</a>                    engine.find_or_register_agent_producer_direct(recipient, <span class="kw-2">&amp;</span>authority)<span class="question-mark">?</span>;
+<a href=#514 id=514 data-nosnippet>514</a>                engine.accept_agent_message_direct(
+<a href=#515 id=515 data-nosnippet>515</a>                    recipient,
+<a href=#516 id=516 data-nosnippet>516</a>                    <span class="kw-2">&amp;</span>authority,
+<a href=#517 id=517 data-nosnippet>517</a>                    producer_id,
+<a href=#518 id=518 data-nosnippet>518</a>                    mode,
+<a href=#519 id=519 data-nosnippet>519</a>                    key,
+<a href=#520 id=520 data-nosnippet>520</a>                    description,
+<a href=#521 id=521 data-nosnippet>521</a>                    invocation.sender_session_id,
+<a href=#522 id=522 data-nosnippet>522</a>                    <span class="kw-2">&amp;</span>sender_agent_type,
+<a href=#523 id=523 data-nosnippet>523</a>                    invocation.body,
+<a href=#524 id=524 data-nosnippet>524</a>                    reply,
+<a href=#525 id=525 data-nosnippet>525</a>                    hop,
+<a href=#526 id=526 data-nosnippet>526</a>                )
+<a href=#527 id=527 data-nosnippet>527</a>            })
+<a href=#528 id=528 data-nosnippet>528</a>            .<span class="kw">await
+<a href=#529 id=529 data-nosnippet>529</a>            </span>.map_err(map_shutdown)<span class="question-mark">?</span>;
+<a href=#530 id=530 data-nosnippet>530</a>        <span class="prelude-val">Ok</span>(AgentMessageHandle {
+<a href=#531 id=531 data-nosnippet>531</a>            message_id,
+<a href=#532 id=532 data-nosnippet>532</a>            mode: invocation.mode,
+<a href=#533 id=533 data-nosnippet>533</a>            recipient_state,
+<a href=#534 id=534 data-nosnippet>534</a>        })
+<a href=#535 id=535 data-nosnippet>535</a>    }
 <a href=#536 id=536 data-nosnippet>536</a>
-<a href=#537 id=537 data-nosnippet>537</a><span class="attr">#[cfg(test)]
-<a href=#538 id=538 data-nosnippet>538</a></span><span class="kw">mod </span>tests {
-<a href=#539 id=539 data-nosnippet>539</a>    <span class="kw">use super</span>::{ReplyHint, render_agent_message_envelope};
-<a href=#540 id=540 data-nosnippet>540</a>    <span class="kw">use </span>cookie_agent_protocol::SessionId;
+<a href=#537 id=537 data-nosnippet>537</a>    <span class="doccomment">/// Whether one of the two sessions is the other's direct parent.
+<a href=#538 id=538 data-nosnippet>538</a>    </span><span class="kw">fn </span>parent_and_child(<span class="kw-2">&amp;</span><span class="self">self</span>, a: SessionId, b: SessionId) -&gt; bool {
+<a href=#539 id=539 data-nosnippet>539</a>        <span class="self">self</span>.parent_of(a) == <span class="prelude-val">Some</span>(b) || <span class="self">self</span>.parent_of(b) == <span class="prelude-val">Some</span>(a)
+<a href=#540 id=540 data-nosnippet>540</a>    }
 <a href=#541 id=541 data-nosnippet>541</a>
-<a href=#542 id=542 data-nosnippet>542</a>    <span class="attr">#[test]
-<a href=#543 id=543 data-nosnippet>543</a>    </span><span class="kw">fn </span>agent_message_envelope_keeps_body_readable_and_reply_hint_optional() {
-<a href=#544 id=544 data-nosnippet>544</a>        <span class="kw">let </span>sender = SessionId::new_v7();
-<a href=#545 id=545 data-nosnippet>545</a>        <span class="kw">let </span>with_hint = render_agent_message_envelope(
-<a href=#546 id=546 data-nosnippet>546</a>            sender,
-<a href=#547 id=547 data-nosnippet>547</a>            <span class="prelude-val">Some</span>(<span class="string">"explore_1a2b3c4d"</span>),
-<a href=#548 id=548 data-nosnippet>548</a>            <span class="string">"Message written by the sending agent"</span>,
-<a href=#549 id=549 data-nosnippet>549</a>            ReplyHint::SendMessage,
-<a href=#550 id=550 data-nosnippet>550</a>        );
-<a href=#551 id=551 data-nosnippet>551</a>        <span class="macro">assert_eq!</span>(
-<a href=#552 id=552 data-nosnippet>552</a>            with_hint,
-<a href=#553 id=553 data-nosnippet>553</a>            <span class="string">"&lt;agent_message from=\"explore_1a2b3c4d\"&gt;\nMessage written by the sending agent\n\n[use `send_message(to=\"explore_1a2b3c4d\", ...)` to reply]\n&lt;/agent_message&gt;"
-<a href=#554 id=554 data-nosnippet>554</a>        </span>);
-<a href=#555 id=555 data-nosnippet>555</a>
-<a href=#556 id=556 data-nosnippet>556</a>        <span class="kw">let </span>without_hint = render_agent_message_envelope(
-<a href=#557 id=557 data-nosnippet>557</a>            sender,
-<a href=#558 id=558 data-nosnippet>558</a>            <span class="prelude-val">Some</span>(<span class="string">"explore_1a2b3c4d"</span>),
-<a href=#559 id=559 data-nosnippet>559</a>            <span class="string">"Message written by the sending agent"</span>,
-<a href=#560 id=560 data-nosnippet>560</a>            ReplyHint::None,
-<a href=#561 id=561 data-nosnippet>561</a>        );
-<a href=#562 id=562 data-nosnippet>562</a>        <span class="macro">assert_eq!</span>(
-<a href=#563 id=563 data-nosnippet>563</a>            without_hint,
-<a href=#564 id=564 data-nosnippet>564</a>            <span class="string">"&lt;agent_message from=\"explore_1a2b3c4d\"&gt;\nMessage written by the sending agent\n&lt;/agent_message&gt;"
-<a href=#565 id=565 data-nosnippet>565</a>        </span>);
-<a href=#566 id=566 data-nosnippet>566</a>
-<a href=#567 id=567 data-nosnippet>567</a>        <span class="comment">// From a parent: the child's final answer is the reply.
-<a href=#568 id=568 data-nosnippet>568</a>        </span><span class="kw">let </span>from_parent = render_agent_message_envelope(
-<a href=#569 id=569 data-nosnippet>569</a>            sender,
-<a href=#570 id=570 data-nosnippet>570</a>            <span class="prelude-val">Some</span>(<span class="string">"main"</span>),
-<a href=#571 id=571 data-nosnippet>571</a>            <span class="string">"Also check the tests"</span>,
-<a href=#572 id=572 data-nosnippet>572</a>            ReplyHint::FinalAnswer,
-<a href=#573 id=573 data-nosnippet>573</a>        );
-<a href=#574 id=574 data-nosnippet>574</a>        <span class="macro">assert_eq!</span>(
-<a href=#575 id=575 data-nosnippet>575</a>            from_parent,
-<a href=#576 id=576 data-nosnippet>576</a>            <span class="string">"&lt;agent_message from=\"main\"&gt;\nAlso check the tests\n\n[reply in your final answer: it reaches `main` when this turn ends]\n&lt;/agent_message&gt;"
-<a href=#577 id=577 data-nosnippet>577</a>        </span>);
-<a href=#578 id=578 data-nosnippet>578</a>    }
-<a href=#579 id=579 data-nosnippet>579</a>}
+<a href=#542 id=542 data-nosnippet>542</a>    <span class="doccomment">/// The session `session` was delegated from, if any.
+<a href=#543 id=543 data-nosnippet>543</a>    </span><span class="kw">fn </span>parent_of(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt; {
+<a href=#544 id=544 data-nosnippet>544</a>        <span class="kw">match </span><span class="self">self</span>.inner.store.get(session).ok()<span class="question-mark">?</span>.meta.origin {
+<a href=#545 id=545 data-nosnippet>545</a>            SessionOrigin::Delegated {
+<a href=#546 id=546 data-nosnippet>546</a>                parent_session_id, ..
+<a href=#547 id=547 data-nosnippet>547</a>            } =&gt; <span class="prelude-val">Some</span>(parent_session_id),
+<a href=#548 id=548 data-nosnippet>548</a>            SessionOrigin::Root =&gt; <span class="prelude-val">None</span>,
+<a href=#549 id=549 data-nosnippet>549</a>        }
+<a href=#550 id=550 data-nosnippet>550</a>    }
+<a href=#551 id=551 data-nosnippet>551</a>}
+<a href=#552 id=552 data-nosnippet>552</a>
+<a href=#553 id=553 data-nosnippet>553</a><span class="attr">#[cfg(test)]
+<a href=#554 id=554 data-nosnippet>554</a></span><span class="kw">mod </span>tests {
+<a href=#555 id=555 data-nosnippet>555</a>    <span class="kw">use super</span>::{ReplyHint, render_agent_message_envelope};
+<a href=#556 id=556 data-nosnippet>556</a>    <span class="kw">use </span>cookie_agent_protocol::SessionId;
+<a href=#557 id=557 data-nosnippet>557</a>
+<a href=#558 id=558 data-nosnippet>558</a>    <span class="attr">#[test]
+<a href=#559 id=559 data-nosnippet>559</a>    </span><span class="kw">fn </span>agent_message_envelope_keeps_body_readable_and_reply_hint_optional() {
+<a href=#560 id=560 data-nosnippet>560</a>        <span class="kw">let </span>sender = SessionId::new_v7();
+<a href=#561 id=561 data-nosnippet>561</a>        <span class="kw">let </span>with_hint = render_agent_message_envelope(
+<a href=#562 id=562 data-nosnippet>562</a>            sender,
+<a href=#563 id=563 data-nosnippet>563</a>            <span class="prelude-val">Some</span>(<span class="string">"explore_1a2b3c4d"</span>),
+<a href=#564 id=564 data-nosnippet>564</a>            <span class="string">"Message written by the sending agent"</span>,
+<a href=#565 id=565 data-nosnippet>565</a>            ReplyHint::SendMessage,
+<a href=#566 id=566 data-nosnippet>566</a>        );
+<a href=#567 id=567 data-nosnippet>567</a>        <span class="macro">assert_eq!</span>(
+<a href=#568 id=568 data-nosnippet>568</a>            with_hint,
+<a href=#569 id=569 data-nosnippet>569</a>            <span class="string">"&lt;agent_message from=\"explore_1a2b3c4d\"&gt;\nMessage written by the sending agent\n\n[use `send_message(to=\"explore_1a2b3c4d\", ...)` to reply]\n&lt;/agent_message&gt;"
+<a href=#570 id=570 data-nosnippet>570</a>        </span>);
+<a href=#571 id=571 data-nosnippet>571</a>
+<a href=#572 id=572 data-nosnippet>572</a>        <span class="kw">let </span>without_hint = render_agent_message_envelope(
+<a href=#573 id=573 data-nosnippet>573</a>            sender,
+<a href=#574 id=574 data-nosnippet>574</a>            <span class="prelude-val">Some</span>(<span class="string">"explore_1a2b3c4d"</span>),
+<a href=#575 id=575 data-nosnippet>575</a>            <span class="string">"Message written by the sending agent"</span>,
+<a href=#576 id=576 data-nosnippet>576</a>            ReplyHint::None,
+<a href=#577 id=577 data-nosnippet>577</a>        );
+<a href=#578 id=578 data-nosnippet>578</a>        <span class="macro">assert_eq!</span>(
+<a href=#579 id=579 data-nosnippet>579</a>            without_hint,
+<a href=#580 id=580 data-nosnippet>580</a>            <span class="string">"&lt;agent_message from=\"explore_1a2b3c4d\"&gt;\nMessage written by the sending agent\n&lt;/agent_message&gt;"
+<a href=#581 id=581 data-nosnippet>581</a>        </span>);
+<a href=#582 id=582 data-nosnippet>582</a>
+<a href=#583 id=583 data-nosnippet>583</a>        <span class="comment">// From a parent: the child's final answer is the reply.
+<a href=#584 id=584 data-nosnippet>584</a>        </span><span class="kw">let </span>from_parent = render_agent_message_envelope(
+<a href=#585 id=585 data-nosnippet>585</a>            sender,
+<a href=#586 id=586 data-nosnippet>586</a>            <span class="prelude-val">Some</span>(<span class="string">"main"</span>),
+<a href=#587 id=587 data-nosnippet>587</a>            <span class="string">"Also check the tests"</span>,
+<a href=#588 id=588 data-nosnippet>588</a>            ReplyHint::FinalAnswer,
+<a href=#589 id=589 data-nosnippet>589</a>        );
+<a href=#590 id=590 data-nosnippet>590</a>        <span class="macro">assert_eq!</span>(
+<a href=#591 id=591 data-nosnippet>591</a>            from_parent,
+<a href=#592 id=592 data-nosnippet>592</a>            <span class="string">"&lt;agent_message from=\"main\"&gt;\nAlso check the tests\n\n[reply in your final answer: it reaches `main` when this turn ends]\n&lt;/agent_message&gt;"
+<a href=#593 id=593 data-nosnippet>593</a>        </span>);
+<a href=#594 id=594 data-nosnippet>594</a>    }
+<a href=#595 id=595 data-nosnippet>595</a>}
 </code></pre></div></section></main></body></html>
