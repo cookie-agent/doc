@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Activity"],"fn":["collect_session_ids","contains","delegates_of","expanded_from_storage","expanded_key","find","path","subagent_label"],"struct":["TreeOrder","TreeRow"]};
+window.SIDEBAR_ITEMS = {"enum":["Activity","TreeItem"],"fn":["collect_session_ids","contains","delegates_of","expanded_from_storage","expanded_key","find","path","subagent_label"],"struct":["FoldLine","Folds","RowChips","TreeOrder","TreeRow"]};

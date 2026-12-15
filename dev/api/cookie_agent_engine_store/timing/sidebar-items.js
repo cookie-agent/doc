@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["SLOW"],"enum":["Meter"],"fn":["record","take_summary","time"]};
+window.SIDEBAR_ITEMS = {"constant":["SLOW"],"enum":["Meter"],"fn":["note_hold","record","take_summary","time"]};

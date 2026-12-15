@@ -5947,6 +5947,34 @@ differs from the sections above:</p>
 <li><strong>The restart notice</strong> says that what background calls or an ACP agent
   detached with <code>setsid</code> may still be running, and no longer that nothing
   is (<a href="../restart-recovery/">restart recovery</a>, section 4).</li>
+<li><strong>Stopping a group</strong> (2026-12-14, approved by the user): wherever cookie
+  stops processes it sends <code>SIGTERM</code> to the process group first and
+  <code>SIGKILL</code> to what is left after <code>STOP_GRACE</code> (3 s), on a thread of its
+  own, so nobody waits for it (<code>process_scope::stop_process_group</code>): a
+  <code>bash</code> call cancelled or timed out (its shell is killed at once, so the
+  call ends as fast as before), what a shell left when it exited, an ACP
+  agent stopped (it gets the grace to exit before <code>SIGKILL</code>, inside the
+  5 s <code>STOP_WAIT</code>), and the restart sweep. An MCP server's stop was
+  graceful already (rmcp closes its input, then <code>SIGTERM</code>, then kills).
+  The scope record stays until the <code>SIGKILL</code> follow-up, so a restart
+  during the grace still sweeps the group.</li>
+<li><strong>An ACP agent or MCP server that exits on its own</strong> (a crash) gets what
+  it left in its process group stopped the same way. Before, only a stop
+  killed the group, and the scope record went with the process, so the
+  restart sweep never found the leftovers either.</li>
+<li><strong>The memory warning counts the jobs</strong> (2026-12-14): the daemon's
+  warning reads the memory held and <code>memory.pressure</code> of the daemon's
+  cgroup and of <code>cookie-jobs.slice</code> together, and names the largest scopes
+  (a GiB or more, at most three) by what the runtime said each holds when
+  it started it (<code>process_scope::label</code>: "a bash job (<code>cargo build …</code>)",
+  "the ACP agent claude", "the MCP server github"), or by unit for a scope
+  another runtime process started. A <code>bash</code> scope names its command only:
+  the runtime does not know the session that runs it. Without scopes
+  nothing changes. "Held" is <code>memory.current</code> less the file cache the
+  kernel drops under pressure (<code>memory.stat</code> <code>file</code> less <code>shmem</code>,
+  <code>process_scope::cgroup_memory_held</code>): on 2026-12-14 the slice's
+  <code>memory.current</code> was 94 GiB, 73 GiB of it build page cache, with 107 GiB
+  of the machine's 125 GiB available, and counting it warned falsely.</li>
 </ul>
 
 

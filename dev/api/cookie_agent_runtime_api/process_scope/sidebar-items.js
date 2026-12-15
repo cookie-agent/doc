@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["JOBS_SLICE"],"enum":["KillReason","ScopeKind"],"fn":["configure","launch"],"struct":["Launch","Scope","ScopeRecord"]};
+window.SIDEBAR_ITEMS = {"constant":["JOBS_SLICE","STOP_GRACE"],"enum":["KillReason","ScopeKind"],"fn":["cgroup_memory_held","configure","jobs_memory","label","launch","stop_process_group"],"struct":["JobsMemory","Launch","Scope","ScopeRecord"]};
