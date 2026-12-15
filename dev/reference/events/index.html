@@ -5890,7 +5890,7 @@ cannot be made additively bumps the history format.</p>
 <tbody>
 <tr>
 <td><code>engine_version</code></td>
-<td>The writing engine's binary semver: diagnostic metadata, not a compatibility gate</td>
+<td>The writing engine's binary semver, on <code>session_created</code> and <code>run_started</code> only (every record since 2026-12-14; older logs have it on every line): diagnostic metadata, not a compatibility gate</td>
 </tr>
 <tr>
 <td><code>origin</code></td>
@@ -5898,7 +5898,7 @@ cannot be made additively bumps the history format.</p>
 </tr>
 <tr>
 <td><code>session_id</code></td>
-<td>The session</td>
+<td>The session; in a history format 8 log only on the first line, since the file names its session</td>
 </tr>
 <tr>
 <td><code>run_id</code></td>
@@ -5935,7 +5935,7 @@ own. When tool-emitted additional messages are materialized as persisted
 turns, their origin is <code>engine:tool-result</code>: the engine authors the durable
 turn from a validated tool result, and the tool name remains payload context.</p>
 <p>The first record is always <code>session_created</code>. It carries <code>history_format</code>
-(currently <code>6</code>, the <code>HISTORY_FORMAT</code> constant of <code>cookie_agent_protocol</code>),
+(currently <code>8</code>, the <code>HISTORY_FORMAT</code> constant of <code>cookie_agent_protocol</code>),
 and the optional <code>short_id</code>, the tree-unique model-facing handle. Events on
 the wire carry whole values whatever the log's format, so a client reads a
 <code>session_created</code> of any format.</p>
@@ -6007,9 +6007,11 @@ count.</p>
 unsupported-era or corrupt-log error. A <code>session_created</code> without
 <code>history_format</code> was written before history formats and is not read. A
 higher <code>history_format</code> than this build's fails with
-<code>session_requires_newer_engine</code>. A lower one is <strong>converted</strong> to this
-build's format by the chain of converters it ships, one per format step,
-each a function from the old log's JSON lines to the new one's:</p>
+<code>session_requires_newer_engine</code>. Format 7 is read and appended to as it is
+(its records are format-8 records that spell everything out). A lower one is
+<strong>converted</strong> to this build's format by the chain of converters it ships,
+one per format step, each a function from the old log's JSON lines to the
+new one's:</p>
 <ul>
 <li>A read-only open converts in memory and leaves the files alone.</li>
 <li>Taking a tree for writing converts the whole tree under its lock first:
@@ -6108,7 +6110,20 @@ the additive rules below.</p>
   empty requirements and <code>introduced: false</code> to old activations. Recorded
   transitions, model conversations, and event timestamps stay unchanged.
   When an owned format-6 tree is converted, its artifact ownership byte
-  positions are rebuilt under the tree's lock before resealing.</p>
+  positions are rebuilt under the tree's lock before resealing.
+- <strong>8</strong> stores <a href="../../specs/lean-session-log/">lean records</a>: a line leaves
+  out <code>session_id</code>, but on the first line, and a payload may list in
+  <code>same_as</code> the values it repeats, each restored from a JSON pointer into
+  itself or into an earlier record of the log that was still open when it
+  was written (<code>seq</code>, whose line starts <code>back</code> bytes before this one),
+  optionally a byte <code>range</code> of a string between literal <code>before</code> and
+  <code>after</code>. A tool call's title and primary argument copy its arguments, an
+  approval request copies its call's command, and an evaluated
+  <code>approval_step</code> copies the request's evaluations. Readers restore every
+  value before typing the record; a reference that does not resolve makes
+  its record unreadable, as a missing blob does. A format-7 log is not
+  converted: a format-8 build keeps appending format-7 records to it. The
+  converter from 7 changes only the creation stamp.</p>
 <p><code>crates/engine/tests/fixtures/history/&lt;format&gt;/</code> holds session trees recorded
 from scripted runs against fake model providers, with snapshots of what the
 recording build read from them: every session's metadata, usage, events as
