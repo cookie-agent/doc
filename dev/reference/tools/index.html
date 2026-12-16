@@ -6793,12 +6793,15 @@ there is no messaging-specific permission error.</p>
 <p>A successful result means <strong>durably accepted</strong>: the message is persisted in
 the recipient's event log and survives a daemon restart. It does not mean the
 recipient has seen or consumed the message. The result says in words what the
-recipient does with it (reads it at its next step, or starts or wakes for a
-new turn), and its metadata carries <code>message_id</code> and <code>recipient_state</code>
-(<code>running</code>, <code>queued</code>, or <code>waking_finished</code>). A message joins a running recipient's next safe
-model-request boundary. Idle and finished recipients are woken through the
-producer reconcile path, resuming the session with the message as input, so a
-finished subagent takes follow-up work this way.
+recipient does with it (reads it at its next step, starts or wakes for a
+new turn, or reads it with its task), and its metadata carries <code>message_id</code> and
+<code>recipient_state</code> (<code>running</code>, <code>queued</code>, <code>waking_finished</code>, or <code>not_started</code>). A
+message joins a running recipient's next safe model-request boundary. Idle and
+finished recipients are woken through the producer reconcile path, resuming the
+session with the message as input, so a finished subagent takes follow-up work
+this way. A subagent whose delegation has not started yet (it waits for a
+<code>[delegation] max_concurrency</code> slot) is not woken: the message waits, and the
+subagent reads it together with its task when its first turn starts.
 There is no inbox tool.</p>
 <p>Failures are explicit tool errors with stable codes. Each code is followed by
 <code>:</code> and a sentence saying what was wrong and what to do instead, such as the
@@ -9295,9 +9298,9 @@ its secret only in the result of the call that made it.</p>
 daemon's address under <code>/p/&lt;handle&gt;/</code>, or a TCP or UDP port of one machine
 on another, every byte relayed by the daemon. They are the <code>forwards</code> group
 of the <code>global</code> runtime, deferred by default, and are checked under
-<code>forward</code>, with the tool's verb as the resource (<code>create</code> or <code>delete</code>), as
-the asset tools are; listing forwards and showing one with
-<code>&lt;attach forward=…/&gt;</code> are <code>read</code>. A forward an agent makes belongs to its
+<code>forward</code>, with what the call does as the resource, in the asset tools'
+words: <code>write</code> to make a forward, <code>delete</code> to remove one; listing forwards
+and showing one with <code>&lt;attach forward=…/&gt;</code> are <code>read</code>. A forward an agent makes belongs to its
 session's tree and goes with it, and lasts 24 hours unless
 <code>expires_in_hours</code> says otherwise. <code>forward_list</code> shows no forwards, and
 says why, when the rules neither allow nor ask for <code>read</code>. A handle that
@@ -9310,7 +9313,7 @@ names no forward is refused with the forwards the conversation can use.</p>
 <p>Description sent to the model:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-116-1" name="__codelineno-116-1" href="#__codelineno-116-1"></a>Forward a port, so the user or another machine reaches it. `kind` `http` serves a web app of a machine (`to`, such as a dev server on `127.0.0.1:5173`) at the daemon's own address under `/p/&lt;handle&gt;/`, WebSockets included, for the user to open where they open cookie; it runs on the cookie page's origin and can read its storage, so forward only apps you trust. `tcp` or `udp` listens on one machine (`from`, `127.0.0.1` and a free port unless you name them) and connects each connection, or UDP peer, to `to` reached from another, every byte relayed by the daemon, slowly for bulk copies. `machine` names a machine as the machines block does; omitted, it is the first machine there that takes file transfers, normally the one marked default. A forward lasts `expires_in_hours` (0 or less never ends) and is deleted when this conversation is. Pages load from `/p/&lt;handle&gt;/`, not the root: start a dev server with that base path (Vite `--base`, Jupyter `--ServerApp.base_url`, TensorBoard `--path_prefix`), which the result names. Show an http forward to the user with `&lt;attach forward="fw_3f9a1c2e" path="/"/&gt;`.
 </code></pre></div>
-<p>Only when the session has the <code>global</code> runtime attached and no <code>"*": deny</code> for <code>forward</code> hides them. A root run of any agent but an internal one is asked about them; a delegated run is denied them. Their resource is the tool's verb, <code>create</code> or <code>delete</code>, as the asset tools' is; listing and showing a forward is <code>read</code>. A listener on an address that is not loopback is also checked as <code>public &lt;machine&gt;:&lt;bind&gt;</code>, which no default allows.</p>
+<p>Only when the session has the <code>global</code> runtime attached and no <code>"*": deny</code> for <code>forward</code> hides them. A root run of any agent but an internal one is asked about them; a delegated run is denied them. Their resource is what the call does, in the asset tools' words: <code>write</code> to make a forward, <code>delete</code> to remove one, and <code>read</code> to list or show one. A listener on an address that is not loopback is also checked as <code>public &lt;machine&gt;:&lt;bind&gt;</code>, which no default allows.</p>
 <table>
 <thead>
 <tr>
@@ -9477,7 +9480,7 @@ names no forward is refused with the forwards the conversation can use.</p>
 <p>Description sent to the model:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-122-1" name="__codelineno-122-1" href="#__codelineno-122-1"></a>Delete a forward by its handle: its listener closes, its connections end, and its share links stop working.
 </code></pre></div>
-<p>Only when the session has the <code>global</code> runtime attached and no <code>"*": deny</code> for <code>forward</code> hides them. A root run of any agent but an internal one is asked about them; a delegated run is denied them. Their resource is the tool's verb, <code>create</code> or <code>delete</code>, as the asset tools' is; listing and showing a forward is <code>read</code>. A listener on an address that is not loopback is also checked as <code>public &lt;machine&gt;:&lt;bind&gt;</code>, which no default allows.</p>
+<p>Only when the session has the <code>global</code> runtime attached and no <code>"*": deny</code> for <code>forward</code> hides them. A root run of any agent but an internal one is asked about them; a delegated run is denied them. Their resource is what the call does, in the asset tools' words: <code>write</code> to make a forward, <code>delete</code> to remove one, and <code>read</code> to list or show one. A listener on an address that is not loopback is also checked as <code>public &lt;machine&gt;:&lt;bind&gt;</code>, which no default allows.</p>
 <table>
 <thead>
 <tr>
