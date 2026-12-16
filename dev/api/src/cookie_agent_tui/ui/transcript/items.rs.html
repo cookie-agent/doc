@@ -23,7 +23,7 @@
 <a href=#23 id=23 data-nosnippet>23</a>        } <span class="kw">else </span>{
 <a href=#24 id=24 data-nosnippet>24</a>            <span class="number">0
 <a href=#25 id=25 data-nosnippet>25</a>        </span>},
-<a href=#26 id=26 data-nosnippet>26</a>        model_names: item_model_names_revision(item, model_names),
+<a href=#26 id=26 data-nosnippet>26</a>        model_names: item_model_names_revision(state, item, model_names),
 <a href=#27 id=27 data-nosnippet>27</a>    }
 <a href=#28 id=28 data-nosnippet>28</a>}
 <a href=#29 id=29 data-nosnippet>29</a>
@@ -43,7 +43,7 @@
 <a href=#43 id=43 data-nosnippet>43</a>    key.id == item.id()
 <a href=#44 id=44 data-nosnippet>44</a>        &amp;&amp; key.version == item.version()
 <a href=#45 id=45 data-nosnippet>45</a>        &amp;&amp; key.fold == fold
-<a href=#46 id=46 data-nosnippet>46</a>        &amp;&amp; key.model_names == item_model_names_revision(item, model_names)
+<a href=#46 id=46 data-nosnippet>46</a>        &amp;&amp; key.model_names == item_model_names_revision(state, item, model_names)
 <a href=#47 id=47 data-nosnippet>47</a>        &amp;&amp; key.clock
 <a href=#48 id=48 data-nosnippet>48</a>            == <span class="kw">if </span>item_is_live(state, item, transcript) {
 <a href=#49 id=49 data-nosnippet>49</a>                clock_bucket
@@ -111,677 +111,731 @@
 <a href=#111 id=111 data-nosnippet>111</a>    }
 <a href=#112 id=112 data-nosnippet>112</a>}
 <a href=#113 id=113 data-nosnippet>113</a>
-<a href=#114 id=114 data-nosnippet>114</a><span class="doccomment">/// Only assistant items render model labels (their headers and "now using"
-<a href=#115 id=115 data-nosnippet>115</a>/// rows), so only they relayout when display names change; their cached
-<a href=#116 id=116 data-nosnippet>116</a>/// prose and thinking parts are reused.
-<a href=#117 id=117 data-nosnippet>117</a></span><span class="kw">fn </span>item_model_names_revision(item: <span class="kw-2">&amp;</span>TranscriptItem, model_names: <span class="kw-2">&amp;</span>ModelDisplayNames) -&gt; u64 {
-<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">if </span><span class="macro">matches!</span>(item, TranscriptItem::Assistant { .. }) {
-<a href=#119 id=119 data-nosnippet>119</a>        model_names.revision()
-<a href=#120 id=120 data-nosnippet>120</a>    } <span class="kw">else </span>{
-<a href=#121 id=121 data-nosnippet>121</a>        <span class="number">0
-<a href=#122 id=122 data-nosnippet>122</a>    </span>}
-<a href=#123 id=123 data-nosnippet>123</a>}
-<a href=#124 id=124 data-nosnippet>124</a>
-<a href=#125 id=125 data-nosnippet>125</a><span class="attr">#[derive(Clone, Copy)]
-<a href=#126 id=126 data-nosnippet>126</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">enum </span>Role {
-<a href=#127 id=127 data-nosnippet>127</a>    User,
-<a href=#128 id=128 data-nosnippet>128</a>    Action,
-<a href=#129 id=129 data-nosnippet>129</a>    Goal,
-<a href=#130 id=130 data-nosnippet>130</a>    <span class="doccomment">/// An ACP agent's plan.
-<a href=#131 id=131 data-nosnippet>131</a>    </span>Plan,
-<a href=#132 id=132 data-nosnippet>132</a>    <span class="doccomment">/// An ACP agent's notice.
-<a href=#133 id=133 data-nosnippet>133</a>    </span>Notice,
-<a href=#134 id=134 data-nosnippet>134</a>    ToolRunning,
-<a href=#135 id=135 data-nosnippet>135</a>    ToolSuccess,
-<a href=#136 id=136 data-nosnippet>136</a>    ToolFailure,
-<a href=#137 id=137 data-nosnippet>137</a>    Debug,
-<a href=#138 id=138 data-nosnippet>138</a>    Warning,
-<a href=#139 id=139 data-nosnippet>139</a>    Error,
-<a href=#140 id=140 data-nosnippet>140</a>    Internal,
+<a href=#114 id=114 data-nosnippet>114</a><span class="doccomment">/// What of the names and the session an item's layout reads beyond the
+<a href=#115 id=115 data-nosnippet>115</a>/// item: assistant items render model labels (their headers and "now
+<a href=#116 id=116 data-nosnippet>116</a>/// using" rows), so they relayout when display names change, their cached
+<a href=#117 id=117 data-nosnippet>117</a>/// prose and thinking parts reused; a compaction's divider names models
+<a href=#118 id=118 data-nosnippet>118</a>/// and providers, and says what the session's current model continues
+<a href=#119 id=119 data-nosnippet>119</a>/// from; a failed one offers to compact again while that is offered.
+<a href=#120 id=120 data-nosnippet>120</a></span><span class="kw">fn </span>item_model_names_revision(
+<a href=#121 id=121 data-nosnippet>121</a>    state: <span class="kw-2">&amp;</span>SessionState,
+<a href=#122 id=122 data-nosnippet>122</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#123 id=123 data-nosnippet>123</a>    model_names: <span class="kw-2">&amp;</span>ModelDisplayNames,
+<a href=#124 id=124 data-nosnippet>124</a>) -&gt; u64 {
+<a href=#125 id=125 data-nosnippet>125</a>    <span class="kw">use </span>std::hash::{Hash, Hasher};
+<a href=#126 id=126 data-nosnippet>126</a>    <span class="kw">match </span>item {
+<a href=#127 id=127 data-nosnippet>127</a>        TranscriptItem::Assistant { .. } | TranscriptItem::Compacting { .. } =&gt; {
+<a href=#128 id=128 data-nosnippet>128</a>            model_names.revision()
+<a href=#129 id=129 data-nosnippet>129</a>        }
+<a href=#130 id=130 data-nosnippet>130</a>        TranscriptItem::Compaction { .. } =&gt; {
+<a href=#131 id=131 data-nosnippet>131</a>            <span class="kw">let </span><span class="kw-2">mut </span>hasher = std::collections::hash_map::DefaultHasher::new();
+<a href=#132 id=132 data-nosnippet>132</a>            model_names.revision().hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#133 id=133 data-nosnippet>133</a>            state.current_model().hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#134 id=134 data-nosnippet>134</a>            hasher.finish()
+<a href=#135 id=135 data-nosnippet>135</a>        }
+<a href=#136 id=136 data-nosnippet>136</a>        TranscriptItem::CompactionFailed { id, .. } =&gt; {
+<a href=#137 id=137 data-nosnippet>137</a>            u64::from(state.compaction_retry_offered(<span class="kw-2">*</span>id))
+<a href=#138 id=138 data-nosnippet>138</a>        }
+<a href=#139 id=139 data-nosnippet>139</a>        <span class="kw">_ </span>=&gt; <span class="number">0</span>,
+<a href=#140 id=140 data-nosnippet>140</a>    }
 <a href=#141 id=141 data-nosnippet>141</a>}
 <a href=#142 id=142 data-nosnippet>142</a>
-<a href=#143 id=143 data-nosnippet>143</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>for_each_item_block_id(
-<a href=#144 id=144 data-nosnippet>144</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#145 id=145 data-nosnippet>145</a>    <span class="kw-2">mut </span>visit: <span class="kw">impl </span>FnMut(BlockId) -&gt; bool,
-<a href=#146 id=146 data-nosnippet>146</a>) -&gt; bool {
-<a href=#147 id=147 data-nosnippet>147</a>    <span class="kw">match </span>item {
-<a href=#148 id=148 data-nosnippet>148</a>        TranscriptItem::Assistant { children, .. } =&gt; {
-<a href=#149 id=149 data-nosnippet>149</a>            <span class="kw">for </span>child <span class="kw">in </span>children {
-<a href=#150 id=150 data-nosnippet>150</a>                <span class="kw">let </span>id = <span class="kw">match </span>child {
-<a href=#151 id=151 data-nosnippet>151</a>                    AssistantChild::Thinking { id, .. } =&gt; <span class="prelude-val">Some</span>(BlockId::Thinking(<span class="kw-2">*</span>id)),
-<a href=#152 id=152 data-nosnippet>152</a>                    AssistantChild::Tool { call_id } =&gt; <span class="prelude-val">Some</span>(BlockId::Tool(<span class="kw-2">*</span>call_id)),
-<a href=#153 id=153 data-nosnippet>153</a>                    AssistantChild::MediaFile {
-<a href=#154 id=154 data-nosnippet>154</a>                        turn_seq,
-<a href=#155 id=155 data-nosnippet>155</a>                        content_index,
-<a href=#156 id=156 data-nosnippet>156</a>                        ..
-<a href=#157 id=157 data-nosnippet>157</a>                    } =&gt; <span class="prelude-val">Some</span>(BlockId::MediaFile {
-<a href=#158 id=158 data-nosnippet>158</a>                        turn_seq: <span class="kw-2">*</span>turn_seq,
-<a href=#159 id=159 data-nosnippet>159</a>                        content_index: <span class="kw-2">*</span>content_index,
-<a href=#160 id=160 data-nosnippet>160</a>                    }),
-<a href=#161 id=161 data-nosnippet>161</a>                    AssistantChild::Text { id, markdown, .. }
-<a href=#162 id=162 data-nosnippet>162</a>                        <span class="kw">if </span>cookie_agent_protocol::no_reply::parse(markdown.as_str()).is_some() =&gt;
-<a href=#163 id=163 data-nosnippet>163</a>                    {
-<a href=#164 id=164 data-nosnippet>164</a>                        <span class="prelude-val">Some</span>(BlockId::NoReply(<span class="kw-2">*</span>id))
-<a href=#165 id=165 data-nosnippet>165</a>                    }
-<a href=#166 id=166 data-nosnippet>166</a>                    AssistantChild::Text { .. }
-<a href=#167 id=167 data-nosnippet>167</a>                    | AssistantChild::Attribution { .. }
-<a href=#168 id=168 data-nosnippet>168</a>                    | AssistantChild::CommittedTool { .. }
-<a href=#169 id=169 data-nosnippet>169</a>                    | AssistantChild::Notice { .. } =&gt; <span class="prelude-val">None</span>,
-<a href=#170 id=170 data-nosnippet>170</a>                };
-<a href=#171 id=171 data-nosnippet>171</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(id) = id <span class="kw">else </span>{
-<a href=#172 id=172 data-nosnippet>172</a>                    <span class="kw">continue</span>;
-<a href=#173 id=173 data-nosnippet>173</a>                };
-<a href=#174 id=174 data-nosnippet>174</a>                <span class="kw">if </span>!visit(id) {
-<a href=#175 id=175 data-nosnippet>175</a>                    <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#176 id=176 data-nosnippet>176</a>                }
-<a href=#177 id=177 data-nosnippet>177</a>                <span class="kw">if let </span>BlockId::Tool(call_id) = id {
-<a href=#178 id=178 data-nosnippet>178</a>                    <span class="kw">for </span>section <span class="kw">in </span>[
-<a href=#179 id=179 data-nosnippet>179</a>                        ToolOutputSection::Detail,
-<a href=#180 id=180 data-nosnippet>180</a>                        ToolOutputSection::Stdout,
-<a href=#181 id=181 data-nosnippet>181</a>                        ToolOutputSection::Stderr,
-<a href=#182 id=182 data-nosnippet>182</a>                    ] {
-<a href=#183 id=183 data-nosnippet>183</a>                        <span class="kw">if </span>!visit(BlockId::ToolOutput { call_id, section }) {
-<a href=#184 id=184 data-nosnippet>184</a>                            <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#185 id=185 data-nosnippet>185</a>                        }
-<a href=#186 id=186 data-nosnippet>186</a>                    }
-<a href=#187 id=187 data-nosnippet>187</a>                    <span class="kw">if </span>!visit(BlockId::ToolWrap(call_id)) {
-<a href=#188 id=188 data-nosnippet>188</a>                        <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#189 id=189 data-nosnippet>189</a>                    }
-<a href=#190 id=190 data-nosnippet>190</a>                }
-<a href=#191 id=191 data-nosnippet>191</a>            }
-<a href=#192 id=192 data-nosnippet>192</a>            <span class="bool-val">true
-<a href=#193 id=193 data-nosnippet>193</a>        </span>}
-<a href=#194 id=194 data-nosnippet>194</a>        TranscriptItem::Compacting { seq, .. } =&gt; visit(BlockId::Compacting(<span class="kw-2">*</span>seq)),
-<a href=#195 id=195 data-nosnippet>195</a>        TranscriptItem::Compaction { seq, .. } | TranscriptItem::AgentCompaction { seq, .. } =&gt; {
-<a href=#196 id=196 data-nosnippet>196</a>            visit(BlockId::Compaction(<span class="kw-2">*</span>seq))
-<a href=#197 id=197 data-nosnippet>197</a>        }
-<a href=#198 id=198 data-nosnippet>198</a>        TranscriptItem::AgentSessionMessage { seq, .. } =&gt; {
-<a href=#199 id=199 data-nosnippet>199</a>            visit(BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq))
-<a href=#200 id=200 data-nosnippet>200</a>        }
-<a href=#201 id=201 data-nosnippet>201</a>        TranscriptItem::AgentBackgroundEnded { seq, .. } =&gt; {
-<a href=#202 id=202 data-nosnippet>202</a>            visit(BlockId::AgentBackgroundEnded(<span class="kw-2">*</span>seq))
-<a href=#203 id=203 data-nosnippet>203</a>        }
-<a href=#204 id=204 data-nosnippet>204</a>        TranscriptItem::PluginMessage { seq, .. } =&gt; visit(BlockId::PluginMessage(<span class="kw-2">*</span>seq)),
-<a href=#205 id=205 data-nosnippet>205</a>        TranscriptItem::AgentMd { seq, .. } =&gt; visit(BlockId::AgentMd(<span class="kw-2">*</span>seq)),
-<a href=#206 id=206 data-nosnippet>206</a>        TranscriptItem::SkillLoaded { seq, .. } =&gt; visit(BlockId::SkillLoaded(<span class="kw-2">*</span>seq)),
-<a href=#207 id=207 data-nosnippet>207</a>        TranscriptItem::ModelInput { seq, .. } =&gt; visit(BlockId::ModelInput(<span class="kw-2">*</span>seq)),
-<a href=#208 id=208 data-nosnippet>208</a>        TranscriptItem::MemoryChange { seq, .. } =&gt; visit(BlockId::MemoryChange(<span class="kw-2">*</span>seq)),
-<a href=#209 id=209 data-nosnippet>209</a>        TranscriptItem::ProducerMessage { message_id, .. } =&gt; {
-<a href=#210 id=210 data-nosnippet>210</a>            visit(BlockId::ProducerMessage(<span class="kw-2">*</span>message_id))
-<a href=#211 id=211 data-nosnippet>211</a>        }
-<a href=#212 id=212 data-nosnippet>212</a>        TranscriptItem::Event { id, .. } =&gt; visit(BlockId::Event(<span class="kw-2">*</span>id)),
-<a href=#213 id=213 data-nosnippet>213</a>        TranscriptItem::History { before, .. } =&gt; visit(BlockId::History(<span class="kw-2">*</span>before)),
-<a href=#214 id=214 data-nosnippet>214</a>        TranscriptItem::User { seq, .. } =&gt; {
-<a href=#215 id=215 data-nosnippet>215</a>            visit(BlockId::UserMore(<span class="kw-2">*</span>seq)) &amp;&amp; visit(BlockId::DelegatedTask(<span class="kw-2">*</span>seq))
-<a href=#216 id=216 data-nosnippet>216</a>        }
-<a href=#217 id=217 data-nosnippet>217</a>        TranscriptItem::Goal { .. }
-<a href=#218 id=218 data-nosnippet>218</a>        | TranscriptItem::Plan { .. }
-<a href=#219 id=219 data-nosnippet>219</a>        | TranscriptItem::AcpNotice { .. } =&gt; <span class="bool-val">true</span>,
-<a href=#220 id=220 data-nosnippet>220</a>    }
-<a href=#221 id=221 data-nosnippet>221</a>}
-<a href=#222 id=222 data-nosnippet>222</a>
-<a href=#223 id=223 data-nosnippet>223</a><span class="doccomment">/// Rows a user message shows before it folds the rest away, behind a row
-<a href=#224 id=224 data-nosnippet>224</a>/// that shows it.
-<a href=#225 id=225 data-nosnippet>225</a></span><span class="kw">const </span>USER_MESSAGE_ROWS: usize = <span class="number">12</span>;
-<a href=#226 id=226 data-nosnippet>226</a>
-<a href=#227 id=227 data-nosnippet>227</a><span class="doccomment">/// Rows a fold hides at least: a message only a little longer than
-<a href=#228 id=228 data-nosnippet>228</a>/// [`USER_MESSAGE_ROWS`] shows whole.
-<a href=#229 id=229 data-nosnippet>229</a></span><span class="kw">const </span>USER_MESSAGE_MIN_FOLDED: usize = <span class="number">4</span>;
-<a href=#230 id=230 data-nosnippet>230</a>
-<a href=#231 id=231 data-nosnippet>231</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_interaction_matches(
-<a href=#232 id=232 data-nosnippet>232</a>    expected: <span class="kw-2">&amp;</span>[(BlockId, bool)],
-<a href=#233 id=233 data-nosnippet>233</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#234 id=234 data-nosnippet>234</a>    expanded: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>HashSet&lt;BlockId&gt;&gt;,
-<a href=#235 id=235 data-nosnippet>235</a>) -&gt; bool {
-<a href=#236 id=236 data-nosnippet>236</a>    <span class="kw">let </span><span class="kw-2">mut </span>index = <span class="number">0</span>;
-<a href=#237 id=237 data-nosnippet>237</a>    <span class="kw">let </span>complete = for_each_item_block_id(item, |id| {
-<a href=#238 id=238 data-nosnippet>238</a>        <span class="kw">let </span>matches = expected.get(index).is_some_and(|entry| {
-<a href=#239 id=239 data-nosnippet>239</a>            <span class="kw-2">*</span>entry == (id, expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id)))
-<a href=#240 id=240 data-nosnippet>240</a>        });
-<a href=#241 id=241 data-nosnippet>241</a>        index += <span class="number">1</span>;
-<a href=#242 id=242 data-nosnippet>242</a>        matches
-<a href=#243 id=243 data-nosnippet>243</a>    });
-<a href=#244 id=244 data-nosnippet>244</a>    complete &amp;&amp; index == expected.len()
-<a href=#245 id=245 data-nosnippet>245</a>}
-<a href=#246 id=246 data-nosnippet>246</a>
-<a href=#247 id=247 data-nosnippet>247</a><span class="attr">#[cfg(test)]
-<a href=#248 id=248 data-nosnippet>248</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_block_ids(item: <span class="kw-2">&amp;</span>TranscriptItem) -&gt; Vec&lt;BlockId&gt; {
-<a href=#249 id=249 data-nosnippet>249</a>    <span class="kw">let </span><span class="kw-2">mut </span>ids = Vec::new();
-<a href=#250 id=250 data-nosnippet>250</a>    for_each_item_block_id(item, |id| {
-<a href=#251 id=251 data-nosnippet>251</a>        ids.push(id);
-<a href=#252 id=252 data-nosnippet>252</a>        <span class="bool-val">true
-<a href=#253 id=253 data-nosnippet>253</a>    </span>});
-<a href=#254 id=254 data-nosnippet>254</a>    ids
-<a href=#255 id=255 data-nosnippet>255</a>}
-<a href=#256 id=256 data-nosnippet>256</a>
-<a href=#257 id=257 data-nosnippet>257</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_interaction(
-<a href=#258 id=258 data-nosnippet>258</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#259 id=259 data-nosnippet>259</a>    expanded: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>HashSet&lt;BlockId&gt;&gt;,
-<a href=#260 id=260 data-nosnippet>260</a>) -&gt; Vec&lt;(BlockId, bool)&gt; {
-<a href=#261 id=261 data-nosnippet>261</a>    <span class="kw">let </span><span class="kw-2">mut </span>interaction = Vec::new();
-<a href=#262 id=262 data-nosnippet>262</a>    for_each_item_block_id(item, |id| {
-<a href=#263 id=263 data-nosnippet>263</a>        interaction.push((id, expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id))));
-<a href=#264 id=264 data-nosnippet>264</a>        <span class="bool-val">true
-<a href=#265 id=265 data-nosnippet>265</a>    </span>});
-<a href=#266 id=266 data-nosnippet>266</a>    interaction
-<a href=#267 id=267 data-nosnippet>267</a>}
-<a href=#268 id=268 data-nosnippet>268</a>
-<a href=#269 id=269 data-nosnippet>269</a><span class="doccomment">/// Whether one transcript item owns live content — a still-streaming
-<a href=#270 id=270 data-nosnippet>270</a>/// thinking part, a running tool row, or in the reduced mode a work row
-<a href=#271 id=271 data-nosnippet>271</a>/// whose time ticks — and so re-renders on each animation clock bucket.
-<a href=#272 id=272 data-nosnippet>272</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_is_live(
-<a href=#273 id=273 data-nosnippet>273</a>    state: <span class="kw-2">&amp;</span>SessionState,
-<a href=#274 id=274 data-nosnippet>274</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#275 id=275 data-nosnippet>275</a>    transcript: TranscriptMode,
-<a href=#276 id=276 data-nosnippet>276</a>) -&gt; bool {
-<a href=#277 id=277 data-nosnippet>277</a>    <span class="kw">match </span>item {
-<a href=#278 id=278 data-nosnippet>278</a>        TranscriptItem::Assistant { id, .. }
-<a href=#279 id=279 data-nosnippet>279</a>            <span class="kw">if </span>transcript == TranscriptMode::Reduced &amp;&amp; state.assistant_live(<span class="kw-2">*</span>id) =&gt;
-<a href=#280 id=280 data-nosnippet>280</a>        {
-<a href=#281 id=281 data-nosnippet>281</a>            <span class="bool-val">true
-<a href=#282 id=282 data-nosnippet>282</a>        </span>}
-<a href=#283 id=283 data-nosnippet>283</a>        TranscriptItem::Assistant { id, children, .. } =&gt; {
-<a href=#284 id=284 data-nosnippet>284</a>            children.iter().any(|child| <span class="kw">match </span>child {
-<a href=#285 id=285 data-nosnippet>285</a>                AssistantChild::Thinking { id: part_id, .. } =&gt; {
-<a href=#286 id=286 data-nosnippet>286</a>                    state.is_open_thinking(<span class="kw-2">*</span>id, <span class="kw-2">*</span>part_id)
-<a href=#287 id=287 data-nosnippet>287</a>                }
-<a href=#288 id=288 data-nosnippet>288</a>                AssistantChild::Tool { call_id } =&gt; state
-<a href=#289 id=289 data-nosnippet>289</a>                    .tools
-<a href=#290 id=290 data-nosnippet>290</a>                    .get(call_id)
-<a href=#291 id=291 data-nosnippet>291</a>                    .is_some_and(|tool| tool.status == ToolStatus::Running),
-<a href=#292 id=292 data-nosnippet>292</a>                AssistantChild::Text { .. }
-<a href=#293 id=293 data-nosnippet>293</a>                | AssistantChild::Attribution { .. }
-<a href=#294 id=294 data-nosnippet>294</a>                | AssistantChild::CommittedTool { .. }
-<a href=#295 id=295 data-nosnippet>295</a>                | AssistantChild::MediaFile { .. }
-<a href=#296 id=296 data-nosnippet>296</a>                | AssistantChild::Notice { .. } =&gt; <span class="bool-val">false</span>,
-<a href=#297 id=297 data-nosnippet>297</a>            })
-<a href=#298 id=298 data-nosnippet>298</a>        }
-<a href=#299 id=299 data-nosnippet>299</a>        TranscriptItem::Compacting { .. } =&gt; <span class="bool-val">true</span>,
-<a href=#300 id=300 data-nosnippet>300</a>        TranscriptItem::User { .. }
-<a href=#301 id=301 data-nosnippet>301</a>        | TranscriptItem::Event { .. }
-<a href=#302 id=302 data-nosnippet>302</a>        | TranscriptItem::Compaction { .. }
-<a href=#303 id=303 data-nosnippet>303</a>        | TranscriptItem::PluginMessage { .. }
-<a href=#304 id=304 data-nosnippet>304</a>        | TranscriptItem::AgentMd { .. }
-<a href=#305 id=305 data-nosnippet>305</a>        | TranscriptItem::SkillLoaded { .. }
-<a href=#306 id=306 data-nosnippet>306</a>        | TranscriptItem::ModelInput { .. }
-<a href=#307 id=307 data-nosnippet>307</a>        | TranscriptItem::MemoryChange { .. }
-<a href=#308 id=308 data-nosnippet>308</a>        | TranscriptItem::Goal { .. }
-<a href=#309 id=309 data-nosnippet>309</a>        | TranscriptItem::Plan { .. }
-<a href=#310 id=310 data-nosnippet>310</a>        | TranscriptItem::AcpNotice { .. }
-<a href=#311 id=311 data-nosnippet>311</a>        | TranscriptItem::AgentCompaction { .. }
-<a href=#312 id=312 data-nosnippet>312</a>        | TranscriptItem::AgentSessionMessage { .. }
-<a href=#313 id=313 data-nosnippet>313</a>        | TranscriptItem::AgentBackgroundEnded { .. }
-<a href=#314 id=314 data-nosnippet>314</a>        | TranscriptItem::ProducerMessage { .. }
-<a href=#315 id=315 data-nosnippet>315</a>        | TranscriptItem::History { .. } =&gt; <span class="bool-val">false</span>,
-<a href=#316 id=316 data-nosnippet>316</a>    }
-<a href=#317 id=317 data-nosnippet>317</a>}
-<a href=#318 id=318 data-nosnippet>318</a>
-<a href=#319 id=319 data-nosnippet>319</a><span class="doccomment">/// One item's layout over shared chunks, for the layout cache: an assistant
-<a href=#320 id=320 data-nosnippet>320</a>/// item reuses its unchanged parts and tool rows by reference.
-<a href=#321 id=321 data-nosnippet>321</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>chunked_item_layout(
-<a href=#322 id=322 data-nosnippet>322</a>    state: <span class="kw-2">&amp;</span>SessionState,
-<a href=#323 id=323 data-nosnippet>323</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#324 id=324 data-nosnippet>324</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
-<a href=#325 id=325 data-nosnippet>325</a>) -&gt; ChunkedItem {
-<a href=#326 id=326 data-nosnippet>326</a>    <span class="kw">match </span>item {
-<a href=#327 id=327 data-nosnippet>327</a>        TranscriptItem::Assistant {
-<a href=#328 id=328 data-nosnippet>328</a>            id,
-<a href=#329 id=329 data-nosnippet>329</a>            attribution,
-<a href=#330 id=330 data-nosnippet>330</a>            children,
-<a href=#331 id=331 data-nosnippet>331</a>            ..
-<a href=#332 id=332 data-nosnippet>332</a>        } =&gt; assistant_item_layout(state, <span class="kw-2">*</span>id, attribution, children, context),
-<a href=#333 id=333 data-nosnippet>333</a>        <span class="kw">_ </span>=&gt; {
-<a href=#334 id=334 data-nosnippet>334</a>            <span class="kw">let </span><span class="kw-2">mut </span>layout = transcript_item_layout(state, item, context);
-<a href=#335 id=335 data-nosnippet>335</a>            <span class="comment">// A background row an open fold shows is part of its work.
-<a href=#336 id=336 data-nosnippet>336</a>            </span><span class="kw">if let </span><span class="prelude-val">Some</span>(ItemFold::Row { key }) = context.folds.get(item.id())
-<a href=#337 id=337 data-nosnippet>337</a>                &amp;&amp; !layout.lines.is_empty()
-<a href=#338 id=338 data-nosnippet>338</a>                &amp;&amp; context
-<a href=#339 id=339 data-nosnippet>339</a>                    .expanded
-<a href=#340 id=340 data-nosnippet>340</a>                    .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>BlockId::work(<span class="kw-2">*</span>key)))
-<a href=#341 id=341 data-nosnippet>341</a>            {
-<a href=#342 id=342 data-nosnippet>342</a>                layout.regions.push(BlockRegion {
-<a href=#343 id=343 data-nosnippet>343</a>                    id: BlockId::work_span(<span class="kw-2">*</span>key),
-<a href=#344 id=344 data-nosnippet>344</a>                    start_line: <span class="number">0</span>,
-<a href=#345 id=345 data-nosnippet>345</a>                    end_line: layout.lines.len(),
-<a href=#346 id=346 data-nosnippet>346</a>                    header_lines: <span class="prelude-val">Some</span>(<span class="number">0</span>),
-<a href=#347 id=347 data-nosnippet>347</a>                    header_gutter: <span class="prelude-val">None</span>,
-<a href=#348 id=348 data-nosnippet>348</a>                });
-<a href=#349 id=349 data-nosnippet>349</a>            }
-<a href=#350 id=350 data-nosnippet>350</a>            layout.into()
-<a href=#351 id=351 data-nosnippet>351</a>        }
-<a href=#352 id=352 data-nosnippet>352</a>    }
-<a href=#353 id=353 data-nosnippet>353</a>}
-<a href=#354 id=354 data-nosnippet>354</a>
-<a href=#355 id=355 data-nosnippet>355</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>transcript_item_layout(
-<a href=#356 id=356 data-nosnippet>356</a>    state: <span class="kw-2">&amp;</span>SessionState,
-<a href=#357 id=357 data-nosnippet>357</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
-<a href=#358 id=358 data-nosnippet>358</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
-<a href=#359 id=359 data-nosnippet>359</a>) -&gt; ItemLayout {
-<a href=#360 id=360 data-nosnippet>360</a>    <span class="comment">// A background row inside a folded run's work shows when it opens.
-<a href=#361 id=361 data-nosnippet>361</a>    // A gap's row that also stands for older history shows that history
-<a href=#362 id=362 data-nosnippet>362</a>    // while the fold hides the gap.
-<a href=#363 id=363 data-nosnippet>363</a>    </span><span class="kw">if let </span><span class="prelude-val">Some</span>(ItemFold::Row { key }) = context.folds.get(item.id())
-<a href=#364 id=364 data-nosnippet>364</a>        &amp;&amp; !context
-<a href=#365 id=365 data-nosnippet>365</a>            .expanded
-<a href=#366 id=366 data-nosnippet>366</a>            .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>BlockId::work(<span class="kw-2">*</span>key)))
-<a href=#367 id=367 data-nosnippet>367</a>    {
-<a href=#368 id=368 data-nosnippet>368</a>        <span class="kw">return match </span>item {
-<a href=#369 id=369 data-nosnippet>369</a>            TranscriptItem::History {
-<a href=#370 id=370 data-nosnippet>370</a>                older: <span class="prelude-val">Some</span>(older),
-<a href=#371 id=371 data-nosnippet>371</a>                loading,
-<a href=#372 id=372 data-nosnippet>372</a>                failed,
-<a href=#373 id=373 data-nosnippet>373</a>                ..
-<a href=#374 id=374 data-nosnippet>374</a>            } =&gt; <span class="kw">super</span>::events::history_layout(<span class="kw-2">*</span>older, <span class="prelude-val">None</span>, <span class="kw-2">*</span>loading, failed.as_deref(), context),
-<a href=#375 id=375 data-nosnippet>375</a>            <span class="kw">_ </span>=&gt; ItemLayout::default(),
-<a href=#376 id=376 data-nosnippet>376</a>        };
-<a href=#377 id=377 data-nosnippet>377</a>    }
-<a href=#378 id=378 data-nosnippet>378</a>    <span class="kw">match </span>item {
-<a href=#379 id=379 data-nosnippet>379</a>        TranscriptItem::History {
-<a href=#380 id=380 data-nosnippet>380</a>            before,
-<a href=#381 id=381 data-nosnippet>381</a>            skipped,
-<a href=#382 id=382 data-nosnippet>382</a>            loading,
-<a href=#383 id=383 data-nosnippet>383</a>            failed,
-<a href=#384 id=384 data-nosnippet>384</a>            ..
-<a href=#385 id=385 data-nosnippet>385</a>        } =&gt; <span class="kw">super</span>::events::history_layout(<span class="kw-2">*</span>before, <span class="kw-2">*</span>skipped, <span class="kw-2">*</span>loading, failed.as_deref(), context),
-<a href=#386 id=386 data-nosnippet>386</a>        TranscriptItem::User {
-<a href=#387 id=387 data-nosnippet>387</a>            id, markdown, seq, ..
-<a href=#388 id=388 data-nosnippet>388</a>        } =&gt; {
-<a href=#389 id=389 data-nosnippet>389</a>            <span class="comment">// The task an agent delegated the session with is its parent's
-<a href=#390 id=390 data-nosnippet>390</a>            // first message, and shows as every later one does.
-<a href=#391 id=391 data-nosnippet>391</a>            </span><span class="kw">if let </span><span class="prelude-val">Some</span>((prompt, text)) = state.delegated_tasks.get(seq) {
-<a href=#392 id=392 data-nosnippet>392</a>                <span class="kw">return </span>agent_bubble_layout(
-<a href=#393 id=393 data-nosnippet>393</a>                    <span class="kw-2">*</span>id,
-<a href=#394 id=394 data-nosnippet>394</a>                    BlockId::DelegatedTask(<span class="kw-2">*</span>seq),
-<a href=#395 id=395 data-nosnippet>395</a>                    prompt,
-<a href=#396 id=396 data-nosnippet>396</a>                    text,
-<a href=#397 id=397 data-nosnippet>397</a>                    context,
-<a href=#398 id=398 data-nosnippet>398</a>                );
-<a href=#399 id=399 data-nosnippet>399</a>            }
-<a href=#400 id=400 data-nosnippet>400</a>            <span class="kw">let </span><span class="kw-2">mut </span>regions = Vec::new();
-<a href=#401 id=401 data-nosnippet>401</a>            <span class="kw">let </span>lines = {
-<a href=#402 id=402 data-nosnippet>402</a>                <span class="kw">let </span>width = context.width;
-<a href=#403 id=403 data-nosnippet>403</a>                <span class="kw">let </span>theme = context.theme;
-<a href=#404 id=404 data-nosnippet>404</a>                <span class="kw">let </span><span class="kw-2">mut </span>lines = role_block(Role::User, Vec::new(), width, theme);
-<a href=#405 id=405 data-nosnippet>405</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(label) = state.guest_labels.get(seq) {
-<a href=#406 id=406 data-nosnippet>406</a>                    lines.push(Line::from(Span::styled(
-<a href=#407 id=407 data-nosnippet>407</a>                        <span class="macro">format!</span>(<span class="string">"{label} · via link"</span>),
-<a href=#408 id=408 data-nosnippet>408</a>                        theme.muted(),
-<a href=#409 id=409 data-nosnippet>409</a>                    )));
-<a href=#410 id=410 data-nosnippet>410</a>                }
-<a href=#411 id=411 data-nosnippet>411</a>                <span class="comment">// A thread prompt is its cron job's or webhook's, not yours.
-<a href=#412 id=412 data-nosnippet>412</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(label) = state.thread_prompt_origins.get(seq).and_then(|origin| {
-<a href=#413 id=413 data-nosnippet>413</a>                    cookie_agent_client_state::webhook::thread_prompt_label(origin, |<span class="kw">_</span>| <span class="prelude-val">None</span>)
-<a href=#414 id=414 data-nosnippet>414</a>                }) {
-<a href=#415 id=415 data-nosnippet>415</a>                    lines.push(Line::from(Span::styled(label, theme.muted())));
-<a href=#416 id=416 data-nosnippet>416</a>                }
-<a href=#417 id=417 data-nosnippet>417</a>                <span class="kw">let </span><span class="kw-2">mut </span>body = <span class="kw">crate</span>::markdown::render_markdown_lines_width(
-<a href=#418 id=418 data-nosnippet>418</a>                    markdown,
-<a href=#419 id=419 data-nosnippet>419</a>                    theme,
-<a href=#420 id=420 data-nosnippet>420</a>                    context.highlighter,
-<a href=#421 id=421 data-nosnippet>421</a>                    markdown_body_width(width),
-<a href=#422 id=422 data-nosnippet>422</a>                )
-<a href=#423 id=423 data-nosnippet>423</a>                .into_iter()
-<a href=#424 id=424 data-nosnippet>424</a>                .flat_map(|line| markdown_body_line(line, width, theme.user()))
-<a href=#425 id=425 data-nosnippet>425</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#426 id=426 data-nosnippet>426</a>                <span class="comment">// A long message, a pasted log or file, folds after its
-<a href=#427 id=427 data-nosnippet>427</a>                // first rows, as a call's long output does.
-<a href=#428 id=428 data-nosnippet>428</a>                </span><span class="kw">let </span>hidden = body.len().saturating_sub(USER_MESSAGE_ROWS);
-<a href=#429 id=429 data-nosnippet>429</a>                <span class="kw">if </span>hidden &gt;= USER_MESSAGE_MIN_FOLDED {
-<a href=#430 id=430 data-nosnippet>430</a>                    <span class="kw">let </span>id = BlockId::UserMore(<span class="kw-2">*</span>seq);
-<a href=#431 id=431 data-nosnippet>431</a>                    <span class="kw">let </span>expanded = context.expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id));
-<a href=#432 id=432 data-nosnippet>432</a>                    <span class="kw">if </span>!expanded {
-<a href=#433 id=433 data-nosnippet>433</a>                        body.truncate(USER_MESSAGE_ROWS);
-<a href=#434 id=434 data-nosnippet>434</a>                    }
-<a href=#435 id=435 data-nosnippet>435</a>                    lines.extend(body);
-<a href=#436 id=436 data-nosnippet>436</a>                    <span class="kw">let </span>notice = <span class="kw">if </span>expanded {
-<a href=#437 id=437 data-nosnippet>437</a>                        <span class="string">"▴ click to collapse"</span>.to_owned()
-<a href=#438 id=438 data-nosnippet>438</a>                    } <span class="kw">else </span>{
-<a href=#439 id=439 data-nosnippet>439</a>                        <span class="macro">format!</span>(<span class="string">"… {hidden} more lines (click to expand)"</span>)
-<a href=#440 id=440 data-nosnippet>440</a>                    };
-<a href=#441 id=441 data-nosnippet>441</a>                    <span class="kw">let </span>start_line = lines.len();
-<a href=#442 id=442 data-nosnippet>442</a>                    <span class="kw">let </span>gutter = <span class="kw">if </span>width &gt;= <span class="number">3 </span>{
-<a href=#443 id=443 data-nosnippet>443</a>                        <span class="macro">vec!</span>[Span::styled(<span class="string">"│ "</span>, theme.user())]
-<a href=#444 id=444 data-nosnippet>444</a>                    } <span class="kw">else </span>{
-<a href=#445 id=445 data-nosnippet>445</a>                        Vec::new()
-<a href=#446 id=446 data-nosnippet>446</a>                    };
-<a href=#447 id=447 data-nosnippet>447</a>                    lines.extend(repeated_prefixed_wrapped_line(
-<a href=#448 id=448 data-nosnippet>448</a>                        gutter,
-<a href=#449 id=449 data-nosnippet>449</a>                        Line::from(Span::styled(notice, theme.muted())),
-<a href=#450 id=450 data-nosnippet>450</a>                        width,
-<a href=#451 id=451 data-nosnippet>451</a>                    ));
-<a href=#452 id=452 data-nosnippet>452</a>                    regions.push(BlockRegion {
-<a href=#453 id=453 data-nosnippet>453</a>                        id,
-<a href=#454 id=454 data-nosnippet>454</a>                        start_line,
-<a href=#455 id=455 data-nosnippet>455</a>                        end_line: lines.len(),
-<a href=#456 id=456 data-nosnippet>456</a>                        header_lines: <span class="prelude-val">None</span>,
-<a href=#457 id=457 data-nosnippet>457</a>                        header_gutter: <span class="prelude-val">Some</span>(u16::from(width &gt;= <span class="number">3</span>) * <span class="number">2</span>),
-<a href=#458 id=458 data-nosnippet>458</a>                    });
-<a href=#459 id=459 data-nosnippet>459</a>                } <span class="kw">else </span>{
-<a href=#460 id=460 data-nosnippet>460</a>                    lines.extend(body);
-<a href=#461 id=461 data-nosnippet>461</a>                }
-<a href=#462 id=462 data-nosnippet>462</a>                <span class="comment">// Its files, a line each (the markdown leaves them out).
-<a href=#463 id=463 data-nosnippet>463</a>                </span><span class="kw">let </span>link = context.figure_links.linkable();
-<a href=#464 id=464 data-nosnippet>464</a>                <span class="kw">for </span>(index, file) <span class="kw">in </span>state.user_files.get(seq).into_iter().flatten().enumerate() {
-<a href=#465 id=465 data-nosnippet>465</a>                    <span class="kw">let </span>label = FileLabel {
-<a href=#466 id=466 data-nosnippet>466</a>                        name: file.display_name(),
-<a href=#467 id=467 data-nosnippet>467</a>                        media_type: <span class="kw-2">&amp;</span>file.media_type,
-<a href=#468 id=468 data-nosnippet>468</a>                        byte_length: <span class="prelude-val">Some</span>(file.byte_length),
-<a href=#469 id=469 data-nosnippet>469</a>                        name_only: cookie_agent_client_state::stored_as_file(file),
-<a href=#470 id=470 data-nosnippet>470</a>                        alt: <span class="prelude-val">None</span>,
-<a href=#471 id=471 data-nosnippet>471</a>                        link,
-<a href=#472 id=472 data-nosnippet>472</a>                    };
-<a href=#473 id=473 data-nosnippet>473</a>                    <span class="kw">let </span>start_line = lines.len();
-<a href=#474 id=474 data-nosnippet>474</a>                    <span class="kw">let </span>gutter = <span class="kw">if </span>width &gt;= <span class="number">3 </span>{
-<a href=#475 id=475 data-nosnippet>475</a>                        <span class="macro">vec!</span>[Span::styled(<span class="string">"│ "</span>, theme.user())]
-<a href=#476 id=476 data-nosnippet>476</a>                    } <span class="kw">else </span>{
-<a href=#477 id=477 data-nosnippet>477</a>                        Vec::new()
-<a href=#478 id=478 data-nosnippet>478</a>                    };
-<a href=#479 id=479 data-nosnippet>479</a>                    lines.extend(repeated_prefixed_wrapped_line(
-<a href=#480 id=480 data-nosnippet>480</a>                        gutter,
-<a href=#481 id=481 data-nosnippet>481</a>                        file_line(<span class="string">""</span>, <span class="kw-2">&amp;</span>label, theme),
-<a href=#482 id=482 data-nosnippet>482</a>                        width,
-<a href=#483 id=483 data-nosnippet>483</a>                    ));
-<a href=#484 id=484 data-nosnippet>484</a>                    <span class="kw">if </span>link {
-<a href=#485 id=485 data-nosnippet>485</a>                        regions.push(BlockRegion {
-<a href=#486 id=486 data-nosnippet>486</a>                            id: BlockId::UserFile {
-<a href=#487 id=487 data-nosnippet>487</a>                                seq: <span class="kw-2">*</span>seq,
-<a href=#488 id=488 data-nosnippet>488</a>                                index: u32::try_from(index).unwrap_or(u32::MAX),
-<a href=#489 id=489 data-nosnippet>489</a>                            },
-<a href=#490 id=490 data-nosnippet>490</a>                            start_line,
-<a href=#491 id=491 data-nosnippet>491</a>                            end_line: lines.len(),
-<a href=#492 id=492 data-nosnippet>492</a>                            header_lines: <span class="prelude-val">None</span>,
-<a href=#493 id=493 data-nosnippet>493</a>                            header_gutter: <span class="prelude-val">Some</span>(u16::from(width &gt;= <span class="number">3</span>) * <span class="number">2</span>),
-<a href=#494 id=494 data-nosnippet>494</a>                        });
-<a href=#495 id=495 data-nosnippet>495</a>                    }
-<a href=#496 id=496 data-nosnippet>496</a>                }
-<a href=#497 id=497 data-nosnippet>497</a>                lines
-<a href=#498 id=498 data-nosnippet>498</a>            };
-<a href=#499 id=499 data-nosnippet>499</a>            ItemLayout {
-<a href=#500 id=500 data-nosnippet>500</a>                lines,
-<a href=#501 id=501 data-nosnippet>501</a>                regions,
-<a href=#502 id=502 data-nosnippet>502</a>                user_seq: <span class="prelude-val">Some</span>(<span class="kw-2">*</span>seq),
-<a href=#503 id=503 data-nosnippet>503</a>            }
-<a href=#504 id=504 data-nosnippet>504</a>        }
-<a href=#505 id=505 data-nosnippet>505</a>        TranscriptItem::Assistant {
-<a href=#506 id=506 data-nosnippet>506</a>            id,
-<a href=#507 id=507 data-nosnippet>507</a>            attribution,
-<a href=#508 id=508 data-nosnippet>508</a>            children,
-<a href=#509 id=509 data-nosnippet>509</a>            ..
-<a href=#510 id=510 data-nosnippet>510</a>        } =&gt; assistant_item_layout(state, <span class="kw-2">*</span>id, attribution, children, context).flatten(),
-<a href=#511 id=511 data-nosnippet>511</a>        TranscriptItem::Event {
-<a href=#512 id=512 data-nosnippet>512</a>            id,
-<a href=#513 id=513 data-nosnippet>513</a>            level,
-<a href=#514 id=514 data-nosnippet>514</a>            text,
-<a href=#515 id=515 data-nosnippet>515</a>            repeat,
-<a href=#516 id=516 data-nosnippet>516</a>            ..
-<a href=#517 id=517 data-nosnippet>517</a>        } =&gt; {
-<a href=#518 id=518 data-nosnippet>518</a>            <span class="comment">// Level filtering is a pure view concern: the row stays in the
-<a href=#519 id=519 data-nosnippet>519</a>            // session projection and reappears when the threshold is lowered.
-<a href=#520 id=520 data-nosnippet>520</a>            </span><span class="kw">if </span><span class="kw-2">*</span>level &lt; context.minimum_event_level {
-<a href=#521 id=521 data-nosnippet>521</a>                <span class="kw">return </span>ItemLayout::default();
-<a href=#522 id=522 data-nosnippet>522</a>            }
-<a href=#523 id=523 data-nosnippet>523</a>            event_row_layout(
-<a href=#524 id=524 data-nosnippet>524</a>                BlockId::Event(<span class="kw-2">*</span>id),
-<a href=#525 id=525 data-nosnippet>525</a>                <span class="kw-2">*</span>level,
-<a href=#526 id=526 data-nosnippet>526</a>                text,
-<a href=#527 id=527 data-nosnippet>527</a>                <span class="kw-2">*</span>repeat,
-<a href=#528 id=528 data-nosnippet>528</a>                context.expanded,
-<a href=#529 id=529 data-nosnippet>529</a>                context.width,
-<a href=#530 id=530 data-nosnippet>530</a>                context.theme,
-<a href=#531 id=531 data-nosnippet>531</a>            )
-<a href=#532 id=532 data-nosnippet>532</a>        }
-<a href=#533 id=533 data-nosnippet>533</a>        TranscriptItem::Compacting {
-<a href=#534 id=534 data-nosnippet>534</a>            id, seq, source, ..
-<a href=#535 id=535 data-nosnippet>535</a>        } =&gt; compacting_layout(
-<a href=#536 id=536 data-nosnippet>536</a>            <span class="kw-2">*</span>seq,
-<a href=#537 id=537 data-nosnippet>537</a>            source,
-<a href=#538 id=538 data-nosnippet>538</a>            state.compacting_for(<span class="kw-2">*</span>id, context.now),
-<a href=#539 id=539 data-nosnippet>539</a>            context,
-<a href=#540 id=540 data-nosnippet>540</a>        ),
-<a href=#541 id=541 data-nosnippet>541</a>        TranscriptItem::Compaction { seq, commit, .. } =&gt; compaction_layout(<span class="kw-2">*</span>seq, commit, context),
-<a href=#542 id=542 data-nosnippet>542</a>        TranscriptItem::AgentCompaction { seq, summary, .. } =&gt; {
-<a href=#543 id=543 data-nosnippet>543</a>            agent_compaction_layout(<span class="kw-2">*</span>seq, summary.as_deref(), context)
-<a href=#544 id=544 data-nosnippet>544</a>        }
-<a href=#545 id=545 data-nosnippet>545</a>        TranscriptItem::AgentSessionMessage {
-<a href=#546 id=546 data-nosnippet>546</a>            id, seq, message, ..
-<a href=#547 id=547 data-nosnippet>547</a>        } =&gt; <span class="kw">match </span>cookie_agent_client_state::rows::session_message_bubble(
-<a href=#548 id=548 data-nosnippet>548</a>            message,
-<a href=#549 id=549 data-nosnippet>549</a>            state.parent_session,
-<a href=#550 id=550 data-nosnippet>550</a>        ) {
-<a href=#551 id=551 data-nosnippet>551</a>            <span class="prelude-val">Some</span>(prompt) =&gt; agent_bubble_layout(
-<a href=#552 id=552 data-nosnippet>552</a>                <span class="kw-2">*</span>id,
-<a href=#553 id=553 data-nosnippet>553</a>                BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq),
-<a href=#554 id=554 data-nosnippet>554</a>                <span class="kw-2">&amp;</span>prompt,
-<a href=#555 id=555 data-nosnippet>555</a>                <span class="kw-2">&amp;</span>message.text,
-<a href=#556 id=556 data-nosnippet>556</a>                context,
-<a href=#557 id=557 data-nosnippet>557</a>            ),
-<a href=#558 id=558 data-nosnippet>558</a>            <span class="prelude-val">None </span>=&gt; <span class="kw">match </span>cookie_agent_client_state::rows::session_message_block(
-<a href=#559 id=559 data-nosnippet>559</a>                message,
-<a href=#560 id=560 data-nosnippet>560</a>                state.parent_session,
-<a href=#561 id=561 data-nosnippet>561</a>            ) {
-<a href=#562 id=562 data-nosnippet>562</a>                <span class="prelude-val">Some</span>(block) =&gt; {
-<a href=#563 id=563 data-nosnippet>563</a>                    message_block_layout(BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq), <span class="kw-2">&amp;</span>block, <span class="prelude-val">None</span>, context)
-<a href=#564 id=564 data-nosnippet>564</a>                }
-<a href=#565 id=565 data-nosnippet>565</a>                <span class="prelude-val">None </span>=&gt; agent_session_message_layout(<span class="kw-2">*</span>seq, message, context),
-<a href=#566 id=566 data-nosnippet>566</a>            },
-<a href=#567 id=567 data-nosnippet>567</a>        },
-<a href=#568 id=568 data-nosnippet>568</a>        TranscriptItem::AgentBackgroundEnded {
-<a href=#569 id=569 data-nosnippet>569</a>            seq,
-<a href=#570 id=570 data-nosnippet>570</a>            ended_at,
-<a href=#571 id=571 data-nosnippet>571</a>            ended,
-<a href=#572 id=572 data-nosnippet>572</a>            ..
-<a href=#573 id=573 data-nosnippet>573</a>        } =&gt; agent_background_ended_layout(
-<a href=#574 id=574 data-nosnippet>574</a>            <span class="kw-2">*</span>seq,
-<a href=#575 id=575 data-nosnippet>575</a>            <span class="kw-2">*</span>ended_at,
-<a href=#576 id=576 data-nosnippet>576</a>            ended,
-<a href=#577 id=577 data-nosnippet>577</a>            state.background_settling(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>ended_at, context.now),
-<a href=#578 id=578 data-nosnippet>578</a>            context,
-<a href=#579 id=579 data-nosnippet>579</a>        ),
-<a href=#580 id=580 data-nosnippet>580</a>        TranscriptItem::PluginMessage {
-<a href=#581 id=581 data-nosnippet>581</a>            seq, role, input, ..
-<a href=#582 id=582 data-nosnippet>582</a>        } =&gt; plugin_message_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>role, input, context),
-<a href=#583 id=583 data-nosnippet>583</a>        TranscriptItem::AgentMd {
-<a href=#584 id=584 data-nosnippet>584</a>            seq, entries, text, ..
-<a href=#585 id=585 data-nosnippet>585</a>        } =&gt; agent_md_layout(<span class="kw-2">*</span>seq, entries, text, context),
-<a href=#586 id=586 data-nosnippet>586</a>        TranscriptItem::SkillLoaded {
-<a href=#587 id=587 data-nosnippet>587</a>            seq,
-<a href=#588 id=588 data-nosnippet>588</a>            name,
-<a href=#589 id=589 data-nosnippet>589</a>            source_path,
-<a href=#590 id=590 data-nosnippet>590</a>            args,
-<a href=#591 id=591 data-nosnippet>591</a>            rendered_body,
-<a href=#592 id=592 data-nosnippet>592</a>            ..
-<a href=#593 id=593 data-nosnippet>593</a>        } =&gt; skill_loaded_layout(<span class="kw-2">*</span>seq, name, source_path, args, rendered_body, context),
-<a href=#594 id=594 data-nosnippet>594</a>        TranscriptItem::ModelInput {
-<a href=#595 id=595 data-nosnippet>595</a>            seq,
-<a href=#596 id=596 data-nosnippet>596</a>            kind,
-<a href=#597 id=597 data-nosnippet>597</a>            header,
-<a href=#598 id=598 data-nosnippet>598</a>            text,
-<a href=#599 id=599 data-nosnippet>599</a>            ..
-<a href=#600 id=600 data-nosnippet>600</a>        } =&gt; model_input_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>kind, header, text, context),
-<a href=#601 id=601 data-nosnippet>601</a>        TranscriptItem::MemoryChange {
-<a href=#602 id=602 data-nosnippet>602</a>            seq, change, url, ..
-<a href=#603 id=603 data-nosnippet>603</a>        } =&gt; memory_change_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>change, url, context),
-<a href=#604 id=604 data-nosnippet>604</a>        TranscriptItem::Plan { entries, .. } =&gt; ItemLayout {
-<a href=#605 id=605 data-nosnippet>605</a>            lines: plan_layout(entries, context.width, context.theme),
-<a href=#606 id=606 data-nosnippet>606</a>            regions: Vec::new(),
-<a href=#607 id=607 data-nosnippet>607</a>            user_seq: <span class="prelude-val">None</span>,
-<a href=#608 id=608 data-nosnippet>608</a>        },
-<a href=#609 id=609 data-nosnippet>609</a>        TranscriptItem::AcpNotice { notice, .. } =&gt; ItemLayout {
-<a href=#610 id=610 data-nosnippet>610</a>            lines: acp_notice_layout(notice, context.width, context.theme),
-<a href=#611 id=611 data-nosnippet>611</a>            regions: Vec::new(),
-<a href=#612 id=612 data-nosnippet>612</a>            user_seq: <span class="prelude-val">None</span>,
-<a href=#613 id=613 data-nosnippet>613</a>        },
-<a href=#614 id=614 data-nosnippet>614</a>        TranscriptItem::Goal {
-<a href=#615 id=615 data-nosnippet>615</a>            goal, activation, ..
-<a href=#616 id=616 data-nosnippet>616</a>        } =&gt; ItemLayout {
-<a href=#617 id=617 data-nosnippet>617</a>            lines: <span class="kw">if </span><span class="kw-2">*</span>activation {
-<a href=#618 id=618 data-nosnippet>618</a>                goal_activation_layout(goal, context.width, context.theme)
-<a href=#619 id=619 data-nosnippet>619</a>            } <span class="kw">else </span>{
-<a href=#620 id=620 data-nosnippet>620</a>                goal_layout(goal, context.width, context.theme)
-<a href=#621 id=621 data-nosnippet>621</a>            },
-<a href=#622 id=622 data-nosnippet>622</a>            regions: Vec::new(),
-<a href=#623 id=623 data-nosnippet>623</a>            user_seq: <span class="prelude-val">None</span>,
-<a href=#624 id=624 data-nosnippet>624</a>        },
-<a href=#625 id=625 data-nosnippet>625</a>        TranscriptItem::ProducerMessage {
-<a href=#626 id=626 data-nosnippet>626</a>            id,
-<a href=#627 id=627 data-nosnippet>627</a>            message_id,
-<a href=#628 id=628 data-nosnippet>628</a>            producer_owner,
-<a href=#629 id=629 data-nosnippet>629</a>            mode,
-<a href=#630 id=630 data-nosnippet>630</a>            body,
-<a href=#631 id=631 data-nosnippet>631</a>            summary,
-<a href=#632 id=632 data-nosnippet>632</a>            status,
-<a href=#633 id=633 data-nosnippet>633</a>            ..
-<a href=#634 id=634 data-nosnippet>634</a>        } =&gt; <span class="kw">match </span>status {
-<a href=#635 id=635 data-nosnippet>635</a>            <span class="comment">// A claim means the running request already carries the message,
-<a href=#636 id=636 data-nosnippet>636</a>            // so it shows before the response streams in, not after the turn
-<a href=#637 id=637 data-nosnippet>637</a>            // commits. Claims leave the queue before the request starts, and
-<a href=#638 id=638 data-nosnippet>638</a>            // the reducer anchored the row at admission, so it lands above
-<a href=#639 id=639 data-nosnippet>639</a>            // the response and never shows twice.
-<a href=#640 id=640 data-nosnippet>640</a>            </span><span class="kw">crate</span>::state::ProducerMessageStatus::Pending
-<a href=#641 id=641 data-nosnippet>641</a>            | <span class="kw">crate</span>::state::ProducerMessageStatus::Admitted =&gt; ItemLayout::default(),
-<a href=#642 id=642 data-nosnippet>642</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Claimed
-<a href=#643 id=643 data-nosnippet>643</a>            | <span class="kw">crate</span>::state::ProducerMessageStatus::Consumed =&gt; {
-<a href=#644 id=644 data-nosnippet>644</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(prompt) = cookie_agent_client_state::rows::producer_bubble(
-<a href=#645 id=645 data-nosnippet>645</a>                    producer_owner,
-<a href=#646 id=646 data-nosnippet>646</a>                    summary.as_deref(),
-<a href=#647 id=647 data-nosnippet>647</a>                    state.parent_session,
-<a href=#648 id=648 data-nosnippet>648</a>                ) {
-<a href=#649 id=649 data-nosnippet>649</a>                    <span class="comment">// Another agent's message shows as the user message it is
-<a href=#650 id=650 data-nosnippet>650</a>                    // to the model, sent via that agent.
-<a href=#651 id=651 data-nosnippet>651</a>                    </span>agent_bubble_layout(
-<a href=#652 id=652 data-nosnippet>652</a>                        <span class="kw-2">*</span>id,
-<a href=#653 id=653 data-nosnippet>653</a>                        BlockId::ProducerMessage(<span class="kw-2">*</span>message_id),
-<a href=#654 id=654 data-nosnippet>654</a>                        <span class="kw-2">&amp;</span>prompt,
-<a href=#655 id=655 data-nosnippet>655</a>                        body,
-<a href=#656 id=656 data-nosnippet>656</a>                        context,
-<a href=#657 id=657 data-nosnippet>657</a>                    )
-<a href=#658 id=658 data-nosnippet>658</a>                } <span class="kw">else if let </span><span class="prelude-val">Some</span>(block) = cookie_agent_client_state::rows::received_message(
-<a href=#659 id=659 data-nosnippet>659</a>                    producer_owner,
-<a href=#660 id=660 data-nosnippet>660</a>                    summary.as_deref(),
-<a href=#661 id=661 data-nosnippet>661</a>                    state.parent_session,
-<a href=#662 id=662 data-nosnippet>662</a>                    body,
-<a href=#663 id=663 data-nosnippet>663</a>                ) {
-<a href=#664 id=664 data-nosnippet>664</a>                    <span class="comment">// Any other agent's message is a block of its own.
-<a href=#665 id=665 data-nosnippet>665</a>                    </span>message_block_layout(
-<a href=#666 id=666 data-nosnippet>666</a>                        BlockId::ProducerMessage(<span class="kw-2">*</span>message_id),
-<a href=#667 id=667 data-nosnippet>667</a>                        <span class="kw-2">&amp;</span>block,
-<a href=#668 id=668 data-nosnippet>668</a>                        <span class="prelude-val">None</span>,
-<a href=#669 id=669 data-nosnippet>669</a>                        context,
-<a href=#670 id=670 data-nosnippet>670</a>                    )
-<a href=#671 id=671 data-nosnippet>671</a>                } <span class="kw">else </span>{
-<a href=#672 id=672 data-nosnippet>672</a>                    producer_message_layout(
-<a href=#673 id=673 data-nosnippet>673</a>                        <span class="kw-2">*</span>message_id,
-<a href=#674 id=674 data-nosnippet>674</a>                        producer_owner,
-<a href=#675 id=675 data-nosnippet>675</a>                        <span class="kw-2">*</span>mode,
-<a href=#676 id=676 data-nosnippet>676</a>                        body,
-<a href=#677 id=677 data-nosnippet>677</a>                        <span class="kw-2">&amp;</span>producer_summary(producer_owner, <span class="kw-2">*</span>mode, summary.as_deref()),
-<a href=#678 id=678 data-nosnippet>678</a>                        <span class="kw-2">*</span>status,
-<a href=#679 id=679 data-nosnippet>679</a>                        context,
-<a href=#680 id=680 data-nosnippet>680</a>                    )
-<a href=#681 id=681 data-nosnippet>681</a>                }
-<a href=#682 id=682 data-nosnippet>682</a>            }
-<a href=#683 id=683 data-nosnippet>683</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Discarded
-<a href=#684 id=684 data-nosnippet>684</a>                <span class="kw">if </span>context.minimum_event_level == <span class="kw">crate</span>::state::EventLevel::Debug =&gt;
-<a href=#685 id=685 data-nosnippet>685</a>            {
-<a href=#686 id=686 data-nosnippet>686</a>                discarded_producer_message_layout(
-<a href=#687 id=687 data-nosnippet>687</a>                    producer_owner,
-<a href=#688 id=688 data-nosnippet>688</a>                    <span class="kw-2">*</span>mode,
-<a href=#689 id=689 data-nosnippet>689</a>                    context.width,
-<a href=#690 id=690 data-nosnippet>690</a>                    context.theme,
-<a href=#691 id=691 data-nosnippet>691</a>                )
-<a href=#692 id=692 data-nosnippet>692</a>            }
-<a href=#693 id=693 data-nosnippet>693</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Discarded =&gt; ItemLayout::default(),
-<a href=#694 id=694 data-nosnippet>694</a>        },
-<a href=#695 id=695 data-nosnippet>695</a>    }
-<a href=#696 id=696 data-nosnippet>696</a>}
-<a href=#697 id=697 data-nosnippet>697</a>
-<a href=#698 id=698 data-nosnippet>698</a><span class="doccomment">/// A message another agent sent the session, `text` as the model reads it,
-<a href=#699 id=699 data-nosnippet>699</a>/// tags and all: a user message under the label of the agent it came via,
-<a href=#700 id=700 data-nosnippet>700</a>/// whose `↗ open` opens that agent's session when the client knows it.
-<a href=#701 id=701 data-nosnippet>701</a></span><span class="kw">fn </span>agent_bubble_layout(
-<a href=#702 id=702 data-nosnippet>702</a>    item: u64,
-<a href=#703 id=703 data-nosnippet>703</a>    hint_block: BlockId,
-<a href=#704 id=704 data-nosnippet>704</a>    prompt: <span class="kw-2">&amp;</span>cookie_agent_client_state::rows::MessageBubble,
-<a href=#705 id=705 data-nosnippet>705</a>    text: <span class="kw-2">&amp;</span>str,
-<a href=#706 id=706 data-nosnippet>706</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
-<a href=#707 id=707 data-nosnippet>707</a>) -&gt; ItemLayout {
-<a href=#708 id=708 data-nosnippet>708</a>    <span class="kw">let </span>width = context.width;
-<a href=#709 id=709 data-nosnippet>709</a>    <span class="kw">let </span>theme = context.theme;
-<a href=#710 id=710 data-nosnippet>710</a>    <span class="kw">let </span><span class="kw-2">mut </span>lines = role_block(Role::User, Vec::new(), width, theme);
-<a href=#711 id=711 data-nosnippet>711</a>    <span class="kw">let </span><span class="kw-2">mut </span>regions = Vec::new();
-<a href=#712 id=712 data-nosnippet>712</a>    <span class="kw">let </span>label = Span::styled(prompt.label.clone(), theme.muted());
-<a href=#713 id=713 data-nosnippet>713</a>    <span class="kw">match </span>prompt.sender {
-<a href=#714 id=714 data-nosnippet>714</a>        <span class="prelude-val">Some</span>(session) =&gt; {
-<a href=#715 id=715 data-nosnippet>715</a>            <span class="kw">let </span>start_line = lines.len();
-<a href=#716 id=716 data-nosnippet>716</a>            lines.push(Line::from(<span class="macro">vec!</span>[
-<a href=#717 id=717 data-nosnippet>717</a>                label,
-<a href=#718 id=718 data-nosnippet>718</a>                Span::raw(<span class="string">"  "</span>),
-<a href=#719 id=719 data-nosnippet>719</a>                Span::styled(<span class="kw">super</span>::files::OPEN_LINK, theme.link()),
-<a href=#720 id=720 data-nosnippet>720</a>            ]));
-<a href=#721 id=721 data-nosnippet>721</a>            regions.push(BlockRegion {
-<a href=#722 id=722 data-nosnippet>722</a>                id: BlockId::SenderSession { item, session },
-<a href=#723 id=723 data-nosnippet>723</a>                start_line,
-<a href=#724 id=724 data-nosnippet>724</a>                end_line: lines.len(),
-<a href=#725 id=725 data-nosnippet>725</a>                header_lines: <span class="prelude-val">None</span>,
-<a href=#726 id=726 data-nosnippet>726</a>                header_gutter: <span class="prelude-val">None</span>,
-<a href=#727 id=727 data-nosnippet>727</a>            });
-<a href=#728 id=728 data-nosnippet>728</a>        }
-<a href=#729 id=729 data-nosnippet>729</a>        <span class="prelude-val">None </span>=&gt; lines.push(Line::from(label)),
-<a href=#730 id=730 data-nosnippet>730</a>    }
-<a href=#731 id=731 data-nosnippet>731</a>    <span class="comment">// What the message says, without its `&lt;agent_message&gt;` element; the
-<a href=#732 id=732 data-nosnippet>732</a>    // hint on how to reply that closes it folds under it.
-<a href=#733 id=733 data-nosnippet>733</a>    </span><span class="kw">let </span>(body, hint) = cookie_agent_client_state::rows::agent_message_parts(text);
-<a href=#734 id=734 data-nosnippet>734</a>    <span class="kw">let </span>markdown =
-<a href=#735 id=735 data-nosnippet>735</a>        cookie_agent_client_state::markdown::MarkdownDocument::new(body.to_owned()).finished();
-<a href=#736 id=736 data-nosnippet>736</a>    lines.extend(
-<a href=#737 id=737 data-nosnippet>737</a>        <span class="kw">crate</span>::markdown::render_markdown_lines_width(
-<a href=#738 id=738 data-nosnippet>738</a>            <span class="kw-2">&amp;</span>markdown,
-<a href=#739 id=739 data-nosnippet>739</a>            theme,
-<a href=#740 id=740 data-nosnippet>740</a>            context.highlighter,
-<a href=#741 id=741 data-nosnippet>741</a>            markdown_body_width(width),
-<a href=#742 id=742 data-nosnippet>742</a>        )
-<a href=#743 id=743 data-nosnippet>743</a>        .into_iter()
-<a href=#744 id=744 data-nosnippet>744</a>        .flat_map(|line| markdown_body_line(line, width, theme.user())),
-<a href=#745 id=745 data-nosnippet>745</a>    );
-<a href=#746 id=746 data-nosnippet>746</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(hint) = hint {
-<a href=#747 id=747 data-nosnippet>747</a>        <span class="kw">let </span>open = context
-<a href=#748 id=748 data-nosnippet>748</a>            .expanded
-<a href=#749 id=749 data-nosnippet>749</a>            .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>hint_block));
-<a href=#750 id=750 data-nosnippet>750</a>        <span class="kw">let </span>start_line = lines.len();
-<a href=#751 id=751 data-nosnippet>751</a>        lines.push(Line::styled(
-<a href=#752 id=752 data-nosnippet>752</a>            <span class="kw">if </span>open {
-<a href=#753 id=753 data-nosnippet>753</a>                <span class="string">"▾ how to reply"
-<a href=#754 id=754 data-nosnippet>754</a>            </span>} <span class="kw">else </span>{
-<a href=#755 id=755 data-nosnippet>755</a>                <span class="string">"▸ how to reply"
-<a href=#756 id=756 data-nosnippet>756</a>            </span>},
-<a href=#757 id=757 data-nosnippet>757</a>            theme.muted(),
-<a href=#758 id=758 data-nosnippet>758</a>        ));
-<a href=#759 id=759 data-nosnippet>759</a>        <span class="kw">if </span>open {
-<a href=#760 id=760 data-nosnippet>760</a>            <span class="kw">let </span>hint = cookie_agent_client_state::markdown::MarkdownDocument::new(hint.to_owned())
-<a href=#761 id=761 data-nosnippet>761</a>                .finished();
-<a href=#762 id=762 data-nosnippet>762</a>            lines.extend(
-<a href=#763 id=763 data-nosnippet>763</a>                <span class="kw">crate</span>::markdown::render_markdown_lines_width(
-<a href=#764 id=764 data-nosnippet>764</a>                    <span class="kw-2">&amp;</span>hint,
-<a href=#765 id=765 data-nosnippet>765</a>                    theme,
-<a href=#766 id=766 data-nosnippet>766</a>                    context.highlighter,
-<a href=#767 id=767 data-nosnippet>767</a>                    markdown_body_width(width),
-<a href=#768 id=768 data-nosnippet>768</a>                )
-<a href=#769 id=769 data-nosnippet>769</a>                .into_iter()
-<a href=#770 id=770 data-nosnippet>770</a>                .flat_map(|line| markdown_body_line(line, width, theme.muted())),
-<a href=#771 id=771 data-nosnippet>771</a>            );
-<a href=#772 id=772 data-nosnippet>772</a>        }
-<a href=#773 id=773 data-nosnippet>773</a>        regions.push(BlockRegion {
-<a href=#774 id=774 data-nosnippet>774</a>            id: hint_block,
-<a href=#775 id=775 data-nosnippet>775</a>            start_line,
-<a href=#776 id=776 data-nosnippet>776</a>            end_line: lines.len(),
-<a href=#777 id=777 data-nosnippet>777</a>            header_lines: <span class="prelude-val">Some</span>(<span class="number">1</span>),
-<a href=#778 id=778 data-nosnippet>778</a>            header_gutter: <span class="prelude-val">None</span>,
-<a href=#779 id=779 data-nosnippet>779</a>        });
-<a href=#780 id=780 data-nosnippet>780</a>    }
-<a href=#781 id=781 data-nosnippet>781</a>    ItemLayout {
-<a href=#782 id=782 data-nosnippet>782</a>        lines,
-<a href=#783 id=783 data-nosnippet>783</a>        regions,
-<a href=#784 id=784 data-nosnippet>784</a>        user_seq: <span class="prelude-val">None</span>,
-<a href=#785 id=785 data-nosnippet>785</a>    }
-<a href=#786 id=786 data-nosnippet>786</a>}
+<a href=#143 id=143 data-nosnippet>143</a><span class="attr">#[derive(Clone, Copy)]
+<a href=#144 id=144 data-nosnippet>144</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">enum </span>Role {
+<a href=#145 id=145 data-nosnippet>145</a>    User,
+<a href=#146 id=146 data-nosnippet>146</a>    Action,
+<a href=#147 id=147 data-nosnippet>147</a>    Goal,
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="doccomment">/// An ACP agent's plan.
+<a href=#149 id=149 data-nosnippet>149</a>    </span>Plan,
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="doccomment">/// An ACP agent's notice.
+<a href=#151 id=151 data-nosnippet>151</a>    </span>Notice,
+<a href=#152 id=152 data-nosnippet>152</a>    ToolRunning,
+<a href=#153 id=153 data-nosnippet>153</a>    ToolSuccess,
+<a href=#154 id=154 data-nosnippet>154</a>    ToolFailure,
+<a href=#155 id=155 data-nosnippet>155</a>    Debug,
+<a href=#156 id=156 data-nosnippet>156</a>    Warning,
+<a href=#157 id=157 data-nosnippet>157</a>    Error,
+<a href=#158 id=158 data-nosnippet>158</a>    Internal,
+<a href=#159 id=159 data-nosnippet>159</a>}
+<a href=#160 id=160 data-nosnippet>160</a>
+<a href=#161 id=161 data-nosnippet>161</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>for_each_item_block_id(
+<a href=#162 id=162 data-nosnippet>162</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#163 id=163 data-nosnippet>163</a>    <span class="kw-2">mut </span>visit: <span class="kw">impl </span>FnMut(BlockId) -&gt; bool,
+<a href=#164 id=164 data-nosnippet>164</a>) -&gt; bool {
+<a href=#165 id=165 data-nosnippet>165</a>    <span class="kw">match </span>item {
+<a href=#166 id=166 data-nosnippet>166</a>        TranscriptItem::Assistant { children, .. } =&gt; {
+<a href=#167 id=167 data-nosnippet>167</a>            <span class="kw">for </span>child <span class="kw">in </span>children {
+<a href=#168 id=168 data-nosnippet>168</a>                <span class="kw">let </span>id = <span class="kw">match </span>child {
+<a href=#169 id=169 data-nosnippet>169</a>                    AssistantChild::Thinking { id, .. } =&gt; <span class="prelude-val">Some</span>(BlockId::Thinking(<span class="kw-2">*</span>id)),
+<a href=#170 id=170 data-nosnippet>170</a>                    AssistantChild::Tool { call_id } =&gt; <span class="prelude-val">Some</span>(BlockId::Tool(<span class="kw-2">*</span>call_id)),
+<a href=#171 id=171 data-nosnippet>171</a>                    AssistantChild::MediaFile {
+<a href=#172 id=172 data-nosnippet>172</a>                        turn_seq,
+<a href=#173 id=173 data-nosnippet>173</a>                        content_index,
+<a href=#174 id=174 data-nosnippet>174</a>                        ..
+<a href=#175 id=175 data-nosnippet>175</a>                    } =&gt; <span class="prelude-val">Some</span>(BlockId::MediaFile {
+<a href=#176 id=176 data-nosnippet>176</a>                        turn_seq: <span class="kw-2">*</span>turn_seq,
+<a href=#177 id=177 data-nosnippet>177</a>                        content_index: <span class="kw-2">*</span>content_index,
+<a href=#178 id=178 data-nosnippet>178</a>                    }),
+<a href=#179 id=179 data-nosnippet>179</a>                    AssistantChild::Text { id, markdown, .. }
+<a href=#180 id=180 data-nosnippet>180</a>                        <span class="kw">if </span>cookie_agent_protocol::no_reply::parse(markdown.as_str()).is_some() =&gt;
+<a href=#181 id=181 data-nosnippet>181</a>                    {
+<a href=#182 id=182 data-nosnippet>182</a>                        <span class="prelude-val">Some</span>(BlockId::NoReply(<span class="kw-2">*</span>id))
+<a href=#183 id=183 data-nosnippet>183</a>                    }
+<a href=#184 id=184 data-nosnippet>184</a>                    AssistantChild::Text { .. }
+<a href=#185 id=185 data-nosnippet>185</a>                    | AssistantChild::Attribution { .. }
+<a href=#186 id=186 data-nosnippet>186</a>                    | AssistantChild::CommittedTool { .. }
+<a href=#187 id=187 data-nosnippet>187</a>                    | AssistantChild::Notice { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#188 id=188 data-nosnippet>188</a>                };
+<a href=#189 id=189 data-nosnippet>189</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(id) = id <span class="kw">else </span>{
+<a href=#190 id=190 data-nosnippet>190</a>                    <span class="kw">continue</span>;
+<a href=#191 id=191 data-nosnippet>191</a>                };
+<a href=#192 id=192 data-nosnippet>192</a>                <span class="kw">if </span>!visit(id) {
+<a href=#193 id=193 data-nosnippet>193</a>                    <span class="kw">return </span><span class="bool-val">false</span>;
+<a href=#194 id=194 data-nosnippet>194</a>                }
+<a href=#195 id=195 data-nosnippet>195</a>                <span class="kw">if let </span>BlockId::Tool(call_id) = id {
+<a href=#196 id=196 data-nosnippet>196</a>                    <span class="kw">for </span>section <span class="kw">in </span>[
+<a href=#197 id=197 data-nosnippet>197</a>                        ToolOutputSection::Detail,
+<a href=#198 id=198 data-nosnippet>198</a>                        ToolOutputSection::Stdout,
+<a href=#199 id=199 data-nosnippet>199</a>                        ToolOutputSection::Stderr,
+<a href=#200 id=200 data-nosnippet>200</a>                    ] {
+<a href=#201 id=201 data-nosnippet>201</a>                        <span class="kw">if </span>!visit(BlockId::ToolOutput { call_id, section }) {
+<a href=#202 id=202 data-nosnippet>202</a>                            <span class="kw">return </span><span class="bool-val">false</span>;
+<a href=#203 id=203 data-nosnippet>203</a>                        }
+<a href=#204 id=204 data-nosnippet>204</a>                    }
+<a href=#205 id=205 data-nosnippet>205</a>                    <span class="kw">if </span>!visit(BlockId::ToolWrap(call_id)) {
+<a href=#206 id=206 data-nosnippet>206</a>                        <span class="kw">return </span><span class="bool-val">false</span>;
+<a href=#207 id=207 data-nosnippet>207</a>                    }
+<a href=#208 id=208 data-nosnippet>208</a>                }
+<a href=#209 id=209 data-nosnippet>209</a>            }
+<a href=#210 id=210 data-nosnippet>210</a>            <span class="bool-val">true
+<a href=#211 id=211 data-nosnippet>211</a>        </span>}
+<a href=#212 id=212 data-nosnippet>212</a>        TranscriptItem::Compacting { seq, .. } =&gt; visit(BlockId::Compacting(<span class="kw-2">*</span>seq)),
+<a href=#213 id=213 data-nosnippet>213</a>        TranscriptItem::Compaction { seq, .. } | TranscriptItem::AgentCompaction { seq, .. } =&gt; {
+<a href=#214 id=214 data-nosnippet>214</a>            visit(BlockId::Compaction(<span class="kw-2">*</span>seq))
+<a href=#215 id=215 data-nosnippet>215</a>        }
+<a href=#216 id=216 data-nosnippet>216</a>        TranscriptItem::CompactionFailed { seq, .. } =&gt; visit(BlockId::CompactionFailed(<span class="kw-2">*</span>seq)),
+<a href=#217 id=217 data-nosnippet>217</a>        TranscriptItem::AgentSessionMessage { seq, .. } =&gt; {
+<a href=#218 id=218 data-nosnippet>218</a>            visit(BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq))
+<a href=#219 id=219 data-nosnippet>219</a>        }
+<a href=#220 id=220 data-nosnippet>220</a>        TranscriptItem::AgentBackgroundEnded { seq, .. } =&gt; {
+<a href=#221 id=221 data-nosnippet>221</a>            visit(BlockId::AgentBackgroundEnded(<span class="kw-2">*</span>seq))
+<a href=#222 id=222 data-nosnippet>222</a>        }
+<a href=#223 id=223 data-nosnippet>223</a>        TranscriptItem::PluginMessage { seq, .. } =&gt; visit(BlockId::PluginMessage(<span class="kw-2">*</span>seq)),
+<a href=#224 id=224 data-nosnippet>224</a>        TranscriptItem::AgentMd { seq, .. } =&gt; visit(BlockId::AgentMd(<span class="kw-2">*</span>seq)),
+<a href=#225 id=225 data-nosnippet>225</a>        TranscriptItem::SkillLoaded { seq, .. } =&gt; visit(BlockId::SkillLoaded(<span class="kw-2">*</span>seq)),
+<a href=#226 id=226 data-nosnippet>226</a>        TranscriptItem::ModelInput { seq, .. } =&gt; visit(BlockId::ModelInput(<span class="kw-2">*</span>seq)),
+<a href=#227 id=227 data-nosnippet>227</a>        TranscriptItem::MemoryChange { seq, .. } =&gt; visit(BlockId::MemoryChange(<span class="kw-2">*</span>seq)),
+<a href=#228 id=228 data-nosnippet>228</a>        TranscriptItem::ProducerMessage { message_id, .. } =&gt; {
+<a href=#229 id=229 data-nosnippet>229</a>            visit(BlockId::ProducerMessage(<span class="kw-2">*</span>message_id))
+<a href=#230 id=230 data-nosnippet>230</a>        }
+<a href=#231 id=231 data-nosnippet>231</a>        TranscriptItem::Event { id, .. } =&gt; visit(BlockId::Event(<span class="kw-2">*</span>id)),
+<a href=#232 id=232 data-nosnippet>232</a>        TranscriptItem::History { before, .. } =&gt; visit(BlockId::History(<span class="kw-2">*</span>before)),
+<a href=#233 id=233 data-nosnippet>233</a>        TranscriptItem::User { seq, .. } =&gt; {
+<a href=#234 id=234 data-nosnippet>234</a>            visit(BlockId::UserMore(<span class="kw-2">*</span>seq)) &amp;&amp; visit(BlockId::DelegatedTask(<span class="kw-2">*</span>seq))
+<a href=#235 id=235 data-nosnippet>235</a>        }
+<a href=#236 id=236 data-nosnippet>236</a>        TranscriptItem::Goal { .. }
+<a href=#237 id=237 data-nosnippet>237</a>        | TranscriptItem::Plan { .. }
+<a href=#238 id=238 data-nosnippet>238</a>        | TranscriptItem::AcpNotice { .. } =&gt; <span class="bool-val">true</span>,
+<a href=#239 id=239 data-nosnippet>239</a>    }
+<a href=#240 id=240 data-nosnippet>240</a>}
+<a href=#241 id=241 data-nosnippet>241</a>
+<a href=#242 id=242 data-nosnippet>242</a><span class="doccomment">/// Rows a user message shows before it folds the rest away, behind a row
+<a href=#243 id=243 data-nosnippet>243</a>/// that shows it.
+<a href=#244 id=244 data-nosnippet>244</a></span><span class="kw">const </span>USER_MESSAGE_ROWS: usize = <span class="number">12</span>;
+<a href=#245 id=245 data-nosnippet>245</a>
+<a href=#246 id=246 data-nosnippet>246</a><span class="doccomment">/// Rows a fold hides at least: a message only a little longer than
+<a href=#247 id=247 data-nosnippet>247</a>/// [`USER_MESSAGE_ROWS`] shows whole.
+<a href=#248 id=248 data-nosnippet>248</a></span><span class="kw">const </span>USER_MESSAGE_MIN_FOLDED: usize = <span class="number">4</span>;
+<a href=#249 id=249 data-nosnippet>249</a>
+<a href=#250 id=250 data-nosnippet>250</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_interaction_matches(
+<a href=#251 id=251 data-nosnippet>251</a>    expected: <span class="kw-2">&amp;</span>[(BlockId, bool)],
+<a href=#252 id=252 data-nosnippet>252</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#253 id=253 data-nosnippet>253</a>    expanded: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>HashSet&lt;BlockId&gt;&gt;,
+<a href=#254 id=254 data-nosnippet>254</a>) -&gt; bool {
+<a href=#255 id=255 data-nosnippet>255</a>    <span class="kw">let </span><span class="kw-2">mut </span>index = <span class="number">0</span>;
+<a href=#256 id=256 data-nosnippet>256</a>    <span class="kw">let </span>complete = for_each_item_block_id(item, |id| {
+<a href=#257 id=257 data-nosnippet>257</a>        <span class="kw">let </span>matches = expected.get(index).is_some_and(|entry| {
+<a href=#258 id=258 data-nosnippet>258</a>            <span class="kw-2">*</span>entry == (id, expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id)))
+<a href=#259 id=259 data-nosnippet>259</a>        });
+<a href=#260 id=260 data-nosnippet>260</a>        index += <span class="number">1</span>;
+<a href=#261 id=261 data-nosnippet>261</a>        matches
+<a href=#262 id=262 data-nosnippet>262</a>    });
+<a href=#263 id=263 data-nosnippet>263</a>    complete &amp;&amp; index == expected.len()
+<a href=#264 id=264 data-nosnippet>264</a>}
+<a href=#265 id=265 data-nosnippet>265</a>
+<a href=#266 id=266 data-nosnippet>266</a><span class="attr">#[cfg(test)]
+<a href=#267 id=267 data-nosnippet>267</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_block_ids(item: <span class="kw-2">&amp;</span>TranscriptItem) -&gt; Vec&lt;BlockId&gt; {
+<a href=#268 id=268 data-nosnippet>268</a>    <span class="kw">let </span><span class="kw-2">mut </span>ids = Vec::new();
+<a href=#269 id=269 data-nosnippet>269</a>    for_each_item_block_id(item, |id| {
+<a href=#270 id=270 data-nosnippet>270</a>        ids.push(id);
+<a href=#271 id=271 data-nosnippet>271</a>        <span class="bool-val">true
+<a href=#272 id=272 data-nosnippet>272</a>    </span>});
+<a href=#273 id=273 data-nosnippet>273</a>    ids
+<a href=#274 id=274 data-nosnippet>274</a>}
+<a href=#275 id=275 data-nosnippet>275</a>
+<a href=#276 id=276 data-nosnippet>276</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_interaction(
+<a href=#277 id=277 data-nosnippet>277</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#278 id=278 data-nosnippet>278</a>    expanded: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>HashSet&lt;BlockId&gt;&gt;,
+<a href=#279 id=279 data-nosnippet>279</a>) -&gt; Vec&lt;(BlockId, bool)&gt; {
+<a href=#280 id=280 data-nosnippet>280</a>    <span class="kw">let </span><span class="kw-2">mut </span>interaction = Vec::new();
+<a href=#281 id=281 data-nosnippet>281</a>    for_each_item_block_id(item, |id| {
+<a href=#282 id=282 data-nosnippet>282</a>        interaction.push((id, expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id))));
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="bool-val">true
+<a href=#284 id=284 data-nosnippet>284</a>    </span>});
+<a href=#285 id=285 data-nosnippet>285</a>    interaction
+<a href=#286 id=286 data-nosnippet>286</a>}
+<a href=#287 id=287 data-nosnippet>287</a>
+<a href=#288 id=288 data-nosnippet>288</a><span class="doccomment">/// Whether one transcript item owns live content — a still-streaming
+<a href=#289 id=289 data-nosnippet>289</a>/// thinking part, a running tool row, or in the reduced mode a work row
+<a href=#290 id=290 data-nosnippet>290</a>/// whose time ticks — and so re-renders on each animation clock bucket.
+<a href=#291 id=291 data-nosnippet>291</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>item_is_live(
+<a href=#292 id=292 data-nosnippet>292</a>    state: <span class="kw-2">&amp;</span>SessionState,
+<a href=#293 id=293 data-nosnippet>293</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#294 id=294 data-nosnippet>294</a>    transcript: TranscriptMode,
+<a href=#295 id=295 data-nosnippet>295</a>) -&gt; bool {
+<a href=#296 id=296 data-nosnippet>296</a>    <span class="kw">match </span>item {
+<a href=#297 id=297 data-nosnippet>297</a>        TranscriptItem::Assistant { id, .. }
+<a href=#298 id=298 data-nosnippet>298</a>            <span class="kw">if </span>transcript == TranscriptMode::Reduced &amp;&amp; state.assistant_live(<span class="kw-2">*</span>id) =&gt;
+<a href=#299 id=299 data-nosnippet>299</a>        {
+<a href=#300 id=300 data-nosnippet>300</a>            <span class="bool-val">true
+<a href=#301 id=301 data-nosnippet>301</a>        </span>}
+<a href=#302 id=302 data-nosnippet>302</a>        TranscriptItem::Assistant { id, children, .. } =&gt; {
+<a href=#303 id=303 data-nosnippet>303</a>            children.iter().any(|child| <span class="kw">match </span>child {
+<a href=#304 id=304 data-nosnippet>304</a>                AssistantChild::Thinking { id: part_id, .. } =&gt; {
+<a href=#305 id=305 data-nosnippet>305</a>                    state.is_open_thinking(<span class="kw-2">*</span>id, <span class="kw-2">*</span>part_id)
+<a href=#306 id=306 data-nosnippet>306</a>                }
+<a href=#307 id=307 data-nosnippet>307</a>                AssistantChild::Tool { call_id } =&gt; state
+<a href=#308 id=308 data-nosnippet>308</a>                    .tools
+<a href=#309 id=309 data-nosnippet>309</a>                    .get(call_id)
+<a href=#310 id=310 data-nosnippet>310</a>                    .is_some_and(|tool| tool.status == ToolStatus::Running),
+<a href=#311 id=311 data-nosnippet>311</a>                AssistantChild::Text { .. }
+<a href=#312 id=312 data-nosnippet>312</a>                | AssistantChild::Attribution { .. }
+<a href=#313 id=313 data-nosnippet>313</a>                | AssistantChild::CommittedTool { .. }
+<a href=#314 id=314 data-nosnippet>314</a>                | AssistantChild::MediaFile { .. }
+<a href=#315 id=315 data-nosnippet>315</a>                | AssistantChild::Notice { .. } =&gt; <span class="bool-val">false</span>,
+<a href=#316 id=316 data-nosnippet>316</a>            })
+<a href=#317 id=317 data-nosnippet>317</a>        }
+<a href=#318 id=318 data-nosnippet>318</a>        TranscriptItem::Compacting { .. } =&gt; <span class="bool-val">true</span>,
+<a href=#319 id=319 data-nosnippet>319</a>        TranscriptItem::User { .. }
+<a href=#320 id=320 data-nosnippet>320</a>        | TranscriptItem::Event { .. }
+<a href=#321 id=321 data-nosnippet>321</a>        | TranscriptItem::Compaction { .. }
+<a href=#322 id=322 data-nosnippet>322</a>        | TranscriptItem::CompactionFailed { .. }
+<a href=#323 id=323 data-nosnippet>323</a>        | TranscriptItem::PluginMessage { .. }
+<a href=#324 id=324 data-nosnippet>324</a>        | TranscriptItem::AgentMd { .. }
+<a href=#325 id=325 data-nosnippet>325</a>        | TranscriptItem::SkillLoaded { .. }
+<a href=#326 id=326 data-nosnippet>326</a>        | TranscriptItem::ModelInput { .. }
+<a href=#327 id=327 data-nosnippet>327</a>        | TranscriptItem::MemoryChange { .. }
+<a href=#328 id=328 data-nosnippet>328</a>        | TranscriptItem::Goal { .. }
+<a href=#329 id=329 data-nosnippet>329</a>        | TranscriptItem::Plan { .. }
+<a href=#330 id=330 data-nosnippet>330</a>        | TranscriptItem::AcpNotice { .. }
+<a href=#331 id=331 data-nosnippet>331</a>        | TranscriptItem::AgentCompaction { .. }
+<a href=#332 id=332 data-nosnippet>332</a>        | TranscriptItem::AgentSessionMessage { .. }
+<a href=#333 id=333 data-nosnippet>333</a>        | TranscriptItem::AgentBackgroundEnded { .. }
+<a href=#334 id=334 data-nosnippet>334</a>        | TranscriptItem::ProducerMessage { .. }
+<a href=#335 id=335 data-nosnippet>335</a>        | TranscriptItem::History { .. } =&gt; <span class="bool-val">false</span>,
+<a href=#336 id=336 data-nosnippet>336</a>    }
+<a href=#337 id=337 data-nosnippet>337</a>}
+<a href=#338 id=338 data-nosnippet>338</a>
+<a href=#339 id=339 data-nosnippet>339</a><span class="doccomment">/// One item's layout over shared chunks, for the layout cache: an assistant
+<a href=#340 id=340 data-nosnippet>340</a>/// item reuses its unchanged parts and tool rows by reference.
+<a href=#341 id=341 data-nosnippet>341</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>chunked_item_layout(
+<a href=#342 id=342 data-nosnippet>342</a>    state: <span class="kw-2">&amp;</span>SessionState,
+<a href=#343 id=343 data-nosnippet>343</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#344 id=344 data-nosnippet>344</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
+<a href=#345 id=345 data-nosnippet>345</a>) -&gt; ChunkedItem {
+<a href=#346 id=346 data-nosnippet>346</a>    <span class="kw">match </span>item {
+<a href=#347 id=347 data-nosnippet>347</a>        TranscriptItem::Assistant {
+<a href=#348 id=348 data-nosnippet>348</a>            id,
+<a href=#349 id=349 data-nosnippet>349</a>            attribution,
+<a href=#350 id=350 data-nosnippet>350</a>            children,
+<a href=#351 id=351 data-nosnippet>351</a>            ..
+<a href=#352 id=352 data-nosnippet>352</a>        } =&gt; assistant_item_layout(state, <span class="kw-2">*</span>id, attribution, children, context),
+<a href=#353 id=353 data-nosnippet>353</a>        <span class="kw">_ </span>=&gt; {
+<a href=#354 id=354 data-nosnippet>354</a>            <span class="kw">let </span><span class="kw-2">mut </span>layout = transcript_item_layout(state, item, context);
+<a href=#355 id=355 data-nosnippet>355</a>            <span class="comment">// A background row an open fold shows is part of its work.
+<a href=#356 id=356 data-nosnippet>356</a>            </span><span class="kw">if let </span><span class="prelude-val">Some</span>(ItemFold::Row { key }) = context.folds.get(item.id())
+<a href=#357 id=357 data-nosnippet>357</a>                &amp;&amp; !layout.lines.is_empty()
+<a href=#358 id=358 data-nosnippet>358</a>                &amp;&amp; context
+<a href=#359 id=359 data-nosnippet>359</a>                    .expanded
+<a href=#360 id=360 data-nosnippet>360</a>                    .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>BlockId::work(<span class="kw-2">*</span>key)))
+<a href=#361 id=361 data-nosnippet>361</a>            {
+<a href=#362 id=362 data-nosnippet>362</a>                layout.regions.push(BlockRegion {
+<a href=#363 id=363 data-nosnippet>363</a>                    id: BlockId::work_span(<span class="kw-2">*</span>key),
+<a href=#364 id=364 data-nosnippet>364</a>                    start_line: <span class="number">0</span>,
+<a href=#365 id=365 data-nosnippet>365</a>                    end_line: layout.lines.len(),
+<a href=#366 id=366 data-nosnippet>366</a>                    header_lines: <span class="prelude-val">Some</span>(<span class="number">0</span>),
+<a href=#367 id=367 data-nosnippet>367</a>                    header_gutter: <span class="prelude-val">None</span>,
+<a href=#368 id=368 data-nosnippet>368</a>                });
+<a href=#369 id=369 data-nosnippet>369</a>            }
+<a href=#370 id=370 data-nosnippet>370</a>            layout.into()
+<a href=#371 id=371 data-nosnippet>371</a>        }
+<a href=#372 id=372 data-nosnippet>372</a>    }
+<a href=#373 id=373 data-nosnippet>373</a>}
+<a href=#374 id=374 data-nosnippet>374</a>
+<a href=#375 id=375 data-nosnippet>375</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>transcript_item_layout(
+<a href=#376 id=376 data-nosnippet>376</a>    state: <span class="kw-2">&amp;</span>SessionState,
+<a href=#377 id=377 data-nosnippet>377</a>    item: <span class="kw-2">&amp;</span>TranscriptItem,
+<a href=#378 id=378 data-nosnippet>378</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
+<a href=#379 id=379 data-nosnippet>379</a>) -&gt; ItemLayout {
+<a href=#380 id=380 data-nosnippet>380</a>    <span class="comment">// A background row inside a folded run's work shows when it opens.
+<a href=#381 id=381 data-nosnippet>381</a>    // A gap's row that also stands for older history shows that history
+<a href=#382 id=382 data-nosnippet>382</a>    // while the fold hides the gap.
+<a href=#383 id=383 data-nosnippet>383</a>    </span><span class="kw">if let </span><span class="prelude-val">Some</span>(ItemFold::Row { key }) = context.folds.get(item.id())
+<a href=#384 id=384 data-nosnippet>384</a>        &amp;&amp; !context
+<a href=#385 id=385 data-nosnippet>385</a>            .expanded
+<a href=#386 id=386 data-nosnippet>386</a>            .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>BlockId::work(<span class="kw-2">*</span>key)))
+<a href=#387 id=387 data-nosnippet>387</a>    {
+<a href=#388 id=388 data-nosnippet>388</a>        <span class="kw">return match </span>item {
+<a href=#389 id=389 data-nosnippet>389</a>            TranscriptItem::History {
+<a href=#390 id=390 data-nosnippet>390</a>                older: <span class="prelude-val">Some</span>(older),
+<a href=#391 id=391 data-nosnippet>391</a>                loading,
+<a href=#392 id=392 data-nosnippet>392</a>                failed,
+<a href=#393 id=393 data-nosnippet>393</a>                ..
+<a href=#394 id=394 data-nosnippet>394</a>            } =&gt; <span class="kw">super</span>::events::history_layout(<span class="kw-2">*</span>older, <span class="prelude-val">None</span>, <span class="kw-2">*</span>loading, failed.as_deref(), context),
+<a href=#395 id=395 data-nosnippet>395</a>            <span class="kw">_ </span>=&gt; ItemLayout::default(),
+<a href=#396 id=396 data-nosnippet>396</a>        };
+<a href=#397 id=397 data-nosnippet>397</a>    }
+<a href=#398 id=398 data-nosnippet>398</a>    <span class="kw">match </span>item {
+<a href=#399 id=399 data-nosnippet>399</a>        TranscriptItem::History {
+<a href=#400 id=400 data-nosnippet>400</a>            before,
+<a href=#401 id=401 data-nosnippet>401</a>            skipped,
+<a href=#402 id=402 data-nosnippet>402</a>            loading,
+<a href=#403 id=403 data-nosnippet>403</a>            failed,
+<a href=#404 id=404 data-nosnippet>404</a>            ..
+<a href=#405 id=405 data-nosnippet>405</a>        } =&gt; <span class="kw">super</span>::events::history_layout(<span class="kw-2">*</span>before, <span class="kw-2">*</span>skipped, <span class="kw-2">*</span>loading, failed.as_deref(), context),
+<a href=#406 id=406 data-nosnippet>406</a>        TranscriptItem::User {
+<a href=#407 id=407 data-nosnippet>407</a>            id, markdown, seq, ..
+<a href=#408 id=408 data-nosnippet>408</a>        } =&gt; {
+<a href=#409 id=409 data-nosnippet>409</a>            <span class="comment">// The task an agent delegated the session with is its parent's
+<a href=#410 id=410 data-nosnippet>410</a>            // first message, and shows as every later one does.
+<a href=#411 id=411 data-nosnippet>411</a>            </span><span class="kw">if let </span><span class="prelude-val">Some</span>((prompt, text)) = state.delegated_tasks.get(seq) {
+<a href=#412 id=412 data-nosnippet>412</a>                <span class="kw">return </span>agent_bubble_layout(
+<a href=#413 id=413 data-nosnippet>413</a>                    <span class="kw-2">*</span>id,
+<a href=#414 id=414 data-nosnippet>414</a>                    BlockId::DelegatedTask(<span class="kw-2">*</span>seq),
+<a href=#415 id=415 data-nosnippet>415</a>                    prompt,
+<a href=#416 id=416 data-nosnippet>416</a>                    text,
+<a href=#417 id=417 data-nosnippet>417</a>                    context,
+<a href=#418 id=418 data-nosnippet>418</a>                );
+<a href=#419 id=419 data-nosnippet>419</a>            }
+<a href=#420 id=420 data-nosnippet>420</a>            <span class="kw">let </span><span class="kw-2">mut </span>regions = Vec::new();
+<a href=#421 id=421 data-nosnippet>421</a>            <span class="kw">let </span>lines = {
+<a href=#422 id=422 data-nosnippet>422</a>                <span class="kw">let </span>width = context.width;
+<a href=#423 id=423 data-nosnippet>423</a>                <span class="kw">let </span>theme = context.theme;
+<a href=#424 id=424 data-nosnippet>424</a>                <span class="kw">let </span><span class="kw-2">mut </span>lines = role_block(Role::User, Vec::new(), width, theme);
+<a href=#425 id=425 data-nosnippet>425</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(label) = state.guest_labels.get(seq) {
+<a href=#426 id=426 data-nosnippet>426</a>                    lines.push(Line::from(Span::styled(
+<a href=#427 id=427 data-nosnippet>427</a>                        <span class="macro">format!</span>(<span class="string">"{label} · via link"</span>),
+<a href=#428 id=428 data-nosnippet>428</a>                        theme.muted(),
+<a href=#429 id=429 data-nosnippet>429</a>                    )));
+<a href=#430 id=430 data-nosnippet>430</a>                }
+<a href=#431 id=431 data-nosnippet>431</a>                <span class="comment">// A thread prompt is its cron job's or webhook's, not yours.
+<a href=#432 id=432 data-nosnippet>432</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(label) = state.thread_prompt_origins.get(seq).and_then(|origin| {
+<a href=#433 id=433 data-nosnippet>433</a>                    cookie_agent_client_state::webhook::thread_prompt_label(origin, |<span class="kw">_</span>| <span class="prelude-val">None</span>)
+<a href=#434 id=434 data-nosnippet>434</a>                }) {
+<a href=#435 id=435 data-nosnippet>435</a>                    lines.push(Line::from(Span::styled(label, theme.muted())));
+<a href=#436 id=436 data-nosnippet>436</a>                }
+<a href=#437 id=437 data-nosnippet>437</a>                <span class="kw">let </span><span class="kw-2">mut </span>body = <span class="kw">crate</span>::markdown::render_markdown_lines_width(
+<a href=#438 id=438 data-nosnippet>438</a>                    markdown,
+<a href=#439 id=439 data-nosnippet>439</a>                    theme,
+<a href=#440 id=440 data-nosnippet>440</a>                    context.highlighter,
+<a href=#441 id=441 data-nosnippet>441</a>                    markdown_body_width(width),
+<a href=#442 id=442 data-nosnippet>442</a>                )
+<a href=#443 id=443 data-nosnippet>443</a>                .into_iter()
+<a href=#444 id=444 data-nosnippet>444</a>                .flat_map(|line| markdown_body_line(line, width, theme.user()))
+<a href=#445 id=445 data-nosnippet>445</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#446 id=446 data-nosnippet>446</a>                <span class="comment">// A long message, a pasted log or file, folds after its
+<a href=#447 id=447 data-nosnippet>447</a>                // first rows, as a call's long output does.
+<a href=#448 id=448 data-nosnippet>448</a>                </span><span class="kw">let </span>hidden = body.len().saturating_sub(USER_MESSAGE_ROWS);
+<a href=#449 id=449 data-nosnippet>449</a>                <span class="kw">if </span>hidden &gt;= USER_MESSAGE_MIN_FOLDED {
+<a href=#450 id=450 data-nosnippet>450</a>                    <span class="kw">let </span>id = BlockId::UserMore(<span class="kw-2">*</span>seq);
+<a href=#451 id=451 data-nosnippet>451</a>                    <span class="kw">let </span>expanded = context.expanded.is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>id));
+<a href=#452 id=452 data-nosnippet>452</a>                    <span class="kw">if </span>!expanded {
+<a href=#453 id=453 data-nosnippet>453</a>                        body.truncate(USER_MESSAGE_ROWS);
+<a href=#454 id=454 data-nosnippet>454</a>                    }
+<a href=#455 id=455 data-nosnippet>455</a>                    lines.extend(body);
+<a href=#456 id=456 data-nosnippet>456</a>                    <span class="kw">let </span>notice = <span class="kw">if </span>expanded {
+<a href=#457 id=457 data-nosnippet>457</a>                        <span class="string">"▴ click to collapse"</span>.to_owned()
+<a href=#458 id=458 data-nosnippet>458</a>                    } <span class="kw">else </span>{
+<a href=#459 id=459 data-nosnippet>459</a>                        <span class="macro">format!</span>(<span class="string">"… {hidden} more lines (click to expand)"</span>)
+<a href=#460 id=460 data-nosnippet>460</a>                    };
+<a href=#461 id=461 data-nosnippet>461</a>                    <span class="kw">let </span>start_line = lines.len();
+<a href=#462 id=462 data-nosnippet>462</a>                    <span class="kw">let </span>gutter = <span class="kw">if </span>width &gt;= <span class="number">3 </span>{
+<a href=#463 id=463 data-nosnippet>463</a>                        <span class="macro">vec!</span>[Span::styled(<span class="string">"│ "</span>, theme.user())]
+<a href=#464 id=464 data-nosnippet>464</a>                    } <span class="kw">else </span>{
+<a href=#465 id=465 data-nosnippet>465</a>                        Vec::new()
+<a href=#466 id=466 data-nosnippet>466</a>                    };
+<a href=#467 id=467 data-nosnippet>467</a>                    lines.extend(repeated_prefixed_wrapped_line(
+<a href=#468 id=468 data-nosnippet>468</a>                        gutter,
+<a href=#469 id=469 data-nosnippet>469</a>                        Line::from(Span::styled(notice, theme.muted())),
+<a href=#470 id=470 data-nosnippet>470</a>                        width,
+<a href=#471 id=471 data-nosnippet>471</a>                    ));
+<a href=#472 id=472 data-nosnippet>472</a>                    regions.push(BlockRegion {
+<a href=#473 id=473 data-nosnippet>473</a>                        id,
+<a href=#474 id=474 data-nosnippet>474</a>                        start_line,
+<a href=#475 id=475 data-nosnippet>475</a>                        end_line: lines.len(),
+<a href=#476 id=476 data-nosnippet>476</a>                        header_lines: <span class="prelude-val">None</span>,
+<a href=#477 id=477 data-nosnippet>477</a>                        header_gutter: <span class="prelude-val">Some</span>(u16::from(width &gt;= <span class="number">3</span>) * <span class="number">2</span>),
+<a href=#478 id=478 data-nosnippet>478</a>                    });
+<a href=#479 id=479 data-nosnippet>479</a>                } <span class="kw">else </span>{
+<a href=#480 id=480 data-nosnippet>480</a>                    lines.extend(body);
+<a href=#481 id=481 data-nosnippet>481</a>                }
+<a href=#482 id=482 data-nosnippet>482</a>                <span class="comment">// Its files, a line each (the markdown leaves them out).
+<a href=#483 id=483 data-nosnippet>483</a>                </span><span class="kw">let </span>link = context.figure_links.linkable();
+<a href=#484 id=484 data-nosnippet>484</a>                <span class="kw">for </span>(index, file) <span class="kw">in </span>state.user_files.get(seq).into_iter().flatten().enumerate() {
+<a href=#485 id=485 data-nosnippet>485</a>                    <span class="kw">let </span>label = FileLabel {
+<a href=#486 id=486 data-nosnippet>486</a>                        name: file.display_name(),
+<a href=#487 id=487 data-nosnippet>487</a>                        media_type: <span class="kw-2">&amp;</span>file.media_type,
+<a href=#488 id=488 data-nosnippet>488</a>                        byte_length: <span class="prelude-val">Some</span>(file.byte_length),
+<a href=#489 id=489 data-nosnippet>489</a>                        name_only: cookie_agent_client_state::stored_as_file(file),
+<a href=#490 id=490 data-nosnippet>490</a>                        alt: <span class="prelude-val">None</span>,
+<a href=#491 id=491 data-nosnippet>491</a>                        link,
+<a href=#492 id=492 data-nosnippet>492</a>                    };
+<a href=#493 id=493 data-nosnippet>493</a>                    <span class="kw">let </span>start_line = lines.len();
+<a href=#494 id=494 data-nosnippet>494</a>                    <span class="kw">let </span>gutter = <span class="kw">if </span>width &gt;= <span class="number">3 </span>{
+<a href=#495 id=495 data-nosnippet>495</a>                        <span class="macro">vec!</span>[Span::styled(<span class="string">"│ "</span>, theme.user())]
+<a href=#496 id=496 data-nosnippet>496</a>                    } <span class="kw">else </span>{
+<a href=#497 id=497 data-nosnippet>497</a>                        Vec::new()
+<a href=#498 id=498 data-nosnippet>498</a>                    };
+<a href=#499 id=499 data-nosnippet>499</a>                    lines.extend(repeated_prefixed_wrapped_line(
+<a href=#500 id=500 data-nosnippet>500</a>                        gutter,
+<a href=#501 id=501 data-nosnippet>501</a>                        file_line(<span class="string">""</span>, <span class="kw-2">&amp;</span>label, theme),
+<a href=#502 id=502 data-nosnippet>502</a>                        width,
+<a href=#503 id=503 data-nosnippet>503</a>                    ));
+<a href=#504 id=504 data-nosnippet>504</a>                    <span class="kw">if </span>link {
+<a href=#505 id=505 data-nosnippet>505</a>                        regions.push(BlockRegion {
+<a href=#506 id=506 data-nosnippet>506</a>                            id: BlockId::UserFile {
+<a href=#507 id=507 data-nosnippet>507</a>                                seq: <span class="kw-2">*</span>seq,
+<a href=#508 id=508 data-nosnippet>508</a>                                index: u32::try_from(index).unwrap_or(u32::MAX),
+<a href=#509 id=509 data-nosnippet>509</a>                            },
+<a href=#510 id=510 data-nosnippet>510</a>                            start_line,
+<a href=#511 id=511 data-nosnippet>511</a>                            end_line: lines.len(),
+<a href=#512 id=512 data-nosnippet>512</a>                            header_lines: <span class="prelude-val">None</span>,
+<a href=#513 id=513 data-nosnippet>513</a>                            header_gutter: <span class="prelude-val">Some</span>(u16::from(width &gt;= <span class="number">3</span>) * <span class="number">2</span>),
+<a href=#514 id=514 data-nosnippet>514</a>                        });
+<a href=#515 id=515 data-nosnippet>515</a>                    }
+<a href=#516 id=516 data-nosnippet>516</a>                }
+<a href=#517 id=517 data-nosnippet>517</a>                lines
+<a href=#518 id=518 data-nosnippet>518</a>            };
+<a href=#519 id=519 data-nosnippet>519</a>            ItemLayout {
+<a href=#520 id=520 data-nosnippet>520</a>                lines,
+<a href=#521 id=521 data-nosnippet>521</a>                regions,
+<a href=#522 id=522 data-nosnippet>522</a>                user_seq: <span class="prelude-val">Some</span>(<span class="kw-2">*</span>seq),
+<a href=#523 id=523 data-nosnippet>523</a>            }
+<a href=#524 id=524 data-nosnippet>524</a>        }
+<a href=#525 id=525 data-nosnippet>525</a>        TranscriptItem::Assistant {
+<a href=#526 id=526 data-nosnippet>526</a>            id,
+<a href=#527 id=527 data-nosnippet>527</a>            attribution,
+<a href=#528 id=528 data-nosnippet>528</a>            children,
+<a href=#529 id=529 data-nosnippet>529</a>            ..
+<a href=#530 id=530 data-nosnippet>530</a>        } =&gt; assistant_item_layout(state, <span class="kw-2">*</span>id, attribution, children, context).flatten(),
+<a href=#531 id=531 data-nosnippet>531</a>        TranscriptItem::Event {
+<a href=#532 id=532 data-nosnippet>532</a>            id,
+<a href=#533 id=533 data-nosnippet>533</a>            level,
+<a href=#534 id=534 data-nosnippet>534</a>            text,
+<a href=#535 id=535 data-nosnippet>535</a>            repeat,
+<a href=#536 id=536 data-nosnippet>536</a>            ..
+<a href=#537 id=537 data-nosnippet>537</a>        } =&gt; {
+<a href=#538 id=538 data-nosnippet>538</a>            <span class="comment">// Level filtering is a pure view concern: the row stays in the
+<a href=#539 id=539 data-nosnippet>539</a>            // session projection and reappears when the threshold is lowered.
+<a href=#540 id=540 data-nosnippet>540</a>            </span><span class="kw">if </span><span class="kw-2">*</span>level &lt; context.minimum_event_level {
+<a href=#541 id=541 data-nosnippet>541</a>                <span class="kw">return </span>ItemLayout::default();
+<a href=#542 id=542 data-nosnippet>542</a>            }
+<a href=#543 id=543 data-nosnippet>543</a>            event_row_layout(
+<a href=#544 id=544 data-nosnippet>544</a>                BlockId::Event(<span class="kw-2">*</span>id),
+<a href=#545 id=545 data-nosnippet>545</a>                <span class="kw-2">*</span>level,
+<a href=#546 id=546 data-nosnippet>546</a>                text,
+<a href=#547 id=547 data-nosnippet>547</a>                <span class="kw-2">*</span>repeat,
+<a href=#548 id=548 data-nosnippet>548</a>                context.expanded,
+<a href=#549 id=549 data-nosnippet>549</a>                context.width,
+<a href=#550 id=550 data-nosnippet>550</a>                context.theme,
+<a href=#551 id=551 data-nosnippet>551</a>            )
+<a href=#552 id=552 data-nosnippet>552</a>        }
+<a href=#553 id=553 data-nosnippet>553</a>        TranscriptItem::Compacting {
+<a href=#554 id=554 data-nosnippet>554</a>            id,
+<a href=#555 id=555 data-nosnippet>555</a>            seq,
+<a href=#556 id=556 data-nosnippet>556</a>            source,
+<a href=#557 id=557 data-nosnippet>557</a>            native,
+<a href=#558 id=558 data-nosnippet>558</a>            tokens,
+<a href=#559 id=559 data-nosnippet>559</a>            ..
+<a href=#560 id=560 data-nosnippet>560</a>        } =&gt; compacting_layout(
+<a href=#561 id=561 data-nosnippet>561</a>            <span class="kw-2">*</span>seq,
+<a href=#562 id=562 data-nosnippet>562</a>            source,
+<a href=#563 id=563 data-nosnippet>563</a>            <span class="kw-2">&amp;</span>cookie_agent_client_state::rows::compacting_jobs(
+<a href=#564 id=564 data-nosnippet>564</a>                source,
+<a href=#565 id=565 data-nosnippet>565</a>                native.as_ref(),
+<a href=#566 id=566 data-nosnippet>566</a>                state.compaction_summary_landed(<span class="kw-2">*</span>id),
+<a href=#567 id=567 data-nosnippet>567</a>            ),
+<a href=#568 id=568 data-nosnippet>568</a>            <span class="kw-2">*</span>tokens,
+<a href=#569 id=569 data-nosnippet>569</a>            state.compacting_for(<span class="kw-2">*</span>id, context.now),
+<a href=#570 id=570 data-nosnippet>570</a>            context,
+<a href=#571 id=571 data-nosnippet>571</a>        ),
+<a href=#572 id=572 data-nosnippet>572</a>        TranscriptItem::Compaction {
+<a href=#573 id=573 data-nosnippet>573</a>            seq,
+<a href=#574 id=574 data-nosnippet>574</a>            commit,
+<a href=#575 id=575 data-nosnippet>575</a>            failed_native,
+<a href=#576 id=576 data-nosnippet>576</a>            ..
+<a href=#577 id=577 data-nosnippet>577</a>        } =&gt; compaction_layout(
+<a href=#578 id=578 data-nosnippet>578</a>            <span class="kw-2">*</span>seq,
+<a href=#579 id=579 data-nosnippet>579</a>            commit,
+<a href=#580 id=580 data-nosnippet>580</a>            failed_native.as_ref(),
+<a href=#581 id=581 data-nosnippet>581</a>            state.current_model(),
+<a href=#582 id=582 data-nosnippet>582</a>            context,
+<a href=#583 id=583 data-nosnippet>583</a>        ),
+<a href=#584 id=584 data-nosnippet>584</a>        TranscriptItem::CompactionFailed {
+<a href=#585 id=585 data-nosnippet>585</a>            id,
+<a href=#586 id=586 data-nosnippet>586</a>            seq,
+<a href=#587 id=587 data-nosnippet>587</a>            reason,
+<a href=#588 id=588 data-nosnippet>588</a>            tokens,
+<a href=#589 id=589 data-nosnippet>589</a>        } =&gt; compaction_failed_layout(
+<a href=#590 id=590 data-nosnippet>590</a>            <span class="kw-2">*</span>seq,
+<a href=#591 id=591 data-nosnippet>591</a>            reason,
+<a href=#592 id=592 data-nosnippet>592</a>            <span class="kw-2">*</span>tokens,
+<a href=#593 id=593 data-nosnippet>593</a>            state.compaction_retry_offered(<span class="kw-2">*</span>id),
+<a href=#594 id=594 data-nosnippet>594</a>            context,
+<a href=#595 id=595 data-nosnippet>595</a>        ),
+<a href=#596 id=596 data-nosnippet>596</a>        TranscriptItem::AgentCompaction { seq, summary, .. } =&gt; {
+<a href=#597 id=597 data-nosnippet>597</a>            agent_compaction_layout(<span class="kw-2">*</span>seq, summary.as_deref(), context)
+<a href=#598 id=598 data-nosnippet>598</a>        }
+<a href=#599 id=599 data-nosnippet>599</a>        TranscriptItem::AgentSessionMessage {
+<a href=#600 id=600 data-nosnippet>600</a>            id, seq, message, ..
+<a href=#601 id=601 data-nosnippet>601</a>        } =&gt; <span class="kw">match </span>cookie_agent_client_state::rows::session_message_bubble(
+<a href=#602 id=602 data-nosnippet>602</a>            message,
+<a href=#603 id=603 data-nosnippet>603</a>            state.parent_session,
+<a href=#604 id=604 data-nosnippet>604</a>        ) {
+<a href=#605 id=605 data-nosnippet>605</a>            <span class="prelude-val">Some</span>(prompt) =&gt; agent_bubble_layout(
+<a href=#606 id=606 data-nosnippet>606</a>                <span class="kw-2">*</span>id,
+<a href=#607 id=607 data-nosnippet>607</a>                BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq),
+<a href=#608 id=608 data-nosnippet>608</a>                <span class="kw-2">&amp;</span>prompt,
+<a href=#609 id=609 data-nosnippet>609</a>                <span class="kw-2">&amp;</span>message.text,
+<a href=#610 id=610 data-nosnippet>610</a>                context,
+<a href=#611 id=611 data-nosnippet>611</a>            ),
+<a href=#612 id=612 data-nosnippet>612</a>            <span class="prelude-val">None </span>=&gt; <span class="kw">match </span>cookie_agent_client_state::rows::session_message_block(
+<a href=#613 id=613 data-nosnippet>613</a>                message,
+<a href=#614 id=614 data-nosnippet>614</a>                state.parent_session,
+<a href=#615 id=615 data-nosnippet>615</a>            ) {
+<a href=#616 id=616 data-nosnippet>616</a>                <span class="prelude-val">Some</span>(block) =&gt; {
+<a href=#617 id=617 data-nosnippet>617</a>                    message_block_layout(BlockId::AgentSessionMessage(<span class="kw-2">*</span>seq), <span class="kw-2">&amp;</span>block, <span class="prelude-val">None</span>, context)
+<a href=#618 id=618 data-nosnippet>618</a>                }
+<a href=#619 id=619 data-nosnippet>619</a>                <span class="prelude-val">None </span>=&gt; agent_session_message_layout(<span class="kw-2">*</span>seq, message, context),
+<a href=#620 id=620 data-nosnippet>620</a>            },
+<a href=#621 id=621 data-nosnippet>621</a>        },
+<a href=#622 id=622 data-nosnippet>622</a>        TranscriptItem::AgentBackgroundEnded {
+<a href=#623 id=623 data-nosnippet>623</a>            seq,
+<a href=#624 id=624 data-nosnippet>624</a>            ended_at,
+<a href=#625 id=625 data-nosnippet>625</a>            ended,
+<a href=#626 id=626 data-nosnippet>626</a>            ..
+<a href=#627 id=627 data-nosnippet>627</a>        } =&gt; agent_background_ended_layout(
+<a href=#628 id=628 data-nosnippet>628</a>            <span class="kw-2">*</span>seq,
+<a href=#629 id=629 data-nosnippet>629</a>            <span class="kw-2">*</span>ended_at,
+<a href=#630 id=630 data-nosnippet>630</a>            ended,
+<a href=#631 id=631 data-nosnippet>631</a>            state.background_settling(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>ended_at, context.now),
+<a href=#632 id=632 data-nosnippet>632</a>            context,
+<a href=#633 id=633 data-nosnippet>633</a>        ),
+<a href=#634 id=634 data-nosnippet>634</a>        TranscriptItem::PluginMessage {
+<a href=#635 id=635 data-nosnippet>635</a>            seq, role, input, ..
+<a href=#636 id=636 data-nosnippet>636</a>        } =&gt; plugin_message_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>role, input, context),
+<a href=#637 id=637 data-nosnippet>637</a>        TranscriptItem::AgentMd {
+<a href=#638 id=638 data-nosnippet>638</a>            seq, entries, text, ..
+<a href=#639 id=639 data-nosnippet>639</a>        } =&gt; agent_md_layout(<span class="kw-2">*</span>seq, entries, text, context),
+<a href=#640 id=640 data-nosnippet>640</a>        TranscriptItem::SkillLoaded {
+<a href=#641 id=641 data-nosnippet>641</a>            seq,
+<a href=#642 id=642 data-nosnippet>642</a>            name,
+<a href=#643 id=643 data-nosnippet>643</a>            source_path,
+<a href=#644 id=644 data-nosnippet>644</a>            args,
+<a href=#645 id=645 data-nosnippet>645</a>            rendered_body,
+<a href=#646 id=646 data-nosnippet>646</a>            ..
+<a href=#647 id=647 data-nosnippet>647</a>        } =&gt; skill_loaded_layout(<span class="kw-2">*</span>seq, name, source_path, args, rendered_body, context),
+<a href=#648 id=648 data-nosnippet>648</a>        TranscriptItem::ModelInput {
+<a href=#649 id=649 data-nosnippet>649</a>            seq,
+<a href=#650 id=650 data-nosnippet>650</a>            kind,
+<a href=#651 id=651 data-nosnippet>651</a>            header,
+<a href=#652 id=652 data-nosnippet>652</a>            text,
+<a href=#653 id=653 data-nosnippet>653</a>            ..
+<a href=#654 id=654 data-nosnippet>654</a>        } =&gt; model_input_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>kind, header, text, context),
+<a href=#655 id=655 data-nosnippet>655</a>        TranscriptItem::MemoryChange {
+<a href=#656 id=656 data-nosnippet>656</a>            seq, change, url, ..
+<a href=#657 id=657 data-nosnippet>657</a>        } =&gt; memory_change_layout(<span class="kw-2">*</span>seq, <span class="kw-2">*</span>change, url, context),
+<a href=#658 id=658 data-nosnippet>658</a>        TranscriptItem::Plan { entries, .. } =&gt; ItemLayout {
+<a href=#659 id=659 data-nosnippet>659</a>            lines: plan_layout(entries, context.width, context.theme),
+<a href=#660 id=660 data-nosnippet>660</a>            regions: Vec::new(),
+<a href=#661 id=661 data-nosnippet>661</a>            user_seq: <span class="prelude-val">None</span>,
+<a href=#662 id=662 data-nosnippet>662</a>        },
+<a href=#663 id=663 data-nosnippet>663</a>        TranscriptItem::AcpNotice { notice, .. } =&gt; ItemLayout {
+<a href=#664 id=664 data-nosnippet>664</a>            lines: acp_notice_layout(notice, context.width, context.theme),
+<a href=#665 id=665 data-nosnippet>665</a>            regions: Vec::new(),
+<a href=#666 id=666 data-nosnippet>666</a>            user_seq: <span class="prelude-val">None</span>,
+<a href=#667 id=667 data-nosnippet>667</a>        },
+<a href=#668 id=668 data-nosnippet>668</a>        TranscriptItem::Goal {
+<a href=#669 id=669 data-nosnippet>669</a>            goal, activation, ..
+<a href=#670 id=670 data-nosnippet>670</a>        } =&gt; ItemLayout {
+<a href=#671 id=671 data-nosnippet>671</a>            lines: <span class="kw">if </span><span class="kw-2">*</span>activation {
+<a href=#672 id=672 data-nosnippet>672</a>                goal_activation_layout(goal, context.width, context.theme)
+<a href=#673 id=673 data-nosnippet>673</a>            } <span class="kw">else </span>{
+<a href=#674 id=674 data-nosnippet>674</a>                goal_layout(goal, context.width, context.theme)
+<a href=#675 id=675 data-nosnippet>675</a>            },
+<a href=#676 id=676 data-nosnippet>676</a>            regions: Vec::new(),
+<a href=#677 id=677 data-nosnippet>677</a>            user_seq: <span class="prelude-val">None</span>,
+<a href=#678 id=678 data-nosnippet>678</a>        },
+<a href=#679 id=679 data-nosnippet>679</a>        TranscriptItem::ProducerMessage {
+<a href=#680 id=680 data-nosnippet>680</a>            id,
+<a href=#681 id=681 data-nosnippet>681</a>            message_id,
+<a href=#682 id=682 data-nosnippet>682</a>            producer_owner,
+<a href=#683 id=683 data-nosnippet>683</a>            mode,
+<a href=#684 id=684 data-nosnippet>684</a>            body,
+<a href=#685 id=685 data-nosnippet>685</a>            summary,
+<a href=#686 id=686 data-nosnippet>686</a>            status,
+<a href=#687 id=687 data-nosnippet>687</a>            ..
+<a href=#688 id=688 data-nosnippet>688</a>        } =&gt; <span class="kw">match </span>status {
+<a href=#689 id=689 data-nosnippet>689</a>            <span class="comment">// A claim means the running request already carries the message,
+<a href=#690 id=690 data-nosnippet>690</a>            // so it shows before the response streams in, not after the turn
+<a href=#691 id=691 data-nosnippet>691</a>            // commits. Claims leave the queue before the request starts, and
+<a href=#692 id=692 data-nosnippet>692</a>            // the reducer anchored the row at admission, so it lands above
+<a href=#693 id=693 data-nosnippet>693</a>            // the response and never shows twice.
+<a href=#694 id=694 data-nosnippet>694</a>            </span><span class="kw">crate</span>::state::ProducerMessageStatus::Pending
+<a href=#695 id=695 data-nosnippet>695</a>            | <span class="kw">crate</span>::state::ProducerMessageStatus::Admitted =&gt; ItemLayout::default(),
+<a href=#696 id=696 data-nosnippet>696</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Claimed
+<a href=#697 id=697 data-nosnippet>697</a>            | <span class="kw">crate</span>::state::ProducerMessageStatus::Consumed =&gt; {
+<a href=#698 id=698 data-nosnippet>698</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(prompt) = cookie_agent_client_state::rows::producer_bubble(
+<a href=#699 id=699 data-nosnippet>699</a>                    producer_owner,
+<a href=#700 id=700 data-nosnippet>700</a>                    summary.as_deref(),
+<a href=#701 id=701 data-nosnippet>701</a>                    state.parent_session,
+<a href=#702 id=702 data-nosnippet>702</a>                ) {
+<a href=#703 id=703 data-nosnippet>703</a>                    <span class="comment">// Another agent's message shows as the user message it is
+<a href=#704 id=704 data-nosnippet>704</a>                    // to the model, sent via that agent.
+<a href=#705 id=705 data-nosnippet>705</a>                    </span>agent_bubble_layout(
+<a href=#706 id=706 data-nosnippet>706</a>                        <span class="kw-2">*</span>id,
+<a href=#707 id=707 data-nosnippet>707</a>                        BlockId::ProducerMessage(<span class="kw-2">*</span>message_id),
+<a href=#708 id=708 data-nosnippet>708</a>                        <span class="kw-2">&amp;</span>prompt,
+<a href=#709 id=709 data-nosnippet>709</a>                        body,
+<a href=#710 id=710 data-nosnippet>710</a>                        context,
+<a href=#711 id=711 data-nosnippet>711</a>                    )
+<a href=#712 id=712 data-nosnippet>712</a>                } <span class="kw">else if let </span><span class="prelude-val">Some</span>(block) = cookie_agent_client_state::rows::received_message(
+<a href=#713 id=713 data-nosnippet>713</a>                    producer_owner,
+<a href=#714 id=714 data-nosnippet>714</a>                    summary.as_deref(),
+<a href=#715 id=715 data-nosnippet>715</a>                    state.parent_session,
+<a href=#716 id=716 data-nosnippet>716</a>                    body,
+<a href=#717 id=717 data-nosnippet>717</a>                ) {
+<a href=#718 id=718 data-nosnippet>718</a>                    <span class="comment">// Any other agent's message is a block of its own.
+<a href=#719 id=719 data-nosnippet>719</a>                    </span>message_block_layout(
+<a href=#720 id=720 data-nosnippet>720</a>                        BlockId::ProducerMessage(<span class="kw-2">*</span>message_id),
+<a href=#721 id=721 data-nosnippet>721</a>                        <span class="kw-2">&amp;</span>block,
+<a href=#722 id=722 data-nosnippet>722</a>                        <span class="prelude-val">None</span>,
+<a href=#723 id=723 data-nosnippet>723</a>                        context,
+<a href=#724 id=724 data-nosnippet>724</a>                    )
+<a href=#725 id=725 data-nosnippet>725</a>                } <span class="kw">else </span>{
+<a href=#726 id=726 data-nosnippet>726</a>                    producer_message_layout(
+<a href=#727 id=727 data-nosnippet>727</a>                        <span class="kw-2">*</span>message_id,
+<a href=#728 id=728 data-nosnippet>728</a>                        producer_owner,
+<a href=#729 id=729 data-nosnippet>729</a>                        <span class="kw-2">*</span>mode,
+<a href=#730 id=730 data-nosnippet>730</a>                        body,
+<a href=#731 id=731 data-nosnippet>731</a>                        <span class="kw-2">&amp;</span>producer_summary(producer_owner, <span class="kw-2">*</span>mode, summary.as_deref()),
+<a href=#732 id=732 data-nosnippet>732</a>                        <span class="kw-2">*</span>status,
+<a href=#733 id=733 data-nosnippet>733</a>                        context,
+<a href=#734 id=734 data-nosnippet>734</a>                    )
+<a href=#735 id=735 data-nosnippet>735</a>                }
+<a href=#736 id=736 data-nosnippet>736</a>            }
+<a href=#737 id=737 data-nosnippet>737</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Discarded
+<a href=#738 id=738 data-nosnippet>738</a>                <span class="kw">if </span>context.minimum_event_level == <span class="kw">crate</span>::state::EventLevel::Debug =&gt;
+<a href=#739 id=739 data-nosnippet>739</a>            {
+<a href=#740 id=740 data-nosnippet>740</a>                discarded_producer_message_layout(
+<a href=#741 id=741 data-nosnippet>741</a>                    producer_owner,
+<a href=#742 id=742 data-nosnippet>742</a>                    <span class="kw-2">*</span>mode,
+<a href=#743 id=743 data-nosnippet>743</a>                    context.width,
+<a href=#744 id=744 data-nosnippet>744</a>                    context.theme,
+<a href=#745 id=745 data-nosnippet>745</a>                )
+<a href=#746 id=746 data-nosnippet>746</a>            }
+<a href=#747 id=747 data-nosnippet>747</a>            <span class="kw">crate</span>::state::ProducerMessageStatus::Discarded =&gt; ItemLayout::default(),
+<a href=#748 id=748 data-nosnippet>748</a>        },
+<a href=#749 id=749 data-nosnippet>749</a>    }
+<a href=#750 id=750 data-nosnippet>750</a>}
+<a href=#751 id=751 data-nosnippet>751</a>
+<a href=#752 id=752 data-nosnippet>752</a><span class="doccomment">/// A message another agent sent the session, `text` as the model reads it,
+<a href=#753 id=753 data-nosnippet>753</a>/// tags and all: a user message under the label of the agent it came via,
+<a href=#754 id=754 data-nosnippet>754</a>/// whose `↗ open` opens that agent's session when the client knows it.
+<a href=#755 id=755 data-nosnippet>755</a></span><span class="kw">fn </span>agent_bubble_layout(
+<a href=#756 id=756 data-nosnippet>756</a>    item: u64,
+<a href=#757 id=757 data-nosnippet>757</a>    hint_block: BlockId,
+<a href=#758 id=758 data-nosnippet>758</a>    prompt: <span class="kw-2">&amp;</span>cookie_agent_client_state::rows::MessageBubble,
+<a href=#759 id=759 data-nosnippet>759</a>    text: <span class="kw-2">&amp;</span>str,
+<a href=#760 id=760 data-nosnippet>760</a>    context: <span class="kw-2">&amp;mut </span>TranscriptRenderContext&lt;<span class="lifetime">'_</span>&gt;,
+<a href=#761 id=761 data-nosnippet>761</a>) -&gt; ItemLayout {
+<a href=#762 id=762 data-nosnippet>762</a>    <span class="kw">let </span>width = context.width;
+<a href=#763 id=763 data-nosnippet>763</a>    <span class="kw">let </span>theme = context.theme;
+<a href=#764 id=764 data-nosnippet>764</a>    <span class="kw">let </span><span class="kw-2">mut </span>lines = role_block(Role::User, Vec::new(), width, theme);
+<a href=#765 id=765 data-nosnippet>765</a>    <span class="kw">let </span><span class="kw-2">mut </span>regions = Vec::new();
+<a href=#766 id=766 data-nosnippet>766</a>    <span class="kw">let </span>label = Span::styled(prompt.label.clone(), theme.muted());
+<a href=#767 id=767 data-nosnippet>767</a>    <span class="kw">match </span>prompt.sender {
+<a href=#768 id=768 data-nosnippet>768</a>        <span class="prelude-val">Some</span>(session) =&gt; {
+<a href=#769 id=769 data-nosnippet>769</a>            <span class="kw">let </span>start_line = lines.len();
+<a href=#770 id=770 data-nosnippet>770</a>            lines.push(Line::from(<span class="macro">vec!</span>[
+<a href=#771 id=771 data-nosnippet>771</a>                label,
+<a href=#772 id=772 data-nosnippet>772</a>                Span::raw(<span class="string">"  "</span>),
+<a href=#773 id=773 data-nosnippet>773</a>                Span::styled(<span class="kw">super</span>::files::OPEN_LINK, theme.link()),
+<a href=#774 id=774 data-nosnippet>774</a>            ]));
+<a href=#775 id=775 data-nosnippet>775</a>            regions.push(BlockRegion {
+<a href=#776 id=776 data-nosnippet>776</a>                id: BlockId::SenderSession { item, session },
+<a href=#777 id=777 data-nosnippet>777</a>                start_line,
+<a href=#778 id=778 data-nosnippet>778</a>                end_line: lines.len(),
+<a href=#779 id=779 data-nosnippet>779</a>                header_lines: <span class="prelude-val">None</span>,
+<a href=#780 id=780 data-nosnippet>780</a>                header_gutter: <span class="prelude-val">None</span>,
+<a href=#781 id=781 data-nosnippet>781</a>            });
+<a href=#782 id=782 data-nosnippet>782</a>        }
+<a href=#783 id=783 data-nosnippet>783</a>        <span class="prelude-val">None </span>=&gt; lines.push(Line::from(label)),
+<a href=#784 id=784 data-nosnippet>784</a>    }
+<a href=#785 id=785 data-nosnippet>785</a>    <span class="comment">// What the message says, without its `&lt;agent_message&gt;` element; the
+<a href=#786 id=786 data-nosnippet>786</a>    // hint on how to reply that closes it folds under it.
+<a href=#787 id=787 data-nosnippet>787</a>    </span><span class="kw">let </span>(body, hint) = cookie_agent_client_state::rows::agent_message_parts(text);
+<a href=#788 id=788 data-nosnippet>788</a>    <span class="kw">let </span>markdown =
+<a href=#789 id=789 data-nosnippet>789</a>        cookie_agent_client_state::markdown::MarkdownDocument::new(body.to_owned()).finished();
+<a href=#790 id=790 data-nosnippet>790</a>    lines.extend(
+<a href=#791 id=791 data-nosnippet>791</a>        <span class="kw">crate</span>::markdown::render_markdown_lines_width(
+<a href=#792 id=792 data-nosnippet>792</a>            <span class="kw-2">&amp;</span>markdown,
+<a href=#793 id=793 data-nosnippet>793</a>            theme,
+<a href=#794 id=794 data-nosnippet>794</a>            context.highlighter,
+<a href=#795 id=795 data-nosnippet>795</a>            markdown_body_width(width),
+<a href=#796 id=796 data-nosnippet>796</a>        )
+<a href=#797 id=797 data-nosnippet>797</a>        .into_iter()
+<a href=#798 id=798 data-nosnippet>798</a>        .flat_map(|line| markdown_body_line(line, width, theme.user())),
+<a href=#799 id=799 data-nosnippet>799</a>    );
+<a href=#800 id=800 data-nosnippet>800</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(hint) = hint {
+<a href=#801 id=801 data-nosnippet>801</a>        <span class="kw">let </span>open = context
+<a href=#802 id=802 data-nosnippet>802</a>            .expanded
+<a href=#803 id=803 data-nosnippet>803</a>            .is_some_and(|blocks| blocks.contains(<span class="kw-2">&amp;</span>hint_block));
+<a href=#804 id=804 data-nosnippet>804</a>        <span class="kw">let </span>start_line = lines.len();
+<a href=#805 id=805 data-nosnippet>805</a>        lines.push(Line::styled(
+<a href=#806 id=806 data-nosnippet>806</a>            <span class="kw">if </span>open {
+<a href=#807 id=807 data-nosnippet>807</a>                <span class="string">"▾ how to reply"
+<a href=#808 id=808 data-nosnippet>808</a>            </span>} <span class="kw">else </span>{
+<a href=#809 id=809 data-nosnippet>809</a>                <span class="string">"▸ how to reply"
+<a href=#810 id=810 data-nosnippet>810</a>            </span>},
+<a href=#811 id=811 data-nosnippet>811</a>            theme.muted(),
+<a href=#812 id=812 data-nosnippet>812</a>        ));
+<a href=#813 id=813 data-nosnippet>813</a>        <span class="kw">if </span>open {
+<a href=#814 id=814 data-nosnippet>814</a>            <span class="kw">let </span>hint = cookie_agent_client_state::markdown::MarkdownDocument::new(hint.to_owned())
+<a href=#815 id=815 data-nosnippet>815</a>                .finished();
+<a href=#816 id=816 data-nosnippet>816</a>            lines.extend(
+<a href=#817 id=817 data-nosnippet>817</a>                <span class="kw">crate</span>::markdown::render_markdown_lines_width(
+<a href=#818 id=818 data-nosnippet>818</a>                    <span class="kw-2">&amp;</span>hint,
+<a href=#819 id=819 data-nosnippet>819</a>                    theme,
+<a href=#820 id=820 data-nosnippet>820</a>                    context.highlighter,
+<a href=#821 id=821 data-nosnippet>821</a>                    markdown_body_width(width),
+<a href=#822 id=822 data-nosnippet>822</a>                )
+<a href=#823 id=823 data-nosnippet>823</a>                .into_iter()
+<a href=#824 id=824 data-nosnippet>824</a>                .flat_map(|line| markdown_body_line(line, width, theme.muted())),
+<a href=#825 id=825 data-nosnippet>825</a>            );
+<a href=#826 id=826 data-nosnippet>826</a>        }
+<a href=#827 id=827 data-nosnippet>827</a>        regions.push(BlockRegion {
+<a href=#828 id=828 data-nosnippet>828</a>            id: hint_block,
+<a href=#829 id=829 data-nosnippet>829</a>            start_line,
+<a href=#830 id=830 data-nosnippet>830</a>            end_line: lines.len(),
+<a href=#831 id=831 data-nosnippet>831</a>            header_lines: <span class="prelude-val">Some</span>(<span class="number">1</span>),
+<a href=#832 id=832 data-nosnippet>832</a>            header_gutter: <span class="prelude-val">None</span>,
+<a href=#833 id=833 data-nosnippet>833</a>        });
+<a href=#834 id=834 data-nosnippet>834</a>    }
+<a href=#835 id=835 data-nosnippet>835</a>    ItemLayout {
+<a href=#836 id=836 data-nosnippet>836</a>        lines,
+<a href=#837 id=837 data-nosnippet>837</a>        regions,
+<a href=#838 id=838 data-nosnippet>838</a>        user_seq: <span class="prelude-val">None</span>,
+<a href=#839 id=839 data-nosnippet>839</a>    }
+<a href=#840 id=840 data-nosnippet>840</a>}
 </code></pre></div></section></main></body></html>

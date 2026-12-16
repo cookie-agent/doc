@@ -35,13 +35,13 @@
 <a href=#35 id=35 data-nosnippet>35</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const </span>PROVIDER_ID: <span class="kw-2">&amp;</span>str = <span class="string">"builtin.agents"</span>;
 <a href=#36 id=36 data-nosnippet>36</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const </span>LIST_AGENTS: <span class="kw-2">&amp;</span>str = <span class="string">"list_agents"</span>;
 <a href=#37 id=37 data-nosnippet>37</a>
-<a href=#38 id=38 data-nosnippet>38</a><span class="kw">const </span>DESCRIPTION: <span class="kw-2">&amp;</span>str = <span class="string">"List the agents you can pick: for `delegate` the subagents `delegate_subagent` can start from here, for `cron` and `webhook` the agents a new-session cron job or webhook can run. Each shows its mode, description, presets, models, and the permission rules its document declares, with the actions left to the daemon's defaults on one `defaults:` line; the defaults themselves are listed once at the end. An ACP agent (an external agent such as Claude Code, marked `acp`) shows the runtimes that offer it and whether it runs here, on the one attached runtime that offers it. Leave `for` out to list them all."</span>;
+<a href=#38 id=38 data-nosnippet>38</a><span class="kw">const </span>DESCRIPTION: <span class="kw-2">&amp;</span>str = <span class="string">"List the agents you can pick: for `subagent` the subagents `delegate_subagent` can start from here, for `cron` and `webhook` the agents a new-session cron job or webhook can run. Each shows its mode, description, presets, models, and the permission rules its document declares, with the actions left to the daemon's defaults on one `defaults:` line; the defaults themselves are listed once at the end. An ACP agent (an external agent such as Claude Code, marked `acp`) shows the runtimes that offer it and whether it runs here, on the one attached runtime that offers it. Leave `for` out to list them all."</span>;
 <a href=#39 id=39 data-nosnippet>39</a>
 <a href=#40 id=40 data-nosnippet>40</a><span class="doccomment">/// What an agent is listed for.
 <a href=#41 id=41 data-nosnippet>41</a></span><span class="attr">#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
 <a href=#42 id=42 data-nosnippet>42</a>#[serde(rename_all = <span class="string">"snake_case"</span>)]
 <a href=#43 id=43 data-nosnippet>43</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>Use {
-<a href=#44 id=44 data-nosnippet>44</a>    Delegate,
+<a href=#44 id=44 data-nosnippet>44</a>    Subagent,
 <a href=#45 id=45 data-nosnippet>45</a>    Cron,
 <a href=#46 id=46 data-nosnippet>46</a>    Webhook,
 <a href=#47 id=47 data-nosnippet>47</a>}
@@ -49,7 +49,7 @@
 <a href=#49 id=49 data-nosnippet>49</a><span class="attr">#[derive(Debug, Default, Deserialize, JsonSchema, Serialize)]
 <a href=#50 id=50 data-nosnippet>50</a>#[serde(deny_unknown_fields)]
 <a href=#51 id=51 data-nosnippet>51</a></span><span class="kw">struct </span>ListAgentsArgs {
-<a href=#52 id=52 data-nosnippet>52</a>    <span class="doccomment">/// List only the agents usable for this
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="doccomment">/// List only the agents usable for this; leave it out to list them all.
 <a href=#53 id=53 data-nosnippet>53</a>    </span><span class="attr">#[serde(default, rename = <span class="string">"for"</span>, skip_serializing_if = <span class="string">"Option::is_none"</span>)]
 <a href=#54 id=54 data-nosnippet>54</a>    </span>use_for: <span class="prelude-ty">Option</span>&lt;Use&gt;,
 <a href=#55 id=55 data-nosnippet>55</a>}
@@ -398,8 +398,8 @@
 <a href=#398 id=398 data-nosnippet>398</a>            <span class="kw">continue</span>;
 <a href=#399 id=399 data-nosnippet>399</a>        }
 <a href=#400 id=400 data-nosnippet>400</a>        <span class="kw">let </span><span class="kw-2">mut </span>uses = Vec::new();
-<a href=#401 id=401 data-nosnippet>401</a>        <span class="kw">if </span>wants(Use::Delegate) &amp;&amp; delegate_targets.contains(id) {
-<a href=#402 id=402 data-nosnippet>402</a>            uses.push(<span class="string">"delegate"</span>);
+<a href=#401 id=401 data-nosnippet>401</a>        <span class="kw">if </span>wants(Use::Subagent) &amp;&amp; delegate_targets.contains(id) {
+<a href=#402 id=402 data-nosnippet>402</a>            uses.push(<span class="string">"subagent"</span>);
 <a href=#403 id=403 data-nosnippet>403</a>        }
 <a href=#404 id=404 data-nosnippet>404</a>        <span class="comment">// A new-session job runs its agent as a root, which only `primary`
 <a href=#405 id=405 data-nosnippet>405</a>        // and `all` agents can be (cron_create refuses the others).
@@ -482,7 +482,7 @@
 <a href=#482 id=482 data-nosnippet>482</a>        // delegated run, whose defaults differ.
 <a href=#483 id=483 data-nosnippet>483</a>        </span><span class="kw">let </span>root = <span class="kw">crate</span>::permissions::agent_rules_with_sources(<span class="kw-2">&amp;</span>agent.document, <span class="bool-val">false</span>);
 <a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">let </span>delegated = <span class="kw">crate</span>::permissions::agent_rules_with_sources(<span class="kw-2">&amp;</span>agent.document, <span class="bool-val">true</span>);
-<a href=#485 id=485 data-nosnippet>485</a>        <span class="kw">let </span>blocks = <span class="kw">match </span>(as_root, uses.contains(<span class="kw-2">&amp;</span><span class="string">"delegate"</span>)) {
+<a href=#485 id=485 data-nosnippet>485</a>        <span class="kw">let </span>blocks = <span class="kw">match </span>(as_root, uses.contains(<span class="kw-2">&amp;</span><span class="string">"subagent"</span>)) {
 <a href=#486 id=486 data-nosnippet>486</a>            (<span class="bool-val">true</span>, <span class="bool-val">true</span>) <span class="kw">if </span>root != delegated =&gt; <span class="macro">vec!</span>[
 <a href=#487 id=487 data-nosnippet>487</a>                (<span class="string">"permissions as a root run"</span>, root),
 <a href=#488 id=488 data-nosnippet>488</a>                (<span class="string">"permissions as a subagent"</span>, delegated),
@@ -491,7 +491,7 @@
 <a href=#491 id=491 data-nosnippet>491</a>            (<span class="bool-val">false</span>, <span class="kw">_</span>) =&gt; <span class="macro">vec!</span>[(<span class="string">"permissions"</span>, delegated)],
 <a href=#492 id=492 data-nosnippet>492</a>        };
 <a href=#493 id=493 data-nosnippet>493</a>        shows_root |= as_root;
-<a href=#494 id=494 data-nosnippet>494</a>        shows_subagent |= uses.contains(<span class="kw-2">&amp;</span><span class="string">"delegate"</span>);
+<a href=#494 id=494 data-nosnippet>494</a>        shows_subagent |= uses.contains(<span class="kw-2">&amp;</span><span class="string">"subagent"</span>);
 <a href=#495 id=495 data-nosnippet>495</a>        <span class="kw">for </span>(title, rules) <span class="kw">in </span>blocks {
 <a href=#496 id=496 data-nosnippet>496</a>            <span class="kw">let _ </span>= <span class="macro">writeln!</span>(output, <span class="string">"  {title}:"</span>);
 <a href=#497 id=497 data-nosnippet>497</a>            <span class="kw">for </span>line <span class="kw">in </span>permission_lines(id, <span class="kw-2">&amp;</span>rules) {
