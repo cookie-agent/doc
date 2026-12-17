@@ -3390,7 +3390,7 @@ Read at <code>b339c902e</code>, it needs:</p>
 <tr>
 <td>The latest <code>AGENTS.md</code> and memory records</td>
 <td>Latest of their kind, from the run's start</td>
-<td><strong>Read fresh at each checkpoint</strong> (section 5.2)</td>
+<td><strong>Read fresh at each checkpoint</strong> (section 5.2); since 2026-12-16 memory goes into the summary instead</td>
 </tr>
 <tr>
 <td>Producer admissions not yet consumed</td>
@@ -3447,8 +3447,8 @@ user, 2026-11-06; ACP sessions are the opposite, section 3.4).</p>
 </tr>
 <tr>
 <td>Memory snapshot</td>
-<td>At the checkpoint</td>
-<td>The same as <code>AGENTS.md</code></td>
+<td>Not at all: the summary carries it (the user, 2026-12-16; <a href="../memory/">memory</a> section 7.3)</td>
+<td>Read again at the checkpoint, as <code>AGENTS.md</code> is, by checkpoints written before 2026-12-16</td>
 </tr>
 <tr>
 <td>A skill's body</td>
@@ -3497,7 +3497,8 @@ again to get it back. That is accepted.</p>
   records <code>skill_invocation_noted</code> instead of a body, so a load after compaction would show the
   model nothing.</li>
 <li><strong>The summarizer's prompt changes.</strong> It stops being told to omit loaded skills, and is still
-  told to omit <code>AGENTS.md</code>.</li>
+  told to omit <code>AGENTS.md</code>. Since 2026-12-16 it is no longer told to omit the memory snapshot
+  either.</li>
 <li><strong>What a load granted stays.</strong> A skill's permission overlay and model, in memory by session
   (<code>skills_runtime</code>), survive a refresh point (the user, 2026-11-06), so no approval prompt
   appears mid-task because of compaction.</li>
@@ -3508,10 +3509,17 @@ instructions, and skills blocks, and the plugins' system-prompt hooks. When it d
 prompt in force it is recorded as <code>system_prompt_composed</code>, and the run's later requests carry it
 (section 12). The run's agent otherwise stays as it was admitted: its permissions, models, and
 limits come from the run's frozen policy, which only the next run freezes again.</p>
-<p><strong><code>AGENTS.md</code> and memory</strong> are read as compaction starts, as their size counts in its budgets, and
-held in memory. They are written just before the commit, so a compaction that fails leaves no
-trace. If one cannot be read, the latest record is written again, from <code>state()</code>, so a machine
-that is away does not lose its instructions, as a refresh already does for memory.</p>
+<p><strong><code>AGENTS.md</code></strong> is read as compaction starts, as its size counts in its budgets, and held in
+memory. It is written just before the commit, so a compaction that fails leaves no trace. If it
+cannot be read, the latest record is written again, from <code>state()</code>, so a machine that is away does
+not lose its instructions.</p>
+<p><strong>Memory goes into the summary</strong> (the user, 2026-12-16). A checkpoint takes no memory snapshot:
+the summarizer reads the memory turn as ordinary context, and the commit says so with
+<code>memory_in_summary</code> (client protocol 4.7.0). After it, no snapshot recorded before it reaches the
+model, whether it reads the summary or the provider window, and the first run after it takes a
+snapshot only for one of <a href="../memory/">memory</a> section 7.2's other reasons. A checkpoint written
+before 2026-12-16 recorded a snapshot just before itself, as it does <code>AGENTS.md</code>, and its summary
+was told to leave memory out, so under it the latest snapshot stays before the conversation.</p>
 <p><strong>Existing logs.</strong> A commit gains an optional <code>context_fresh</code>, which is additive. Selection pins
 older records only under a commit without it, so existing logs read as they did, and hold those
 records until their next checkpoint. No format bump is needed.</p>
@@ -5704,7 +5712,9 @@ a review in the golden scenario.</p>
   <code>saw_memories</code> marks what it showed once its record is appended, at a run's admission, a checkpoint's
   commit, and a machine's memories added in place or in <code>attach_machine</code>'s result; the last marks only
   the machine memories it shows, not the user's, agent's, or project's memories its snapshot read
-  (<code>a_compaction_that_records_nothing_leaves_memory_unseen</code>).</li>
+  (<code>a_compaction_that_records_nothing_leaves_memory_unseen</code>). Since 2026-12-16 a checkpoint takes no
+  snapshot at all (section 5.2), so that test is gone; <code>a_compaction_leaves_memory_to_its_summary</code>
+  checks that a compaction marks nothing seen.</li>
 <li><strong>A failed first review's turn goes with what it read.</strong> The turn was kept in memory with the session
   log's cut count, which is the open log's own and starts at zero when a log opens again, and nothing
   forgot it: a revert, then the session leaving memory, let the next review take a turn showing reverted

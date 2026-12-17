@@ -831,216 +831,218 @@
 <a href=#831 id=831 data-nosnippet>831</a>            <span class="comment">// Incoming native runs already loaded their instructions and
 <a href=#832 id=832 data-nosnippet>832</a>            // memory. This handoff has not refreshed them, so keep them.
 <a href=#833 id=833 data-nosnippet>833</a>            </span>context_fresh: incoming_acp,
-<a href=#834 id=834 data-nosnippet>834</a>        };
-<a href=#835 id=835 data-nosnippet>835</a>        <span class="kw">if </span>commit.validate().is_err() {
-<a href=#836 id=836 data-nosnippet>836</a>            <span class="kw">return </span>refuse(
-<a href=#837 id=837 data-nosnippet>837</a>                HandoffFallback::NoAnswer,
-<a href=#838 id=838 data-nosnippet>838</a>                <span class="string">"its summary does not make a checkpoint"</span>,
-<a href=#839 id=839 data-nosnippet>839</a>            );
-<a href=#840 id=840 data-nosnippet>840</a>        }
-<a href=#841 id=841 data-nosnippet>841</a>        <span class="self">self</span>.append(
-<a href=#842 id=842 data-nosnippet>842</a>            session,
-<a href=#843 id=843 data-nosnippet>843</a>            <span class="prelude-val">Some</span>(run),
-<a href=#844 id=844 data-nosnippet>844</a>            event_origin(<span class="string">"engine:handoff"</span>),
-<a href=#845 id=845 data-nosnippet>845</a>            Event::ContextCheckpointCommitted { commit },
-<a href=#846 id=846 data-nosnippet>846</a>        )
-<a href=#847 id=847 data-nosnippet>847</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#848 id=848 data-nosnippet>848</a>        <span class="self">self</span>.cache_expiry_touch(session);
-<a href=#849 id=849 data-nosnippet>849</a>        <span class="kw">let </span>events = <span class="self">self</span>.inner.store.log(session)<span class="question-mark">?</span>.model_context_events()<span class="question-mark">?</span>;
-<a href=#850 id=850 data-nosnippet>850</a>        <span class="prelude-val">Ok</span>(
-<a href=#851 id=851 data-nosnippet>851</a>            latest_seed(<span class="kw-2">&amp;</span>events, checkpoint.saturating_add(<span class="number">1</span>)).ok_or(<span class="prelude-val">Some</span>((
-<a href=#852 id=852 data-nosnippet>852</a>                HandoffFallback::NoAnswer,
-<a href=#853 id=853 data-nosnippet>853</a>                <span class="string">"its summary was not recorded"</span>.to_owned(),
-<a href=#854 id=854 data-nosnippet>854</a>            ))),
-<a href=#855 id=855 data-nosnippet>855</a>        )
-<a href=#856 id=856 data-nosnippet>856</a>    }
-<a href=#857 id=857 data-nosnippet>857</a>
-<a href=#858 id=858 data-nosnippet>858</a>    <span class="doccomment">/// Sends `instruction` to the agent's fork `fork` and takes its final
-<a href=#859 id=859 data-nosnippet>859</a>    /// message: the text of the last agent message of its turn, after any
-<a href=#860 id=860 data-nosnippet>860</a>    /// tool call. Its permission requests are denied and its questions
-<a href=#861 id=861 data-nosnippet>861</a>    /// declined. `Err(Some(why))` when it gives none, `Err(None)` when the
-<a href=#862 id=862 data-nosnippet>862</a>    /// run is cancelled.
-<a href=#863 id=863 data-nosnippet>863</a>    </span><span class="attr">#[allow(clippy::too_many_arguments)]
-<a href=#864 id=864 data-nosnippet>864</a>    </span><span class="kw">async fn </span>ask_fork(
-<a href=#865 id=865 data-nosnippet>865</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#866 id=866 data-nosnippet>866</a>        process: <span class="kw-2">&amp;</span><span class="kw">super</span>::process::AgentProcess,
-<a href=#867 id=867 data-nosnippet>867</a>        fork: <span class="kw-2">&amp;</span>str,
-<a href=#868 id=868 data-nosnippet>868</a>        receiver: <span class="kw-2">&amp;mut </span>tokio::sync::mpsc::UnboundedReceiver&lt;SessionEvent&gt;,
-<a href=#869 id=869 data-nosnippet>869</a>        instruction: <span class="kw-2">&amp;</span>str,
-<a href=#870 id=870 data-nosnippet>870</a>        active: <span class="kw-2">&amp;</span>ActiveRun,
-<a href=#871 id=871 data-nosnippet>871</a>        run: RunId,
-<a href=#872 id=872 data-nosnippet>872</a>        invocation_id: cookie_agent_protocol::InternalAgentInvocationId,
-<a href=#873 id=873 data-nosnippet>873</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;String, <span class="prelude-ty">Option</span>&lt;String&gt;&gt; {
-<a href=#874 id=874 data-nosnippet>874</a>        <span class="kw">let </span>prompt = [wire::text_block(instruction)];
-<a href=#875 id=875 data-nosnippet>875</a>        <span class="kw">let </span>prompt_request = wire::PromptRequest {
-<a href=#876 id=876 data-nosnippet>876</a>            session_id: fork,
-<a href=#877 id=877 data-nosnippet>877</a>            prompt: <span class="kw-2">&amp;</span>prompt,
-<a href=#878 id=878 data-nosnippet>878</a>        };
-<a href=#879 id=879 data-nosnippet>879</a>        <span class="kw">let </span>request = process
-<a href=#880 id=880 data-nosnippet>880</a>            .peer
-<a href=#881 id=881 data-nosnippet>881</a>            .request::&lt;<span class="kw">_</span>, wire::PromptResponse&gt;(wire::method::SESSION_PROMPT, <span class="kw-2">&amp;</span>prompt_request);
-<a href=#882 id=882 data-nosnippet>882</a>        <span class="macro">tokio::pin!</span>(request);
-<a href=#883 id=883 data-nosnippet>883</a>        <span class="kw">let </span>deadline = tokio::time::sleep(AGENT_SUMMARY_TIMEOUT);
-<a href=#884 id=884 data-nosnippet>884</a>        <span class="macro">tokio::pin!</span>(deadline);
-<a href=#885 id=885 data-nosnippet>885</a>        <span class="kw">let </span>cancel = || <span class="kw">async </span>{
-<a href=#886 id=886 data-nosnippet>886</a>            <span class="kw">let _ </span>= process
-<a href=#887 id=887 data-nosnippet>887</a>                .peer
-<a href=#888 id=888 data-nosnippet>888</a>                .notify(
-<a href=#889 id=889 data-nosnippet>889</a>                    wire::method::SESSION_CANCEL,
-<a href=#890 id=890 data-nosnippet>890</a>                    <span class="kw-2">&amp;</span>wire::SessionRef { session_id: fork },
-<a href=#891 id=891 data-nosnippet>891</a>                )
-<a href=#892 id=892 data-nosnippet>892</a>                .<span class="kw">await</span>;
-<a href=#893 id=893 data-nosnippet>893</a>        };
-<a href=#894 id=894 data-nosnippet>894</a>        <span class="kw">let </span><span class="kw-2">mut </span>answered = <span class="bool-val">false</span>;
-<a href=#895 id=895 data-nosnippet>895</a>        <span class="kw">let </span><span class="kw-2">mut </span>awaiting = std::collections::HashSet::new();
-<a href=#896 id=896 data-nosnippet>896</a>        <span class="kw">let </span><span class="kw-2">mut </span>echoed = std::collections::HashSet::new();
-<a href=#897 id=897 data-nosnippet>897</a>        <span class="kw">let </span><span class="kw-2">mut </span>streamed = std::collections::HashSet::new();
-<a href=#898 id=898 data-nosnippet>898</a>        <span class="comment">// The `idle` that ended the work: its stop reason and error.
-<a href=#899 id=899 data-nosnippet>899</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>idle: <span class="prelude-ty">Option</span>&lt;(<span class="prelude-ty">Option</span>&lt;String&gt;, <span class="prelude-ty">Option</span>&lt;String&gt;)&gt; = <span class="prelude-val">None</span>;
-<a href=#900 id=900 data-nosnippet>900</a>        <span class="kw">let </span><span class="kw-2">mut </span>message: <span class="prelude-ty">Option</span>&lt;String&gt; = <span class="prelude-val">None</span>;
-<a href=#901 id=901 data-nosnippet>901</a>        <span class="kw">let </span><span class="kw-2">mut </span>text = String::new();
-<a href=#902 id=902 data-nosnippet>902</a>        <span class="kw">loop </span>{
-<a href=#903 id=903 data-nosnippet>903</a>            <span class="kw">if </span>answered &amp;&amp; awaiting.is_empty() &amp;&amp; idle.is_some() {
-<a href=#904 id=904 data-nosnippet>904</a>                <span class="kw">break</span>;
-<a href=#905 id=905 data-nosnippet>905</a>            }
-<a href=#906 id=906 data-nosnippet>906</a>            <span class="macro">tokio::select!</span> {
-<a href=#907 id=907 data-nosnippet>907</a>                biased;
-<a href=#908 id=908 data-nosnippet>908</a>                () = active.cancellation.cancelled() =&gt; {
-<a href=#909 id=909 data-nosnippet>909</a>                    cancel().<span class="kw">await</span>;
-<a href=#910 id=910 data-nosnippet>910</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">None</span>);
-<a href=#911 id=911 data-nosnippet>911</a>                }
-<a href=#912 id=912 data-nosnippet>912</a>                () = <span class="kw-2">&amp;mut </span>deadline =&gt; {
-<a href=#913 id=913 data-nosnippet>913</a>                    cancel().<span class="kw">await</span>;
-<a href=#914 id=914 data-nosnippet>914</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="macro">format!</span>(
-<a href=#915 id=915 data-nosnippet>915</a>                        <span class="string">"it did not answer within {} minutes"</span>,
-<a href=#916 id=916 data-nosnippet>916</a>                        AGENT_SUMMARY_TIMEOUT.as_secs() / <span class="number">60
-<a href=#917 id=917 data-nosnippet>917</a>                    </span>)));
-<a href=#918 id=918 data-nosnippet>918</a>                }
-<a href=#919 id=919 data-nosnippet>919</a>                () = process.exited.cancelled() =&gt; {
-<a href=#920 id=920 data-nosnippet>920</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(process
-<a href=#921 id=921 data-nosnippet>921</a>                        .exit_reason()
-<a href=#922 id=922 data-nosnippet>922</a>                        .unwrap_or_else(|| <span class="string">"the agent's process ended"</span>.to_owned())));
-<a href=#923 id=923 data-nosnippet>923</a>                }
-<a href=#924 id=924 data-nosnippet>924</a>                answer = <span class="kw-2">&amp;mut </span>request, <span class="kw">if </span>!answered =&gt; <span class="kw">match </span>answer {
-<a href=#925 id=925 data-nosnippet>925</a>                    <span class="prelude-val">Ok</span>(response) =&gt; {
-<a href=#926 id=926 data-nosnippet>926</a>                        answered = <span class="bool-val">true</span>;
-<a href=#927 id=927 data-nosnippet>927</a>                        <span class="kw">if </span>!echoed.contains(<span class="kw-2">&amp;</span>response.message_id) {
-<a href=#928 id=928 data-nosnippet>928</a>                            awaiting.insert(response.message_id);
-<a href=#929 id=929 data-nosnippet>929</a>                        }
-<a href=#930 id=930 data-nosnippet>930</a>                    }
-<a href=#931 id=931 data-nosnippet>931</a>                    <span class="prelude-val">Err</span>(error) =&gt; {
-<a href=#932 id=932 data-nosnippet>932</a>                        <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(process
-<a href=#933 id=933 data-nosnippet>933</a>                            .exit_reason()
-<a href=#934 id=934 data-nosnippet>934</a>                            .unwrap_or_else(|| <span class="kw">super</span>::process::agent_error_message(<span class="kw-2">&amp;</span>error))));
-<a href=#935 id=935 data-nosnippet>935</a>                    }
-<a href=#936 id=936 data-nosnippet>936</a>                },
-<a href=#937 id=937 data-nosnippet>937</a>                event = receiver.recv() =&gt; <span class="kw">match </span>event {
-<a href=#938 id=938 data-nosnippet>938</a>                    <span class="prelude-val">None </span>=&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="string">"the agent's process ended"</span>.to_owned())),
-<a href=#939 id=939 data-nosnippet>939</a>                    <span class="prelude-val">Some</span>(SessionEvent::Update(update)) =&gt; {
-<a href=#940 id=940 data-nosnippet>940</a>                        <span class="kw">let </span>id = update
-<a href=#941 id=941 data-nosnippet>941</a>                            .get(<span class="string">"messageId"</span>)
-<a href=#942 id=942 data-nosnippet>942</a>                            .and_then(Value::as_str)
-<a href=#943 id=943 data-nosnippet>943</a>                            .map(str::to_owned);
-<a href=#944 id=944 data-nosnippet>944</a>                        <span class="kw">match </span>update.get(<span class="string">"sessionUpdate"</span>).and_then(Value::as_str) {
-<a href=#945 id=945 data-nosnippet>945</a>                            <span class="prelude-val">Some</span>(<span class="string">"agent_message_chunk"</span>) =&gt; {
-<a href=#946 id=946 data-nosnippet>946</a>                                <span class="kw">let </span>chunk = update
-<a href=#947 id=947 data-nosnippet>947</a>                                    .get(<span class="string">"content"</span>)
-<a href=#948 id=948 data-nosnippet>948</a>                                    .map(wire::content_text)
-<a href=#949 id=949 data-nosnippet>949</a>                                    .unwrap_or_default();
-<a href=#950 id=950 data-nosnippet>950</a>                                <span class="kw">if </span>id.is_some() &amp;&amp; id != message {
-<a href=#951 id=951 data-nosnippet>951</a>                                    text.clear();
-<a href=#952 id=952 data-nosnippet>952</a>                                    message.clone_from(<span class="kw-2">&amp;</span>id);
-<a href=#953 id=953 data-nosnippet>953</a>                                }
-<a href=#954 id=954 data-nosnippet>954</a>                                <span class="kw">if let </span><span class="prelude-val">Some</span>(id) = id {
-<a href=#955 id=955 data-nosnippet>955</a>                                    streamed.insert(id);
-<a href=#956 id=956 data-nosnippet>956</a>                                }
-<a href=#957 id=957 data-nosnippet>957</a>                                <span class="kw">if </span>!chunk.is_empty() {
-<a href=#958 id=958 data-nosnippet>958</a>                                    <span class="self">self</span>.publish_transient(
-<a href=#959 id=959 data-nosnippet>959</a>                                        active.session,
-<a href=#960 id=960 data-nosnippet>960</a>                                        run,
-<a href=#961 id=961 data-nosnippet>961</a>                                        Event::InternalAgentTextDelta {
-<a href=#962 id=962 data-nosnippet>962</a>                                            invocation_id,
-<a href=#963 id=963 data-nosnippet>963</a>                                            text: chunk.clone(),
-<a href=#964 id=964 data-nosnippet>964</a>                                        },
-<a href=#965 id=965 data-nosnippet>965</a>                                    );
-<a href=#966 id=966 data-nosnippet>966</a>                                }
-<a href=#967 id=967 data-nosnippet>967</a>                                text.push_str(<span class="kw-2">&amp;</span>chunk);
-<a href=#968 id=968 data-nosnippet>968</a>                            }
-<a href=#969 id=969 data-nosnippet>969</a>                            <span class="prelude-val">Some</span>(<span class="string">"agent_message"</span>)
-<a href=#970 id=970 data-nosnippet>970</a>                                <span class="kw">if </span>!id.as_ref().is_some_and(|id| streamed.contains(id)) =&gt;
-<a href=#971 id=971 data-nosnippet>971</a>                            {
-<a href=#972 id=972 data-nosnippet>972</a>                                text = update
-<a href=#973 id=973 data-nosnippet>973</a>                                    .get(<span class="string">"content"</span>)
-<a href=#974 id=974 data-nosnippet>974</a>                                    .and_then(Value::as_array)
-<a href=#975 id=975 data-nosnippet>975</a>                                    .map(|blocks| {
-<a href=#976 id=976 data-nosnippet>976</a>                                        blocks.iter().map(wire::content_text).collect::&lt;String&gt;()
-<a href=#977 id=977 data-nosnippet>977</a>                                    })
-<a href=#978 id=978 data-nosnippet>978</a>                                    .unwrap_or_default();
-<a href=#979 id=979 data-nosnippet>979</a>                                message = id;
-<a href=#980 id=980 data-nosnippet>980</a>                            }
-<a href=#981 id=981 data-nosnippet>981</a>                            <span class="comment">// What it says before a tool call is not its answer.
-<a href=#982 id=982 data-nosnippet>982</a>                            </span><span class="prelude-val">Some</span>(<span class="string">"tool_call"</span>) =&gt; {
-<a href=#983 id=983 data-nosnippet>983</a>                                text.clear();
-<a href=#984 id=984 data-nosnippet>984</a>                                message = <span class="prelude-val">None</span>;
-<a href=#985 id=985 data-nosnippet>985</a>                            }
-<a href=#986 id=986 data-nosnippet>986</a>                            <span class="prelude-val">Some</span>(<span class="string">"user_message" </span>| <span class="string">"user_message_chunk"</span>) =&gt; {
-<a href=#987 id=987 data-nosnippet>987</a>                                <span class="kw">if let </span><span class="prelude-val">Some</span>(id) = id {
-<a href=#988 id=988 data-nosnippet>988</a>                                    awaiting.remove(<span class="kw-2">&amp;</span>id);
-<a href=#989 id=989 data-nosnippet>989</a>                                    echoed.insert(id);
-<a href=#990 id=990 data-nosnippet>990</a>                                }
-<a href=#991 id=991 data-nosnippet>991</a>                                idle = <span class="prelude-val">None</span>;
-<a href=#992 id=992 data-nosnippet>992</a>                            }
-<a href=#993 id=993 data-nosnippet>993</a>                            <span class="prelude-val">Some</span>(<span class="string">"state_update"</span>) =&gt; <span class="kw">match </span>update.get(<span class="string">"state"</span>).and_then(Value::as_str) {
-<a href=#994 id=994 data-nosnippet>994</a>                                <span class="prelude-val">Some</span>(<span class="string">"idle"</span>) =&gt; {
-<a href=#995 id=995 data-nosnippet>995</a>                                    idle = <span class="prelude-val">Some</span>((
-<a href=#996 id=996 data-nosnippet>996</a>                                        update
-<a href=#997 id=997 data-nosnippet>997</a>                                            .get(<span class="string">"stopReason"</span>)
-<a href=#998 id=998 data-nosnippet>998</a>                                            .and_then(Value::as_str)
-<a href=#999 id=999 data-nosnippet>999</a>                                            .map(str::to_owned),
-<a href=#1000 id=1000 data-nosnippet>1000</a>                                        update
-<a href=#1001 id=1001 data-nosnippet>1001</a>                                            .get(<span class="string">"error"</span>)
-<a href=#1002 id=1002 data-nosnippet>1002</a>                                            .map(|error| {
-<a href=#1003 id=1003 data-nosnippet>1003</a>                                                error
-<a href=#1004 id=1004 data-nosnippet>1004</a>                                                    .get(<span class="string">"message"</span>)
-<a href=#1005 id=1005 data-nosnippet>1005</a>                                                    .and_then(Value::as_str)
-<a href=#1006 id=1006 data-nosnippet>1006</a>                                                    .map_or_else(|| error.to_string(), str::to_owned)
-<a href=#1007 id=1007 data-nosnippet>1007</a>                                            }),
-<a href=#1008 id=1008 data-nosnippet>1008</a>                                    ));
-<a href=#1009 id=1009 data-nosnippet>1009</a>                                }
-<a href=#1010 id=1010 data-nosnippet>1010</a>                                <span class="prelude-val">Some</span>(<span class="string">"running" </span>| <span class="string">"requires_action"</span>) =&gt; idle = <span class="prelude-val">None</span>,
-<a href=#1011 id=1011 data-nosnippet>1011</a>                                <span class="kw">_ </span>=&gt; {}
-<a href=#1012 id=1012 data-nosnippet>1012</a>                            },
-<a href=#1013 id=1013 data-nosnippet>1013</a>                            <span class="kw">_ </span>=&gt; {}
-<a href=#1014 id=1014 data-nosnippet>1014</a>                        }
-<a href=#1015 id=1015 data-nosnippet>1015</a>                    }
-<a href=#1016 id=1016 data-nosnippet>1016</a>                    <span class="prelude-val">Some</span>(SessionEvent::Permission(request, incoming)) =&gt; {
-<a href=#1017 id=1017 data-nosnippet>1017</a>                        <span class="kw">let </span>reject = request
-<a href=#1018 id=1018 data-nosnippet>1018</a>                            .options
-<a href=#1019 id=1019 data-nosnippet>1019</a>                            .iter()
-<a href=#1020 id=1020 data-nosnippet>1020</a>                            .find(|option| option.kind.starts_with(<span class="string">"reject"</span>))
-<a href=#1021 id=1021 data-nosnippet>1021</a>                            .map(|option| option.option_id.clone());
-<a href=#1022 id=1022 data-nosnippet>1022</a>                        <span class="kw">let _ </span>= incoming
-<a href=#1023 id=1023 data-nosnippet>1023</a>                            .respond(<span class="kw-2">&amp;</span>wire::permission_outcome(reject.as_deref()))
-<a href=#1024 id=1024 data-nosnippet>1024</a>                            .<span class="kw">await</span>;
-<a href=#1025 id=1025 data-nosnippet>1025</a>                    }
-<a href=#1026 id=1026 data-nosnippet>1026</a>                    <span class="prelude-val">Some</span>(SessionEvent::BridgeCall { reply, .. }) =&gt; {
-<a href=#1027 id=1027 data-nosnippet>1027</a>                        <span class="kw">let _ </span>= reply.send(<span class="kw">super</span>::runner::bridge_refusal());
-<a href=#1028 id=1028 data-nosnippet>1028</a>                    }
-<a href=#1029 id=1029 data-nosnippet>1029</a>                    <span class="prelude-val">Some</span>(SessionEvent::Elicitation(<span class="kw">_</span>, incoming)) =&gt; {
-<a href=#1030 id=1030 data-nosnippet>1030</a>                        <span class="kw">super</span>::elicitation::cancel(incoming);
-<a href=#1031 id=1031 data-nosnippet>1031</a>                    }
-<a href=#1032 id=1032 data-nosnippet>1032</a>                },
-<a href=#1033 id=1033 data-nosnippet>1033</a>            }
-<a href=#1034 id=1034 data-nosnippet>1034</a>        }
-<a href=#1035 id=1035 data-nosnippet>1035</a>        <span class="kw">match </span>idle.and_then(|(stop, error)| <span class="kw">match </span>stop.as_deref() {
-<a href=#1036 id=1036 data-nosnippet>1036</a>            <span class="prelude-val">None </span>| <span class="prelude-val">Some</span>(<span class="string">"end_turn"</span>) =&gt; <span class="prelude-val">None</span>,
-<a href=#1037 id=1037 data-nosnippet>1037</a>            <span class="prelude-val">Some</span>(<span class="string">"error"</span>) =&gt; <span class="prelude-val">Some</span>(error.unwrap_or_else(|| <span class="string">"its turn failed"</span>.to_owned())),
-<a href=#1038 id=1038 data-nosnippet>1038</a>            <span class="prelude-val">Some</span>(other) =&gt; <span class="prelude-val">Some</span>(<span class="macro">format!</span>(<span class="string">"its turn ended as `{other}`"</span>)),
-<a href=#1039 id=1039 data-nosnippet>1039</a>        }) {
-<a href=#1040 id=1040 data-nosnippet>1040</a>            <span class="prelude-val">Some</span>(why) =&gt; <span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(why)),
-<a href=#1041 id=1041 data-nosnippet>1041</a>            <span class="prelude-val">None </span><span class="kw">if </span>text.trim().is_empty() =&gt; <span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="string">"it answered with no text"</span>.to_owned())),
-<a href=#1042 id=1042 data-nosnippet>1042</a>            <span class="prelude-val">None </span>=&gt; <span class="prelude-val">Ok</span>(text),
-<a href=#1043 id=1043 data-nosnippet>1043</a>        }
-<a href=#1044 id=1044 data-nosnippet>1044</a>    }
-<a href=#1045 id=1045 data-nosnippet>1045</a>}
+<a href=#834 id=834 data-nosnippet>834</a>            <span class="comment">// The agent summarized a context that held no memory of cookie's.
+<a href=#835 id=835 data-nosnippet>835</a>            </span>memory_in_summary: <span class="bool-val">false</span>,
+<a href=#836 id=836 data-nosnippet>836</a>        };
+<a href=#837 id=837 data-nosnippet>837</a>        <span class="kw">if </span>commit.validate().is_err() {
+<a href=#838 id=838 data-nosnippet>838</a>            <span class="kw">return </span>refuse(
+<a href=#839 id=839 data-nosnippet>839</a>                HandoffFallback::NoAnswer,
+<a href=#840 id=840 data-nosnippet>840</a>                <span class="string">"its summary does not make a checkpoint"</span>,
+<a href=#841 id=841 data-nosnippet>841</a>            );
+<a href=#842 id=842 data-nosnippet>842</a>        }
+<a href=#843 id=843 data-nosnippet>843</a>        <span class="self">self</span>.append(
+<a href=#844 id=844 data-nosnippet>844</a>            session,
+<a href=#845 id=845 data-nosnippet>845</a>            <span class="prelude-val">Some</span>(run),
+<a href=#846 id=846 data-nosnippet>846</a>            event_origin(<span class="string">"engine:handoff"</span>),
+<a href=#847 id=847 data-nosnippet>847</a>            Event::ContextCheckpointCommitted { commit },
+<a href=#848 id=848 data-nosnippet>848</a>        )
+<a href=#849 id=849 data-nosnippet>849</a>        .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#850 id=850 data-nosnippet>850</a>        <span class="self">self</span>.cache_expiry_touch(session);
+<a href=#851 id=851 data-nosnippet>851</a>        <span class="kw">let </span>events = <span class="self">self</span>.inner.store.log(session)<span class="question-mark">?</span>.model_context_events()<span class="question-mark">?</span>;
+<a href=#852 id=852 data-nosnippet>852</a>        <span class="prelude-val">Ok</span>(
+<a href=#853 id=853 data-nosnippet>853</a>            latest_seed(<span class="kw-2">&amp;</span>events, checkpoint.saturating_add(<span class="number">1</span>)).ok_or(<span class="prelude-val">Some</span>((
+<a href=#854 id=854 data-nosnippet>854</a>                HandoffFallback::NoAnswer,
+<a href=#855 id=855 data-nosnippet>855</a>                <span class="string">"its summary was not recorded"</span>.to_owned(),
+<a href=#856 id=856 data-nosnippet>856</a>            ))),
+<a href=#857 id=857 data-nosnippet>857</a>        )
+<a href=#858 id=858 data-nosnippet>858</a>    }
+<a href=#859 id=859 data-nosnippet>859</a>
+<a href=#860 id=860 data-nosnippet>860</a>    <span class="doccomment">/// Sends `instruction` to the agent's fork `fork` and takes its final
+<a href=#861 id=861 data-nosnippet>861</a>    /// message: the text of the last agent message of its turn, after any
+<a href=#862 id=862 data-nosnippet>862</a>    /// tool call. Its permission requests are denied and its questions
+<a href=#863 id=863 data-nosnippet>863</a>    /// declined. `Err(Some(why))` when it gives none, `Err(None)` when the
+<a href=#864 id=864 data-nosnippet>864</a>    /// run is cancelled.
+<a href=#865 id=865 data-nosnippet>865</a>    </span><span class="attr">#[allow(clippy::too_many_arguments)]
+<a href=#866 id=866 data-nosnippet>866</a>    </span><span class="kw">async fn </span>ask_fork(
+<a href=#867 id=867 data-nosnippet>867</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#868 id=868 data-nosnippet>868</a>        process: <span class="kw-2">&amp;</span><span class="kw">super</span>::process::AgentProcess,
+<a href=#869 id=869 data-nosnippet>869</a>        fork: <span class="kw-2">&amp;</span>str,
+<a href=#870 id=870 data-nosnippet>870</a>        receiver: <span class="kw-2">&amp;mut </span>tokio::sync::mpsc::UnboundedReceiver&lt;SessionEvent&gt;,
+<a href=#871 id=871 data-nosnippet>871</a>        instruction: <span class="kw-2">&amp;</span>str,
+<a href=#872 id=872 data-nosnippet>872</a>        active: <span class="kw-2">&amp;</span>ActiveRun,
+<a href=#873 id=873 data-nosnippet>873</a>        run: RunId,
+<a href=#874 id=874 data-nosnippet>874</a>        invocation_id: cookie_agent_protocol::InternalAgentInvocationId,
+<a href=#875 id=875 data-nosnippet>875</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;String, <span class="prelude-ty">Option</span>&lt;String&gt;&gt; {
+<a href=#876 id=876 data-nosnippet>876</a>        <span class="kw">let </span>prompt = [wire::text_block(instruction)];
+<a href=#877 id=877 data-nosnippet>877</a>        <span class="kw">let </span>prompt_request = wire::PromptRequest {
+<a href=#878 id=878 data-nosnippet>878</a>            session_id: fork,
+<a href=#879 id=879 data-nosnippet>879</a>            prompt: <span class="kw-2">&amp;</span>prompt,
+<a href=#880 id=880 data-nosnippet>880</a>        };
+<a href=#881 id=881 data-nosnippet>881</a>        <span class="kw">let </span>request = process
+<a href=#882 id=882 data-nosnippet>882</a>            .peer
+<a href=#883 id=883 data-nosnippet>883</a>            .request::&lt;<span class="kw">_</span>, wire::PromptResponse&gt;(wire::method::SESSION_PROMPT, <span class="kw-2">&amp;</span>prompt_request);
+<a href=#884 id=884 data-nosnippet>884</a>        <span class="macro">tokio::pin!</span>(request);
+<a href=#885 id=885 data-nosnippet>885</a>        <span class="kw">let </span>deadline = tokio::time::sleep(AGENT_SUMMARY_TIMEOUT);
+<a href=#886 id=886 data-nosnippet>886</a>        <span class="macro">tokio::pin!</span>(deadline);
+<a href=#887 id=887 data-nosnippet>887</a>        <span class="kw">let </span>cancel = || <span class="kw">async </span>{
+<a href=#888 id=888 data-nosnippet>888</a>            <span class="kw">let _ </span>= process
+<a href=#889 id=889 data-nosnippet>889</a>                .peer
+<a href=#890 id=890 data-nosnippet>890</a>                .notify(
+<a href=#891 id=891 data-nosnippet>891</a>                    wire::method::SESSION_CANCEL,
+<a href=#892 id=892 data-nosnippet>892</a>                    <span class="kw-2">&amp;</span>wire::SessionRef { session_id: fork },
+<a href=#893 id=893 data-nosnippet>893</a>                )
+<a href=#894 id=894 data-nosnippet>894</a>                .<span class="kw">await</span>;
+<a href=#895 id=895 data-nosnippet>895</a>        };
+<a href=#896 id=896 data-nosnippet>896</a>        <span class="kw">let </span><span class="kw-2">mut </span>answered = <span class="bool-val">false</span>;
+<a href=#897 id=897 data-nosnippet>897</a>        <span class="kw">let </span><span class="kw-2">mut </span>awaiting = std::collections::HashSet::new();
+<a href=#898 id=898 data-nosnippet>898</a>        <span class="kw">let </span><span class="kw-2">mut </span>echoed = std::collections::HashSet::new();
+<a href=#899 id=899 data-nosnippet>899</a>        <span class="kw">let </span><span class="kw-2">mut </span>streamed = std::collections::HashSet::new();
+<a href=#900 id=900 data-nosnippet>900</a>        <span class="comment">// The `idle` that ended the work: its stop reason and error.
+<a href=#901 id=901 data-nosnippet>901</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>idle: <span class="prelude-ty">Option</span>&lt;(<span class="prelude-ty">Option</span>&lt;String&gt;, <span class="prelude-ty">Option</span>&lt;String&gt;)&gt; = <span class="prelude-val">None</span>;
+<a href=#902 id=902 data-nosnippet>902</a>        <span class="kw">let </span><span class="kw-2">mut </span>message: <span class="prelude-ty">Option</span>&lt;String&gt; = <span class="prelude-val">None</span>;
+<a href=#903 id=903 data-nosnippet>903</a>        <span class="kw">let </span><span class="kw-2">mut </span>text = String::new();
+<a href=#904 id=904 data-nosnippet>904</a>        <span class="kw">loop </span>{
+<a href=#905 id=905 data-nosnippet>905</a>            <span class="kw">if </span>answered &amp;&amp; awaiting.is_empty() &amp;&amp; idle.is_some() {
+<a href=#906 id=906 data-nosnippet>906</a>                <span class="kw">break</span>;
+<a href=#907 id=907 data-nosnippet>907</a>            }
+<a href=#908 id=908 data-nosnippet>908</a>            <span class="macro">tokio::select!</span> {
+<a href=#909 id=909 data-nosnippet>909</a>                biased;
+<a href=#910 id=910 data-nosnippet>910</a>                () = active.cancellation.cancelled() =&gt; {
+<a href=#911 id=911 data-nosnippet>911</a>                    cancel().<span class="kw">await</span>;
+<a href=#912 id=912 data-nosnippet>912</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">None</span>);
+<a href=#913 id=913 data-nosnippet>913</a>                }
+<a href=#914 id=914 data-nosnippet>914</a>                () = <span class="kw-2">&amp;mut </span>deadline =&gt; {
+<a href=#915 id=915 data-nosnippet>915</a>                    cancel().<span class="kw">await</span>;
+<a href=#916 id=916 data-nosnippet>916</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="macro">format!</span>(
+<a href=#917 id=917 data-nosnippet>917</a>                        <span class="string">"it did not answer within {} minutes"</span>,
+<a href=#918 id=918 data-nosnippet>918</a>                        AGENT_SUMMARY_TIMEOUT.as_secs() / <span class="number">60
+<a href=#919 id=919 data-nosnippet>919</a>                    </span>)));
+<a href=#920 id=920 data-nosnippet>920</a>                }
+<a href=#921 id=921 data-nosnippet>921</a>                () = process.exited.cancelled() =&gt; {
+<a href=#922 id=922 data-nosnippet>922</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(process
+<a href=#923 id=923 data-nosnippet>923</a>                        .exit_reason()
+<a href=#924 id=924 data-nosnippet>924</a>                        .unwrap_or_else(|| <span class="string">"the agent's process ended"</span>.to_owned())));
+<a href=#925 id=925 data-nosnippet>925</a>                }
+<a href=#926 id=926 data-nosnippet>926</a>                answer = <span class="kw-2">&amp;mut </span>request, <span class="kw">if </span>!answered =&gt; <span class="kw">match </span>answer {
+<a href=#927 id=927 data-nosnippet>927</a>                    <span class="prelude-val">Ok</span>(response) =&gt; {
+<a href=#928 id=928 data-nosnippet>928</a>                        answered = <span class="bool-val">true</span>;
+<a href=#929 id=929 data-nosnippet>929</a>                        <span class="kw">if </span>!echoed.contains(<span class="kw-2">&amp;</span>response.message_id) {
+<a href=#930 id=930 data-nosnippet>930</a>                            awaiting.insert(response.message_id);
+<a href=#931 id=931 data-nosnippet>931</a>                        }
+<a href=#932 id=932 data-nosnippet>932</a>                    }
+<a href=#933 id=933 data-nosnippet>933</a>                    <span class="prelude-val">Err</span>(error) =&gt; {
+<a href=#934 id=934 data-nosnippet>934</a>                        <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(process
+<a href=#935 id=935 data-nosnippet>935</a>                            .exit_reason()
+<a href=#936 id=936 data-nosnippet>936</a>                            .unwrap_or_else(|| <span class="kw">super</span>::process::agent_error_message(<span class="kw-2">&amp;</span>error))));
+<a href=#937 id=937 data-nosnippet>937</a>                    }
+<a href=#938 id=938 data-nosnippet>938</a>                },
+<a href=#939 id=939 data-nosnippet>939</a>                event = receiver.recv() =&gt; <span class="kw">match </span>event {
+<a href=#940 id=940 data-nosnippet>940</a>                    <span class="prelude-val">None </span>=&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="string">"the agent's process ended"</span>.to_owned())),
+<a href=#941 id=941 data-nosnippet>941</a>                    <span class="prelude-val">Some</span>(SessionEvent::Update(update)) =&gt; {
+<a href=#942 id=942 data-nosnippet>942</a>                        <span class="kw">let </span>id = update
+<a href=#943 id=943 data-nosnippet>943</a>                            .get(<span class="string">"messageId"</span>)
+<a href=#944 id=944 data-nosnippet>944</a>                            .and_then(Value::as_str)
+<a href=#945 id=945 data-nosnippet>945</a>                            .map(str::to_owned);
+<a href=#946 id=946 data-nosnippet>946</a>                        <span class="kw">match </span>update.get(<span class="string">"sessionUpdate"</span>).and_then(Value::as_str) {
+<a href=#947 id=947 data-nosnippet>947</a>                            <span class="prelude-val">Some</span>(<span class="string">"agent_message_chunk"</span>) =&gt; {
+<a href=#948 id=948 data-nosnippet>948</a>                                <span class="kw">let </span>chunk = update
+<a href=#949 id=949 data-nosnippet>949</a>                                    .get(<span class="string">"content"</span>)
+<a href=#950 id=950 data-nosnippet>950</a>                                    .map(wire::content_text)
+<a href=#951 id=951 data-nosnippet>951</a>                                    .unwrap_or_default();
+<a href=#952 id=952 data-nosnippet>952</a>                                <span class="kw">if </span>id.is_some() &amp;&amp; id != message {
+<a href=#953 id=953 data-nosnippet>953</a>                                    text.clear();
+<a href=#954 id=954 data-nosnippet>954</a>                                    message.clone_from(<span class="kw-2">&amp;</span>id);
+<a href=#955 id=955 data-nosnippet>955</a>                                }
+<a href=#956 id=956 data-nosnippet>956</a>                                <span class="kw">if let </span><span class="prelude-val">Some</span>(id) = id {
+<a href=#957 id=957 data-nosnippet>957</a>                                    streamed.insert(id);
+<a href=#958 id=958 data-nosnippet>958</a>                                }
+<a href=#959 id=959 data-nosnippet>959</a>                                <span class="kw">if </span>!chunk.is_empty() {
+<a href=#960 id=960 data-nosnippet>960</a>                                    <span class="self">self</span>.publish_transient(
+<a href=#961 id=961 data-nosnippet>961</a>                                        active.session,
+<a href=#962 id=962 data-nosnippet>962</a>                                        run,
+<a href=#963 id=963 data-nosnippet>963</a>                                        Event::InternalAgentTextDelta {
+<a href=#964 id=964 data-nosnippet>964</a>                                            invocation_id,
+<a href=#965 id=965 data-nosnippet>965</a>                                            text: chunk.clone(),
+<a href=#966 id=966 data-nosnippet>966</a>                                        },
+<a href=#967 id=967 data-nosnippet>967</a>                                    );
+<a href=#968 id=968 data-nosnippet>968</a>                                }
+<a href=#969 id=969 data-nosnippet>969</a>                                text.push_str(<span class="kw-2">&amp;</span>chunk);
+<a href=#970 id=970 data-nosnippet>970</a>                            }
+<a href=#971 id=971 data-nosnippet>971</a>                            <span class="prelude-val">Some</span>(<span class="string">"agent_message"</span>)
+<a href=#972 id=972 data-nosnippet>972</a>                                <span class="kw">if </span>!id.as_ref().is_some_and(|id| streamed.contains(id)) =&gt;
+<a href=#973 id=973 data-nosnippet>973</a>                            {
+<a href=#974 id=974 data-nosnippet>974</a>                                text = update
+<a href=#975 id=975 data-nosnippet>975</a>                                    .get(<span class="string">"content"</span>)
+<a href=#976 id=976 data-nosnippet>976</a>                                    .and_then(Value::as_array)
+<a href=#977 id=977 data-nosnippet>977</a>                                    .map(|blocks| {
+<a href=#978 id=978 data-nosnippet>978</a>                                        blocks.iter().map(wire::content_text).collect::&lt;String&gt;()
+<a href=#979 id=979 data-nosnippet>979</a>                                    })
+<a href=#980 id=980 data-nosnippet>980</a>                                    .unwrap_or_default();
+<a href=#981 id=981 data-nosnippet>981</a>                                message = id;
+<a href=#982 id=982 data-nosnippet>982</a>                            }
+<a href=#983 id=983 data-nosnippet>983</a>                            <span class="comment">// What it says before a tool call is not its answer.
+<a href=#984 id=984 data-nosnippet>984</a>                            </span><span class="prelude-val">Some</span>(<span class="string">"tool_call"</span>) =&gt; {
+<a href=#985 id=985 data-nosnippet>985</a>                                text.clear();
+<a href=#986 id=986 data-nosnippet>986</a>                                message = <span class="prelude-val">None</span>;
+<a href=#987 id=987 data-nosnippet>987</a>                            }
+<a href=#988 id=988 data-nosnippet>988</a>                            <span class="prelude-val">Some</span>(<span class="string">"user_message" </span>| <span class="string">"user_message_chunk"</span>) =&gt; {
+<a href=#989 id=989 data-nosnippet>989</a>                                <span class="kw">if let </span><span class="prelude-val">Some</span>(id) = id {
+<a href=#990 id=990 data-nosnippet>990</a>                                    awaiting.remove(<span class="kw-2">&amp;</span>id);
+<a href=#991 id=991 data-nosnippet>991</a>                                    echoed.insert(id);
+<a href=#992 id=992 data-nosnippet>992</a>                                }
+<a href=#993 id=993 data-nosnippet>993</a>                                idle = <span class="prelude-val">None</span>;
+<a href=#994 id=994 data-nosnippet>994</a>                            }
+<a href=#995 id=995 data-nosnippet>995</a>                            <span class="prelude-val">Some</span>(<span class="string">"state_update"</span>) =&gt; <span class="kw">match </span>update.get(<span class="string">"state"</span>).and_then(Value::as_str) {
+<a href=#996 id=996 data-nosnippet>996</a>                                <span class="prelude-val">Some</span>(<span class="string">"idle"</span>) =&gt; {
+<a href=#997 id=997 data-nosnippet>997</a>                                    idle = <span class="prelude-val">Some</span>((
+<a href=#998 id=998 data-nosnippet>998</a>                                        update
+<a href=#999 id=999 data-nosnippet>999</a>                                            .get(<span class="string">"stopReason"</span>)
+<a href=#1000 id=1000 data-nosnippet>1000</a>                                            .and_then(Value::as_str)
+<a href=#1001 id=1001 data-nosnippet>1001</a>                                            .map(str::to_owned),
+<a href=#1002 id=1002 data-nosnippet>1002</a>                                        update
+<a href=#1003 id=1003 data-nosnippet>1003</a>                                            .get(<span class="string">"error"</span>)
+<a href=#1004 id=1004 data-nosnippet>1004</a>                                            .map(|error| {
+<a href=#1005 id=1005 data-nosnippet>1005</a>                                                error
+<a href=#1006 id=1006 data-nosnippet>1006</a>                                                    .get(<span class="string">"message"</span>)
+<a href=#1007 id=1007 data-nosnippet>1007</a>                                                    .and_then(Value::as_str)
+<a href=#1008 id=1008 data-nosnippet>1008</a>                                                    .map_or_else(|| error.to_string(), str::to_owned)
+<a href=#1009 id=1009 data-nosnippet>1009</a>                                            }),
+<a href=#1010 id=1010 data-nosnippet>1010</a>                                    ));
+<a href=#1011 id=1011 data-nosnippet>1011</a>                                }
+<a href=#1012 id=1012 data-nosnippet>1012</a>                                <span class="prelude-val">Some</span>(<span class="string">"running" </span>| <span class="string">"requires_action"</span>) =&gt; idle = <span class="prelude-val">None</span>,
+<a href=#1013 id=1013 data-nosnippet>1013</a>                                <span class="kw">_ </span>=&gt; {}
+<a href=#1014 id=1014 data-nosnippet>1014</a>                            },
+<a href=#1015 id=1015 data-nosnippet>1015</a>                            <span class="kw">_ </span>=&gt; {}
+<a href=#1016 id=1016 data-nosnippet>1016</a>                        }
+<a href=#1017 id=1017 data-nosnippet>1017</a>                    }
+<a href=#1018 id=1018 data-nosnippet>1018</a>                    <span class="prelude-val">Some</span>(SessionEvent::Permission(request, incoming)) =&gt; {
+<a href=#1019 id=1019 data-nosnippet>1019</a>                        <span class="kw">let </span>reject = request
+<a href=#1020 id=1020 data-nosnippet>1020</a>                            .options
+<a href=#1021 id=1021 data-nosnippet>1021</a>                            .iter()
+<a href=#1022 id=1022 data-nosnippet>1022</a>                            .find(|option| option.kind.starts_with(<span class="string">"reject"</span>))
+<a href=#1023 id=1023 data-nosnippet>1023</a>                            .map(|option| option.option_id.clone());
+<a href=#1024 id=1024 data-nosnippet>1024</a>                        <span class="kw">let _ </span>= incoming
+<a href=#1025 id=1025 data-nosnippet>1025</a>                            .respond(<span class="kw-2">&amp;</span>wire::permission_outcome(reject.as_deref()))
+<a href=#1026 id=1026 data-nosnippet>1026</a>                            .<span class="kw">await</span>;
+<a href=#1027 id=1027 data-nosnippet>1027</a>                    }
+<a href=#1028 id=1028 data-nosnippet>1028</a>                    <span class="prelude-val">Some</span>(SessionEvent::BridgeCall { reply, .. }) =&gt; {
+<a href=#1029 id=1029 data-nosnippet>1029</a>                        <span class="kw">let _ </span>= reply.send(<span class="kw">super</span>::runner::bridge_refusal());
+<a href=#1030 id=1030 data-nosnippet>1030</a>                    }
+<a href=#1031 id=1031 data-nosnippet>1031</a>                    <span class="prelude-val">Some</span>(SessionEvent::Elicitation(<span class="kw">_</span>, incoming)) =&gt; {
+<a href=#1032 id=1032 data-nosnippet>1032</a>                        <span class="kw">super</span>::elicitation::cancel(incoming);
+<a href=#1033 id=1033 data-nosnippet>1033</a>                    }
+<a href=#1034 id=1034 data-nosnippet>1034</a>                },
+<a href=#1035 id=1035 data-nosnippet>1035</a>            }
+<a href=#1036 id=1036 data-nosnippet>1036</a>        }
+<a href=#1037 id=1037 data-nosnippet>1037</a>        <span class="kw">match </span>idle.and_then(|(stop, error)| <span class="kw">match </span>stop.as_deref() {
+<a href=#1038 id=1038 data-nosnippet>1038</a>            <span class="prelude-val">None </span>| <span class="prelude-val">Some</span>(<span class="string">"end_turn"</span>) =&gt; <span class="prelude-val">None</span>,
+<a href=#1039 id=1039 data-nosnippet>1039</a>            <span class="prelude-val">Some</span>(<span class="string">"error"</span>) =&gt; <span class="prelude-val">Some</span>(error.unwrap_or_else(|| <span class="string">"its turn failed"</span>.to_owned())),
+<a href=#1040 id=1040 data-nosnippet>1040</a>            <span class="prelude-val">Some</span>(other) =&gt; <span class="prelude-val">Some</span>(<span class="macro">format!</span>(<span class="string">"its turn ended as `{other}`"</span>)),
+<a href=#1041 id=1041 data-nosnippet>1041</a>        }) {
+<a href=#1042 id=1042 data-nosnippet>1042</a>            <span class="prelude-val">Some</span>(why) =&gt; <span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(why)),
+<a href=#1043 id=1043 data-nosnippet>1043</a>            <span class="prelude-val">None </span><span class="kw">if </span>text.trim().is_empty() =&gt; <span class="prelude-val">Err</span>(<span class="prelude-val">Some</span>(<span class="string">"it answered with no text"</span>.to_owned())),
+<a href=#1044 id=1044 data-nosnippet>1044</a>            <span class="prelude-val">None </span>=&gt; <span class="prelude-val">Ok</span>(text),
+<a href=#1045 id=1045 data-nosnippet>1045</a>        }
+<a href=#1046 id=1046 data-nosnippet>1046</a>    }
+<a href=#1047 id=1047 data-nosnippet>1047</a>}
 </code></pre></div></section></main></body></html>
