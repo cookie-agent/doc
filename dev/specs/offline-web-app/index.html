@@ -2859,6 +2859,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#10-implementation-notes-phase-2-web-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Implementation notes (phase 2, web page)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#10-implementation-notes-phase-1" class="md-nav__link">
     <span class="md-ellipsis">
       10. Implementation notes (phase 1)
@@ -3261,6 +3270,75 @@ What the spec left open, and where it was settled:</p>
   it folds any tail answer; one that is not continues the held session
   (<code>rebuild: false</code>). A recovery replay after a dropped connection still
   pages from the cursor as before.</li>
+</ul>
+<h2 id="10-implementation-notes-phase-2-web-page">10. Implementation notes (phase 2, web page)<a class="headerlink" href="#10-implementation-notes-phase-2-web-page" title="Permanent link">&para;</a></h2>
+<p>Landed with no protocol change. The pure decisions are
+<code>cookie_agent_client_state::offline_cache</code> (the <code>Recorder</code>, the limits and
+which copies go, the <code>store_id</code> verdict, the keys); the storage is
+<code>crates/web/src/offline_store.rs</code>; the joining is
+<code>crates/web/src/workspace/offline.rs</code>. Where it differs from sections 4.1 to
+4.5, or settles what they left open:</p>
+<ul>
+<li><strong>Database layout</strong> (<code>cookie-cache</code>, version 1): <code>daemons</code> (key: the
+  daemon URL; <code>store_id</code>, <code>last_open</code>, <code>list</code> as JSON), <code>sessions</code> (key: URL,
+  newline, session id; the copy's JSON), <code>index</code> (the same keys; session,
+  root, bytes, <code>last_seq</code>, <code>viewed_at</code>, small enough to read whole when
+  choosing what to evict), and the empty <code>inbox</code> (key: session) for phase 3.
+  A daemon's keys are one key range, which a URL that starts another's
+  (<code>:1</code>, <code>:10</code>) is not in.</li>
+<li><strong><code>spans</code> are not kept.</strong> The client folds an answer's <code>spans</code> back into
+  its events before it delivers them, so the copy holds the events whole as
+  the page received them (a tail answer's cut results stay cut, and listed
+  in <code>cut</code>). Live events a copy appends are cut the way the display view cuts
+  them (<code>display_view::cut_result</code>). A copy's cursor is its newest event
+  kept: an event of a kind the build cannot read is not kept, and a resume
+  reads it again.</li>
+<li><strong>A copy is folded as a tail answer of generation 0</strong> (<code>CachedSession::
+  deliveries</code>), so resuming it needs nothing the store did not have. A new
+  connection counts subscription generations from the first again
+  (<code>StateStore::restart_generations</code>, called by <code>Workspace::adopt</code>): a
+  session a tail answer rebuilt in generation 1 would otherwise fail the
+  catch-up of the next connection.</li>
+<li><strong>Every resubscribe from a cursor is resume-or-tail</strong>, not only the first
+  after a launch: a reconnect after a long absence also reads at most one
+  window, and a tail answer replaces what the page held (older pages read by
+  scrolling are not kept then, D4).</li>
+<li><strong>Which trees are kept</strong> is decided in the database, by <code>viewed_at</code> and
+  size (<code>offline_cache::evictions</code>, run after a write): the 8 most recently
+  viewed trees, and past 32 MiB the least recently viewed first. A write of
+  a session whose tree is no longer recent (<code>Workspace::is_recent</code>) deletes
+  its copy instead. <code>viewed_at</code> is set when the page opens the session and
+  when its copy is first written; appends do not move it.</li>
+<li><strong><code>stale_cursor</code> replaces rather than deletes.</strong> The protocol client
+  answers it with a full replay in the next generation, which the recorder
+  sees as a tail answer and writes over the copy; a revert the page sees
+  live (<code>rewound</code>) drops the copy at once. A tail with a lower <code>last_seq</code>
+  than the stored copy still loses to it (two tabs), and a stale copy is
+  caught by the next resume's <code>cursor_timestamp</code> check.</li>
+<li><strong>A copy over 2 MiB</strong> is deleted when it would be written, and the session
+  is recorded again from its next tail answer; it is never trimmed.</li>
+<li><strong>The launch</strong> reads the daemon's record before dialing. When it holds a
+  list, the page shows the workspace and goes to <code>Reconnecting</code> at once (a
+  new "connecting to the daemon" reason; the pill's countdown text is the
+  same) instead of waiting out the 10-second connect attempt. The first
+  connection then reads the open session on as a reconnect does
+  (<code>Workspace::adopt</code>'s <code>resumed</code>): from its cursor when the copy shows no
+  run going, from a fresh tail when it does. A refused token still ends on
+  the connect screen (<code>connected_once</code>, which <code>attached</code> no longer stands
+  for).</li>
+<li><strong><code>store_id</code> mismatch</strong> deletes the daemon's records and, when the page
+  was showing them, reloads once afterwards, rather than clearing the live
+  store: the reload shows nothing of the old daemon and the new one's id is
+  kept before it. A hello with no <code>store_id</code> keeps the copy; a copy written
+  with none takes the first id announced.</li>
+<li><strong>Which list is kept:</strong> only the default list (no filter), written once
+  the daemon's own list has been read this page load, with the trees of the
+  recent roots and the open one.</li>
+<li><strong>The last session</strong> is written to the daemon's record when the page opens
+  one (the Archived page and the new-session form do not change it).</li>
+<li><strong><code>spawn_local</code>ed writes are best effort.</strong> A write that fails (disk full,
+  no IndexedDB) is dropped silently and the page keeps nothing from then on;
+  a page unloaded mid-write may leave the previous copy, which resume checks.</li>
 </ul>
 <h2 id="10-implementation-notes-phase-1">10. Implementation notes (phase 1)<a class="headerlink" href="#10-implementation-notes-phase-1" title="Permanent link">&para;</a></h2>
 <p>Landed as client protocol 4.9.0. Where it differs from section 3:</p>

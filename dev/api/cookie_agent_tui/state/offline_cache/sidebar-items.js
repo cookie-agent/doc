@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DAEMON_LIMIT_BYTES","SESSION_LIMIT_BYTES"],"enum":["Change","StoreVerdict"],"fn":["daemon_keys","evictions","evictions_by_default","replaces","session_key","store_verdict"],"struct":["CachedSession","Kept","Recorder"]};

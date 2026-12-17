@@ -1843,6 +1843,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Subagent tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-a-subagents-model-and-effort" class="md-nav__link">
+    <span class="md-ellipsis">
+      Choosing a subagent's model and effort
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3116,6 +3131,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Subagent tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-a-subagents-model-and-effort" class="md-nav__link">
+    <span class="md-ellipsis">
+      Choosing a subagent's model and effort
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3765,6 +3795,46 @@ text is copied: system content, files, tool calls, and tool outputs/results are
 dropped. The retained text is capped at 64 KiB by truncating the oldest content
 first. This is a capability and privacy boundary: retained parent text crosses
 into the child agent's model context and must be appropriate for that child.</p>
+<h3 id="choosing-a-subagents-model-and-effort">Choosing a subagent's model and effort<a class="headerlink" href="#choosing-a-subagents-model-and-effort" title="Permanent link">&para;</a></h3>
+<p><code>delegate_subagent</code> takes two more optional arguments for a <strong>new</strong> child:
+<code>model</code> and <code>effort</code>. Leave them out and the child runs its agent's own
+<a href="#models">models</a> at their own levels. Resolved when the call is admitted, a
+bad value fails the call at once with an error that says what is accepted, and
+a delegation that waits in the queue starts on what its call asked for.</p>
+<ul>
+<li><strong><code>model</code></strong> is a model key of any connected provider, enabled and available,
+  not only those of the agent's chain (<code>openai/gpt-6.2-sol</code>), or one of
+  <code>default_model</code>, <code>small_model</code>, and <code>utility_model</code>, the
+  <a href="../../engine/configuration/#default-models">default models</a> fields of
+  <code>config.toml</code> by their names, each meaning what <code>${default_model}</code> and the
+  others mean in a document's <code>models</code>: the field's fallback list with its
+  variants. A field that is not set is an error naming it. <code>list_agents</code> lists
+  the models. A model that is not connected is refused with the closest ones.
+  The model moves to the front of the chain and the agent's models stay behind
+  it, in their order: a chain <code>A, B, C</code> given <code>B</code> runs <code>B, A, C</code>; given a model
+  <code>X</code> outside it, <code>X, A, B, C</code>; given a name whose list is <code>B, D</code>, <code>B, D, A, C</code>.
+  An agent with no <code>models</code> of its own runs its parent's, and the same rules
+  apply over them. A model that fails falls back along that chain.</li>
+<li><strong><code>effort</code></strong> is an integer from 0, the model's least thinking, to 100, its
+  most; a negative number, the default <code>-1</code>, runs each model's default level,
+  and above 100 is refused. It is laid over the model's own levels, the
+  variants an effort control lists (<code>variant_order</code> first, then any others):
+  with <code>n</code> levels it picks level <code>round(effort × (n − 1) / 100)</code>, an exact tie
+  going to the lower. With five levels 0 to 12 pick the first, 13 to 37 the
+  second, 38 to 62 the third, 63 to 87 the fourth, and 88 to 100 the fifth;
+  with two, 0 to 50 the first and 51 to 100 the second. A model with one level
+  or none runs as it would without <code>effort</code>. Every model of the chain maps the
+  number on its own levels, so a fallback runs at about the same place on its
+  own scale.</li>
+</ul>
+<p>The first line of the call's result, or of the acknowledgement of a background
+call, says what the child started on:
+<code>Subagent explore_1a2b3c4d started on openai/gpt-6.2-sol at high (effort 75 of low, medium, high, xhigh).</code>
+<code>list_subagents</code> rows show the model and level each subagent last ran on. The
+tool's description tells the model to pick a costlier model or a higher effort
+than the agent's default only when the task needs it. For an
+<a href="../acp-agents/#delegating-to-an-acp-agent">ACP agent</a> the two name its own
+model and effort values.</p>
 <p>A new child is attached to the same <a href="../../specs/runtimes/">runtimes</a> as the
 root session of its tree, under the same attachment names, and records those
 attachments in its own log. A child messaged later keeps its own attachments. The child composes its
@@ -4970,7 +5040,8 @@ targets, for <code>cron</code> every enabled <code>primary</code> or <code>all</
 new-session job can run), each with its mode, description, presets, models,
 and the permission keys its document declares; the actions left to the
 daemon's defaults share one <code>defaults:</code> line, and the defaults are listed
-once at the end. See
+once at the end. It also lists the models its agents can take: the native
+models once, and each ACP agent's own model values. See
 <a href="../../reference/tools/#list_agents"><code>list_agents</code></a>.</p>
 <h3 id="webhook-permissions">Webhook permissions<a class="headerlink" href="#webhook-permissions" title="Permanent link">&para;</a></h3>
 <p>The webhook tools of the <code>global</code> runtime (<code>webhook_create</code>, <code>webhook_list</code>,
