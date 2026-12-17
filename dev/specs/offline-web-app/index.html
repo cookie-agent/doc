@@ -2849,6 +2849,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#10-implementation-notes-phase-2-daemon-and-protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Implementation notes (phase 2, daemon and protocol)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3213,6 +3222,36 @@ waiting). Recommended as written.</p>
   pointing here for what changed.</li>
 <li>The client protocol reference for <code>web_build</code>, <code>store_id</code>, and resume or
   tail.</li>
+</ul>
+<h2 id="10-implementation-notes-phase-2-daemon-and-protocol">10. Implementation notes (phase 2, daemon and protocol)<a class="headerlink" href="#10-implementation-notes-phase-2-daemon-and-protocol" title="Permanent link">&para;</a></h2>
+<p>Landed as client protocol 4.8.0 (<code>ServerHello.store_id</code>, resume or tail).
+What the spec left open, and where it was settled:</p>
+<ul>
+<li><strong><code>store_id</code></strong> is 32 hex digits in <code>&lt;data_root&gt;/store_id</code>, made once
+  (linked into place, so two starting daemons agree) and set on the
+  listener before the daemon takes connections, so a hello sent while the
+  daemon starts carries it too. <strong>Guests get none</strong>: their page caches
+  nothing, and the id is the daemon's. A daemon whose data root cannot hold
+  the file logs it and sends none; a page then keeps nothing it cannot
+  check.</li>
+<li><strong>Resume or tail</strong> needs <code>cursor</code> and <code>max_bytes</code> and no <code>from</code>. It also
+  refuses a <code>limit</code> (<code>validate</code>), since paging and a budget ask two
+  things. The daemon checks the fit by reading the log after the cursor and
+  summing each event's size in the request's view, as the tail window
+  measures it, stopping at the first event over the budget; it loads no
+  tree and registers no tail for that check. A log that grows between the
+  check and the answer can make a "fits" answer a little over the budget;
+  it is still only events after the cursor.</li>
+<li><strong>Client library</strong>: <code>Client::subscribe_events_resuming(session, cursor,
+  cursor_timestamp, max_bytes)</code>. It asks the new form only of a daemon from
+  <code>RESUME_OR_TAIL_SINCE</code> (4.8.0), for a client reading with
+  <code>HistoryReading::Newest</code> and a nonzero cursor; otherwise it is
+  <code>subscribe_events_at</code>. An answer that is a tail is delivered as a rebuild
+  (<code>ClientDelivery::ReplayStart { rebuild: true, history: Some(window) }</code>)
+  in the next generation of the subscription, which <code>client_state</code> folds as
+  it folds any tail answer; one that is not continues the held session
+  (<code>rebuild: false</code>). A recovery replay after a dropped connection still
+  pages from the cursor as before.</li>
 </ul>
 
 
