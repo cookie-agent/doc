@@ -3369,8 +3369,9 @@ messages.</p>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Fix the flaky cron test"</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span><span class="nt">"body"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The test now waits on the fire's history entry instead of…"</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span><span class="nt">"outcome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"completed"</span><span class="p">,</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="nt">"at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-25T14:02:11Z"</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="nt">"fetch"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"ticket"</span><span class="p">:</span><span class="w"> </span><span class="s2">"q9Zk…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"expires"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-25T14:12:11Z"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">  </span><span class="nt">"at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-10-25T14:02:11Z"</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="p">}</span>
 </code></pre></div>
 <ul>
 <li><strong><code>kind</code>:</strong> <code>settled</code>, <code>approval</code>, <code>question</code>, or <code>test</code>.</li>
@@ -3387,6 +3388,11 @@ messages.</p>
     is in a subagent and <code>expires 14:03</code> when it has an expiry.</li>
 <li><strong><code>session</code>:</strong> where the click goes: the root for <code>settled</code>, the
   approval's or question's session otherwise.</li>
+<li><strong><code>fetch</code>:</strong> present on every push that names a <code>session</code>: a ticket that
+  opens that one session's events on the daemon's <code>/push-events/</code> route
+  for as long as the push can arrive, so the worker can read the news as the push arrives
+  (<a href="../offline-web-app/">offline web app</a> section 5). A worker that does not
+  know it ignores it.</li>
 <li>The service worker shows it with:</li>
 <li><code>tag: "session:&lt;root&gt;"</code> and <code>renotify: true</code>, so a newer notification
     for the same tree replaces the older one;</li>
@@ -3680,6 +3686,15 @@ caches nothing.</p>
 offline, and leaves a <code>/push-events/</code> route to the browser
 (<a href="../offline-web-app/">offline web app</a> sections 3.1 and 5); the test is
 <code>the_service_worker_keeps_the_pages_files</code>.</p>
+<p><em>Changed since (phase 3 of the offline web app):</em> after it asks for the
+notification, a push that carries <code>fetch</code> also reads the session's news from
+the daemon's <code>/push-events/</code> route and leaves the answer, undecoded, in the
+page's IndexedDB <code>inbox</code> store for the page to fold in when it opens the
+session; both finish inside the same <code>waitUntil</code>, and the read never delays
+or prevents the notification, and drops any failure silently. It needs the
+daemon's address and the session's cursor, which the page keeps in the same
+database since a worker cannot read <code>localStorage</code>
+(<a href="../offline-web-app/">offline web app</a> section 5.3).</p>
 <h3 id="93-opening-a-session-from-a-link">9.3 Opening a session from a link<a class="headerlink" href="#93-opening-a-session-from-a-link" title="Permanent link">&para;</a></h3>
 <p>The page reads <code>#session=&lt;id&gt;</code> at launch, beside <code>#token=</code>, removes it from
 the address bar the same way, and opens that session once connected (or
@@ -3747,7 +3762,11 @@ avoids.</p>
   authenticated client.</li>
 <li>The VAPID private key and subscriptions are files of mode 0600 under the
   data root; neither is in a protocol response.</li>
-<li>The service worker has no token and makes no daemon request.</li>
+<li>The service worker has no token. It makes one request to the daemon per
+  push, with a ticket for one session's display view that expires when the
+  push could no longer arrive (<a href="../offline-web-app/">offline web app</a> section
+  5.1); the ticket travels inside the encrypted payload, so the push service
+  cannot read it, and in a request header, so no access log keeps it.</li>
 </ul>
 <h2 id="12-documentation">12. Documentation<a class="headerlink" href="#12-documentation" title="Permanent link">&para;</a></h2>
 <ul>

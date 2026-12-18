@@ -2876,6 +2876,15 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#10-implementation-notes-phase-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Implementation notes (phase 3)
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2896,8 +2905,8 @@
 
 
 <h1 id="the-web-app-offline-cached-files-cached-sessions-and-fetching-on-push">The web app offline: cached files, cached sessions, and fetching on push<a class="headerlink" href="#the-web-app-offline-cached-files-cached-sessions-and-fetching-on-push" title="Permanent link">&para;</a></h1>
-<p>Status: <strong>approved</strong> (2026-12-17; the user took every recommendation in
-section 7); phase 1 implemented (section 10), phases 2 and 3 not. Three phases, each shipped on its own:
+<p>Status: <strong>implemented</strong> (2026-12-17; the user took every recommendation in
+section 7; all three phases landed that day, section 10 has the notes). Three phases, each shipped on its own:
 the app opens without a network (phase 1), recent sessions are kept in the
 browser (phase 2), and the service worker fetches a notified session's new
 events when the push arrives (phase 3). Client protocol minor bumps in
@@ -3099,23 +3108,30 @@ on from its copy: <code>event.subscribe</code> with <code>cursor: last_seq</code
   ‖ expires)</code>, cut to 128 bits, base64url: derived like the page ticket
   and folder keys (<a href="../folder-artifacts/">folder artifacts</a> section 6.1).
   Nothing is stored; rotating the token revokes every ticket.</li>
-<li>It opens one session's display view, read-only, until <code>expires</code>: <strong>10
-  minutes</strong> after the push (<strong>D8</strong>).</li>
+<li>It opens one session's display view, read-only, until <code>expires</code>: the
+  push's own lifetime (the push service's TTL: a day, or an approval's
+  deadline) and 10 minutes more for delivery retries and the fetch
+  (<strong>D8</strong>). A push can arrive hours late (a phone that was off, Android
+  holding normal-urgency pushes), and the ticket must still work then.</li>
 <li>The payload stays under its 3 KiB cap: the ticket adds about 80 bytes.</li>
 <li>A worker that does not know <code>fetch</code> ignores it.</li>
 </ul>
 <h3 id="52-the-route">5.2 The route<a class="headerlink" href="#52-the-route" title="Permanent link">&para;</a></h3>
-<p><code>GET /push-events/&lt;session&gt;?ticket=…&amp;expires=…&amp;cursor=…&amp;cursor_timestamp=…</code>
-on the daemon's listener (not the <code>[public]</code> one; <strong>D9</strong>):</p>
+<p><code>GET /push-events/&lt;session&gt;?expires=…&amp;cursor=…&amp;cursor_timestamp=…</code>, with
+the ticket in the <code>cookie-push-ticket</code> request header, on the daemon's
+listener (not the <code>[public]</code> one; <strong>D9</strong>). The ticket is not in the URL, so
+access logs on the way (a reverse proxy's, a tunnel's) do not keep it:</p>
 <ul>
 <li>Answers what <code>event.subscribe</code> would, as JSON: the display view, resume
   or tail within 256 KiB (<code>HISTORY_WINDOW_DEFAULT_BYTES</code>), or a tail
   without <code>cursor</code>. It registers no live tail and takes no ownership.</li>
 <li>Refuses with 404 an expired or wrong ticket, a ticket for another
   session, or an archived or deleted session, without saying which.</li>
-<li>Sends <code>Access-Control-Allow-Origin: *</code> and no credentials: the ticket in
-  the URL is the whole authority, and the worker's origin may differ from
-  the daemon's (a page served by one daemon receives another's pushes).</li>
+<li>Sends <code>Access-Control-Allow-Origin: *</code> and no credentials: the ticket is
+  the whole authority, and the worker's origin may differ from the daemon's
+  (a page served by one daemon receives another's pushes). The header makes
+  a cross-origin request preflighted: <code>OPTIONS</code> answers 204 allowing <code>GET</code>
+  and <code>cookie-push-ticket</code>, and says nothing about the session.</li>
 <li><code>Cache-Control: no-store</code>, the same <code>Referrer-Policy</code> as <code>/s/</code>.</li>
 </ul>
 <h3 id="53-the-worker">5.3 The worker<a class="headerlink" href="#53-the-worker" title="Permanent link">&para;</a></h3>
@@ -3153,7 +3169,7 @@ section 8), so the worker does not check.</p>
   push service cannot read it. Push notifications section 11's "the
   service worker has no token and makes no daemon request" becomes: it
   has no token, and makes one request, with a ticket for one session's
-  display view that expires in minutes.</li>
+  display view that expires when the push could no longer arrive.</li>
 <li><code>preview = "status"</code> keeps the lock screen free of content; it does not
   stop the fetch, which only reaches the device's storage.</li>
 </ul>
@@ -3188,8 +3204,11 @@ in phase 2.</p>
 than adding <code>session.list</code> "changed since". The list is small and the
 cached copy already shows at once. Recommended: <strong>leave the list read as
 it is</strong>.</p>
-<p><strong>D8: the push ticket.</strong> One session, display view, 10 minutes, derived
-from the token. Recommended as written.</p>
+<p><strong>D8: the push ticket.</strong> One session, display view, derived from the token.
+Recommended as written. <em>Revised 2026-12-17:</em> the ticket lasted 10 minutes,
+which failed for pushes delivered late; it now lasts as long as the push
+(plus 10 minutes), and travels in a request header instead of the URL so
+the longer lifetime is not left in access logs.</p>
 <p><strong>D9: where the route listens.</strong> The daemon's own listener only, not
 <code>[public]</code>, with <code>Access-Control-Allow-Origin: *</code>. Recommended as written.</p>
 <p><strong>D10: which pushes fetch.</strong> Every push with a session: <code>settled</code>,
@@ -3359,6 +3378,67 @@ which copies go, the <code>store_id</code> verdict, the keys); the storage is
 <li><strong>The build stamp is parsed by the embedding crate.</strong> <code>web_assets</code> reads
   <code>&lt;meta name="cookie-web-build"&gt;</code> from the bundle's <code>index.html</code> at compile
   time, so <code>ServerHello.web_build</code> needs no separate file.</li>
+</ul>
+<h2 id="10-implementation-notes-phase-3">10. Implementation notes (phase 3)<a class="headerlink" href="#10-implementation-notes-phase-3" title="Permanent link">&para;</a></h2>
+<p>Landed with no client protocol change: the route and the payload's <code>fetch</code>
+are outside the protocol's schemas. Where it differs from section 5, or
+settles what it left open:</p>
+<ul>
+<li><strong>The ticket</strong> is <code>HMAC-SHA256(token, "cookie-push-events/1" 0x00 session
+  0x00 expires)</code>, as the content keys separate theirs; <code>expires</code> is the
+  string the payload carries (RFC 3339, whole seconds, UTC), signed as
+  written, so a stretched expiry fails the comparison. The route compares in
+  constant time, then checks that <code>expires</code> parses and is in the future.
+  Every push that names a <code>session</code> has one: <code>settled</code>, <code>approval</code>,
+  <code>question</code>, and <code>goal_blocked</code>.</li>
+<li><strong>The token is the listener's.</strong> The push service takes it from the
+  listener's shared state when it builds a payload (<code>PushService::use_token_of</code>);
+  a daemon whose listener has none yet sends the push without <code>fetch</code>.</li>
+<li><strong>The route's answer</strong> is read by the same code as <code>event.subscribe</code>'s
+  snapshot path (<code>Server::snapshot_for_push</code>, sharing <code>wants_tail</code> and
+  <code>snapshot_subscription</code> with it): with a <code>cursor</code> it asks for resume or tail
+  with the default 256 KiB budget, without one for a tail. A <code>cursor</code> that
+  no longer matches <code>cursor_timestamp</code> answers <code>stale_cursor</code>, which the
+  page discards. The answer keeps the display view's texts whole: the
+  transport's <code>spans</code> optimisation is applied only on a WebSocket
+  connection, and the page reads either form.</li>
+<li><strong>One request per push, one entry per session.</strong> The inbox key is the
+  page's key for the copy (<code>url</code>, newline, <code>session</code>), not the bare session:
+  it keeps one daemon's entry from being read as another's, and one range
+  delete removes a daemon's. A later push replaces an earlier entry: both ask
+  from the page's cursor, so the later answer holds all of the earlier. The
+  entry is <code>{ session, daemon, cursor, cursor_timestamp, answer,
+  fetched_at }</code>, <code>answer</code> the response text, not decoded.</li>
+<li><strong>What the worker reads from the page</strong> is in <code>daemons</code> under the key
+  <code>push_daemon</code>, <code>{ url, base }</code>: the daemon URL as the page connects and
+  the address of its page, from which the route is <code>base</code> + <code>push-events/…</code>.
+  The page writes it when Settings turns notifications on or switches
+  daemon, removes it when they are turned off, and writes it again on a
+  launch that finds <code>cookie.push_daemon_url</code> equal to its daemon. The
+  cursor is the session's <code>index</code> entry (<code>last_seq</code>, and <code>last_event_at</code>,
+  new in this phase); a session with none is fetched as a tail.</li>
+<li><strong>The worker never creates the database.</strong> Opening a missing one at
+  version 1 would leave the page without its stores, so the worker aborts
+  the upgrade it sees. It starts the notification before the read, and ends
+  the event when both have settled, so a notification that fails to show does
+  not cut the read short.</li>
+<li><strong>Merging</strong> (<code>offline_cache::merge_inbox</code>) runs when the page seeds a
+  session from its copy, which is how a launch from a notification opens
+  one. A resume answer continues the copy only if its cursor is not beyond
+  the copy's and, at the copy's end, names the same event (a revert
+  between them discards it); a tail answer replaces the copy unless the
+  copy is as new, and makes one where none was kept; the merged copy is
+  written (within the 2 MiB limit) and the entry deleted. An entry for a
+  session the page already holds from a live connection stays until the
+  next seeding discards it as old; deleting a session's or a daemon's copies
+  deletes their entries too.</li>
+<li><strong>Tests.</strong> The route's tests make a session through a webhook; the
+  archived-session branch (<code>Engine::archived_session</code>) has no test of its
+  own, as a session cannot be archived while a run is going and the test
+  daemon's provider never answers; a session the daemon does not have is
+  tested. The page scenario <code>push_fetch</code> delivers the push through
+  DevTools (<code>ServiceWorker.deliverPushMessage</code>) on the page's own endpoint,
+  with a ticket computed from the daemon's token.</li>
 </ul>
 
 

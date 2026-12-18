@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["clock_title","model_pins","new_template","session_name","session_target","zone_at"]};
+window.SIDEBAR_ITEMS = {"fn":["clock_title","new_template","session_name","session_target","zone_at"],"struct":["JobModelData"]};

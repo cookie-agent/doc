@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["delete_daemon","delete_session","enforce_limits","read_daemon","read_session","touch_session","write_daemon","write_session"],"struct":["DaemonPatch","DaemonRecord"]};
+window.SIDEBAR_ITEMS = {"fn":["delete_daemon","delete_inbox","delete_session","enforce_limits","read_daemon","read_inbox","read_session","touch_session","write_daemon","write_push_daemon","write_session"],"struct":["DaemonPatch","DaemonRecord"]};
