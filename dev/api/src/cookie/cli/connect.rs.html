@@ -573,74 +573,86 @@
 <a href=#573 id=573 data-nosnippet>573</a>    </span><span class="kw">if unsafe </span>{ libc::tcgetattr(libc::STDIN_FILENO, <span class="kw-2">&amp;mut </span>original) } != <span class="number">0 </span>{
 <a href=#574 id=574 data-nosnippet>574</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"disable credential echo"</span>);
 <a href=#575 id=575 data-nosnippet>575</a>    }
-<a href=#576 id=576 data-nosnippet>576</a>    <span class="kw">let </span>guard = EchoGuard(original);
-<a href=#577 id=577 data-nosnippet>577</a>    <span class="kw">let </span><span class="kw-2">mut </span>hidden = original;
-<a href=#578 id=578 data-nosnippet>578</a>    hidden.c_lflag &amp;= !libc::ECHO;
-<a href=#579 id=579 data-nosnippet>579</a>    <span class="comment">// SAFETY: both termios values are initialized.
-<a href=#580 id=580 data-nosnippet>580</a>    </span><span class="kw">if unsafe </span>{ libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, <span class="kw-2">&amp;</span>hidden) } != <span class="number">0 </span>{
-<a href=#581 id=581 data-nosnippet>581</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"disable credential echo"</span>);
-<a href=#582 id=582 data-nosnippet>582</a>    }
-<a href=#583 id=583 data-nosnippet>583</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = String::new();
-<a href=#584 id=584 data-nosnippet>584</a>    <span class="kw">let </span>read = io::stdin().read_line(<span class="kw-2">&amp;mut </span>value).context(<span class="string">"read credential"</span>);
-<a href=#585 id=585 data-nosnippet>585</a>    drop(guard);
-<a href=#586 id=586 data-nosnippet>586</a>    <span class="macro">println!</span>();
-<a href=#587 id=587 data-nosnippet>587</a>    read<span class="question-mark">?</span>;
-<a href=#588 id=588 data-nosnippet>588</a>    <span class="kw">while </span><span class="macro">matches!</span>(value.as_bytes().last(), <span class="prelude-val">Some</span>(<span class="string">b'\n' </span>| <span class="string">b'\r'</span>)) {
-<a href=#589 id=589 data-nosnippet>589</a>        value.pop();
-<a href=#590 id=590 data-nosnippet>590</a>    }
-<a href=#591 id=591 data-nosnippet>591</a>    <span class="prelude-val">Ok</span>(Zeroizing::new(value))
-<a href=#592 id=592 data-nosnippet>592</a>}
-<a href=#593 id=593 data-nosnippet>593</a>
-<a href=#594 id=594 data-nosnippet>594</a><span class="attr">#[cfg(windows)]
-<a href=#595 id=595 data-nosnippet>595</a></span><span class="kw">fn </span>read_secret_line(prompt: <span class="kw-2">&amp;</span>str) -&gt; anyhow::Result&lt;Zeroizing&lt;String&gt;&gt; {
-<a href=#596 id=596 data-nosnippet>596</a>    <span class="kw">use </span>windows_sys::Win32::{
-<a href=#597 id=597 data-nosnippet>597</a>        Foundation::{HANDLE, INVALID_HANDLE_VALUE},
-<a href=#598 id=598 data-nosnippet>598</a>        System::Console::{
-<a href=#599 id=599 data-nosnippet>599</a>            ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
-<a href=#600 id=600 data-nosnippet>600</a>        },
-<a href=#601 id=601 data-nosnippet>601</a>    };
-<a href=#602 id=602 data-nosnippet>602</a>
-<a href=#603 id=603 data-nosnippet>603</a>    <span class="kw">struct </span>ConsoleModeGuard {
-<a href=#604 id=604 data-nosnippet>604</a>        handle: HANDLE,
-<a href=#605 id=605 data-nosnippet>605</a>        mode: u32,
-<a href=#606 id=606 data-nosnippet>606</a>    }
-<a href=#607 id=607 data-nosnippet>607</a>    <span class="kw">impl </span>Drop <span class="kw">for </span>ConsoleModeGuard {
-<a href=#608 id=608 data-nosnippet>608</a>        <span class="kw">fn </span>drop(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#609 id=609 data-nosnippet>609</a>            <span class="comment">// SAFETY: the console handle and original mode remain valid for this process.
-<a href=#610 id=610 data-nosnippet>610</a>            </span><span class="kw">unsafe </span>{
-<a href=#611 id=611 data-nosnippet>611</a>                SetConsoleMode(<span class="self">self</span>.handle, <span class="self">self</span>.mode);
-<a href=#612 id=612 data-nosnippet>612</a>            }
-<a href=#613 id=613 data-nosnippet>613</a>        }
-<a href=#614 id=614 data-nosnippet>614</a>    }
-<a href=#615 id=615 data-nosnippet>615</a>
-<a href=#616 id=616 data-nosnippet>616</a>    <span class="macro">print!</span>(<span class="string">"{prompt}"</span>);
-<a href=#617 id=617 data-nosnippet>617</a>    io::stdout().flush().context(<span class="string">"flush credential prompt"</span>)<span class="question-mark">?</span>;
-<a href=#618 id=618 data-nosnippet>618</a>    <span class="comment">// SAFETY: GetStdHandle requires no caller-owned pointers.
-<a href=#619 id=619 data-nosnippet>619</a>    </span><span class="kw">let </span>handle = <span class="kw">unsafe </span>{ GetStdHandle(STD_INPUT_HANDLE) };
-<a href=#620 id=620 data-nosnippet>620</a>    <span class="kw">if </span>handle.is_null() || handle == INVALID_HANDLE_VALUE {
-<a href=#621 id=621 data-nosnippet>621</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"open credential console"</span>);
-<a href=#622 id=622 data-nosnippet>622</a>    }
-<a href=#623 id=623 data-nosnippet>623</a>    <span class="kw">let </span><span class="kw-2">mut </span>original = <span class="number">0</span>;
-<a href=#624 id=624 data-nosnippet>624</a>    <span class="comment">// SAFETY: original points to writable mode storage.
-<a href=#625 id=625 data-nosnippet>625</a>    </span><span class="kw">if unsafe </span>{ GetConsoleMode(handle, <span class="kw-2">&amp;mut </span>original) } == <span class="number">0 </span>{
-<a href=#626 id=626 data-nosnippet>626</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"read credential console mode"</span>);
-<a href=#627 id=627 data-nosnippet>627</a>    }
-<a href=#628 id=628 data-nosnippet>628</a>    <span class="comment">// SAFETY: handle is a console input handle and the mode only disables echo.
-<a href=#629 id=629 data-nosnippet>629</a>    </span><span class="kw">if unsafe </span>{ SetConsoleMode(handle, original &amp; !ENABLE_ECHO_INPUT) } == <span class="number">0 </span>{
-<a href=#630 id=630 data-nosnippet>630</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"disable credential echo"</span>);
-<a href=#631 id=631 data-nosnippet>631</a>    }
-<a href=#632 id=632 data-nosnippet>632</a>    <span class="kw">let </span>guard = ConsoleModeGuard {
-<a href=#633 id=633 data-nosnippet>633</a>        handle,
-<a href=#634 id=634 data-nosnippet>634</a>        mode: original,
-<a href=#635 id=635 data-nosnippet>635</a>    };
-<a href=#636 id=636 data-nosnippet>636</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = String::new();
-<a href=#637 id=637 data-nosnippet>637</a>    <span class="kw">let </span>read = io::stdin().read_line(<span class="kw-2">&amp;mut </span>value).context(<span class="string">"read credential"</span>);
-<a href=#638 id=638 data-nosnippet>638</a>    drop(guard);
-<a href=#639 id=639 data-nosnippet>639</a>    <span class="macro">println!</span>();
-<a href=#640 id=640 data-nosnippet>640</a>    read<span class="question-mark">?</span>;
-<a href=#641 id=641 data-nosnippet>641</a>    <span class="kw">while </span><span class="macro">matches!</span>(value.as_bytes().last(), <span class="prelude-val">Some</span>(<span class="string">b'\n' </span>| <span class="string">b'\r'</span>)) {
-<a href=#642 id=642 data-nosnippet>642</a>        value.pop();
+<a href=#576 id=576 data-nosnippet>576</a>    <span class="comment">// A stop signal skips Drop while read_line blocks. Keep one listener
+<a href=#577 id=577 data-nosnippet>577</a>    // for the rest of this command, even if it asks for several secrets.
+<a href=#578 id=578 data-nosnippet>578</a>    </span><span class="kw">static </span>RESTORE_ON_STOP: std::sync::Once = std::sync::Once::new();
+<a href=#579 id=579 data-nosnippet>579</a>    <span class="kw">let </span><span class="kw-2">mut </span>signals =
+<a href=#580 id=580 data-nosnippet>580</a>        cookie_agent_protocol::StopSignals::new().context(<span class="string">"listen for stop signals"</span>)<span class="question-mark">?</span>;
+<a href=#581 id=581 data-nosnippet>581</a>    RESTORE_ON_STOP.call_once(|| {
+<a href=#582 id=582 data-nosnippet>582</a>        tokio::spawn(<span class="kw">async move </span>{
+<a href=#583 id=583 data-nosnippet>583</a>            signals.recv().<span class="kw">await</span>;
+<a href=#584 id=584 data-nosnippet>584</a>            drop(EchoGuard(original));
+<a href=#585 id=585 data-nosnippet>585</a>            std::process::exit(<span class="number">130</span>);
+<a href=#586 id=586 data-nosnippet>586</a>        });
+<a href=#587 id=587 data-nosnippet>587</a>    });
+<a href=#588 id=588 data-nosnippet>588</a>    <span class="kw">let </span>guard = EchoGuard(original);
+<a href=#589 id=589 data-nosnippet>589</a>    <span class="kw">let </span><span class="kw-2">mut </span>hidden = original;
+<a href=#590 id=590 data-nosnippet>590</a>    hidden.c_lflag &amp;= !libc::ECHO;
+<a href=#591 id=591 data-nosnippet>591</a>    <span class="comment">// SAFETY: both termios values are initialized.
+<a href=#592 id=592 data-nosnippet>592</a>    </span><span class="kw">if unsafe </span>{ libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, <span class="kw-2">&amp;</span>hidden) } != <span class="number">0 </span>{
+<a href=#593 id=593 data-nosnippet>593</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"disable credential echo"</span>);
+<a href=#594 id=594 data-nosnippet>594</a>    }
+<a href=#595 id=595 data-nosnippet>595</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = String::new();
+<a href=#596 id=596 data-nosnippet>596</a>    <span class="kw">let </span>read = io::stdin().read_line(<span class="kw-2">&amp;mut </span>value).context(<span class="string">"read credential"</span>);
+<a href=#597 id=597 data-nosnippet>597</a>    drop(guard);
+<a href=#598 id=598 data-nosnippet>598</a>    <span class="macro">println!</span>();
+<a href=#599 id=599 data-nosnippet>599</a>    read<span class="question-mark">?</span>;
+<a href=#600 id=600 data-nosnippet>600</a>    <span class="kw">while </span><span class="macro">matches!</span>(value.as_bytes().last(), <span class="prelude-val">Some</span>(<span class="string">b'\n' </span>| <span class="string">b'\r'</span>)) {
+<a href=#601 id=601 data-nosnippet>601</a>        value.pop();
+<a href=#602 id=602 data-nosnippet>602</a>    }
+<a href=#603 id=603 data-nosnippet>603</a>    <span class="prelude-val">Ok</span>(Zeroizing::new(value))
+<a href=#604 id=604 data-nosnippet>604</a>}
+<a href=#605 id=605 data-nosnippet>605</a>
+<a href=#606 id=606 data-nosnippet>606</a><span class="attr">#[cfg(windows)]
+<a href=#607 id=607 data-nosnippet>607</a></span><span class="kw">fn </span>read_secret_line(prompt: <span class="kw-2">&amp;</span>str) -&gt; anyhow::Result&lt;Zeroizing&lt;String&gt;&gt; {
+<a href=#608 id=608 data-nosnippet>608</a>    <span class="kw">use </span>windows_sys::Win32::{
+<a href=#609 id=609 data-nosnippet>609</a>        Foundation::{HANDLE, INVALID_HANDLE_VALUE},
+<a href=#610 id=610 data-nosnippet>610</a>        System::Console::{
+<a href=#611 id=611 data-nosnippet>611</a>            ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
+<a href=#612 id=612 data-nosnippet>612</a>        },
+<a href=#613 id=613 data-nosnippet>613</a>    };
+<a href=#614 id=614 data-nosnippet>614</a>
+<a href=#615 id=615 data-nosnippet>615</a>    <span class="kw">struct </span>ConsoleModeGuard {
+<a href=#616 id=616 data-nosnippet>616</a>        handle: HANDLE,
+<a href=#617 id=617 data-nosnippet>617</a>        mode: u32,
+<a href=#618 id=618 data-nosnippet>618</a>    }
+<a href=#619 id=619 data-nosnippet>619</a>    <span class="kw">impl </span>Drop <span class="kw">for </span>ConsoleModeGuard {
+<a href=#620 id=620 data-nosnippet>620</a>        <span class="kw">fn </span>drop(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#621 id=621 data-nosnippet>621</a>            <span class="comment">// SAFETY: the console handle and original mode remain valid for this process.
+<a href=#622 id=622 data-nosnippet>622</a>            </span><span class="kw">unsafe </span>{
+<a href=#623 id=623 data-nosnippet>623</a>                SetConsoleMode(<span class="self">self</span>.handle, <span class="self">self</span>.mode);
+<a href=#624 id=624 data-nosnippet>624</a>            }
+<a href=#625 id=625 data-nosnippet>625</a>        }
+<a href=#626 id=626 data-nosnippet>626</a>    }
+<a href=#627 id=627 data-nosnippet>627</a>
+<a href=#628 id=628 data-nosnippet>628</a>    <span class="macro">print!</span>(<span class="string">"{prompt}"</span>);
+<a href=#629 id=629 data-nosnippet>629</a>    io::stdout().flush().context(<span class="string">"flush credential prompt"</span>)<span class="question-mark">?</span>;
+<a href=#630 id=630 data-nosnippet>630</a>    <span class="comment">// SAFETY: GetStdHandle requires no caller-owned pointers.
+<a href=#631 id=631 data-nosnippet>631</a>    </span><span class="kw">let </span>handle = <span class="kw">unsafe </span>{ GetStdHandle(STD_INPUT_HANDLE) };
+<a href=#632 id=632 data-nosnippet>632</a>    <span class="kw">if </span>handle.is_null() || handle == INVALID_HANDLE_VALUE {
+<a href=#633 id=633 data-nosnippet>633</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"open credential console"</span>);
+<a href=#634 id=634 data-nosnippet>634</a>    }
+<a href=#635 id=635 data-nosnippet>635</a>    <span class="kw">let </span><span class="kw-2">mut </span>original = <span class="number">0</span>;
+<a href=#636 id=636 data-nosnippet>636</a>    <span class="comment">// SAFETY: original points to writable mode storage.
+<a href=#637 id=637 data-nosnippet>637</a>    </span><span class="kw">if unsafe </span>{ GetConsoleMode(handle, <span class="kw-2">&amp;mut </span>original) } == <span class="number">0 </span>{
+<a href=#638 id=638 data-nosnippet>638</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"read credential console mode"</span>);
+<a href=#639 id=639 data-nosnippet>639</a>    }
+<a href=#640 id=640 data-nosnippet>640</a>    <span class="comment">// SAFETY: handle is a console input handle and the mode only disables echo.
+<a href=#641 id=641 data-nosnippet>641</a>    </span><span class="kw">if unsafe </span>{ SetConsoleMode(handle, original &amp; !ENABLE_ECHO_INPUT) } == <span class="number">0 </span>{
+<a href=#642 id=642 data-nosnippet>642</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(io::Error::last_os_error()).context(<span class="string">"disable credential echo"</span>);
 <a href=#643 id=643 data-nosnippet>643</a>    }
-<a href=#644 id=644 data-nosnippet>644</a>    <span class="prelude-val">Ok</span>(Zeroizing::new(value))
-<a href=#645 id=645 data-nosnippet>645</a>}
+<a href=#644 id=644 data-nosnippet>644</a>    <span class="kw">let </span>guard = ConsoleModeGuard {
+<a href=#645 id=645 data-nosnippet>645</a>        handle,
+<a href=#646 id=646 data-nosnippet>646</a>        mode: original,
+<a href=#647 id=647 data-nosnippet>647</a>    };
+<a href=#648 id=648 data-nosnippet>648</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = String::new();
+<a href=#649 id=649 data-nosnippet>649</a>    <span class="kw">let </span>read = io::stdin().read_line(<span class="kw-2">&amp;mut </span>value).context(<span class="string">"read credential"</span>);
+<a href=#650 id=650 data-nosnippet>650</a>    drop(guard);
+<a href=#651 id=651 data-nosnippet>651</a>    <span class="macro">println!</span>();
+<a href=#652 id=652 data-nosnippet>652</a>    read<span class="question-mark">?</span>;
+<a href=#653 id=653 data-nosnippet>653</a>    <span class="kw">while </span><span class="macro">matches!</span>(value.as_bytes().last(), <span class="prelude-val">Some</span>(<span class="string">b'\n' </span>| <span class="string">b'\r'</span>)) {
+<a href=#654 id=654 data-nosnippet>654</a>        value.pop();
+<a href=#655 id=655 data-nosnippet>655</a>    }
+<a href=#656 id=656 data-nosnippet>656</a>    <span class="prelude-val">Ok</span>(Zeroizing::new(value))
+<a href=#657 id=657 data-nosnippet>657</a>}
 </code></pre></div></section></main></body></html>

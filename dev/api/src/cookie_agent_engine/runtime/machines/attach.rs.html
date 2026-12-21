@@ -310,7 +310,7 @@
 <a href=#310 id=310 data-nosnippet>310</a>                <span class="string">"`global` cannot be detached"</span>.to_owned(),
 <a href=#311 id=311 data-nosnippet>311</a>            ));
 <a href=#312 id=312 data-nosnippet>312</a>        }
-<a href=#313 id=313 data-nosnippet>313</a>        <span class="kw">let </span>running = <span class="self">self</span>.background_calls_on(session, <span class="kw-2">&amp;</span>attachment);
+<a href=#313 id=313 data-nosnippet>313</a>        <span class="kw">let </span>running = <span class="self">self</span>.inner.background.running_calls_of(session, runtime_id);
 <a href=#314 id=314 data-nosnippet>314</a>        <span class="kw">if </span>!running.is_empty() {
 <a href=#315 id=315 data-nosnippet>315</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Runtime(<span class="macro">format!</span>(
 <a href=#316 id=316 data-nosnippet>316</a>                <span class="string">"calls still run on `{runtime_id}/{capability}`: {}; stop each with \
@@ -381,127 +381,104 @@
 <a href=#381 id=381 data-nosnippet>381</a>            })
 <a href=#382 id=382 data-nosnippet>382</a>    }
 <a href=#383 id=383 data-nosnippet>383</a>
-<a href=#384 id=384 data-nosnippet>384</a>    <span class="doccomment">/// `session`'s background calls still running on `attachment`: a call
-<a href=#385 id=385 data-nosnippet>385</a>    /// of one of its tools, by its bare or its `&lt;attachment&gt;_` name.
-<a href=#386 id=386 data-nosnippet>386</a>    </span><span class="kw">fn </span>background_calls_on(
-<a href=#387 id=387 data-nosnippet>387</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#388 id=388 data-nosnippet>388</a>        session: SessionId,
-<a href=#389 id=389 data-nosnippet>389</a>        attachment: <span class="kw-2">&amp;</span>RuntimeAttachment,
-<a href=#390 id=390 data-nosnippet>390</a>    ) -&gt; Vec&lt;String&gt; {
-<a href=#391 id=391 data-nosnippet>391</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(instance) = <span class="self">self
-<a href=#392 id=392 data-nosnippet>392</a>            </span>.inner
-<a href=#393 id=393 data-nosnippet>393</a>            .runtimes
-<a href=#394 id=394 data-nosnippet>394</a>            .instance(<span class="self">self</span>.root_session_of(session), attachment)
-<a href=#395 id=395 data-nosnippet>395</a>        <span class="kw">else </span>{
-<a href=#396 id=396 data-nosnippet>396</a>            <span class="kw">return </span>Vec::new();
-<a href=#397 id=397 data-nosnippet>397</a>        };
-<a href=#398 id=398 data-nosnippet>398</a>        <span class="kw">let </span>bare = tool_names(<span class="kw-2">&amp;</span>instance, <span class="kw-2">&amp;</span>SessionToolContext::new(session));
-<a href=#399 id=399 data-nosnippet>399</a>        <span class="kw">let </span>tools = bare
-<a href=#400 id=400 data-nosnippet>400</a>            .iter()
-<a href=#401 id=401 data-nosnippet>401</a>            .map(|tool| <span class="macro">format!</span>(<span class="string">"{}_{tool}"</span>, attachment.name))
-<a href=#402 id=402 data-nosnippet>402</a>            .chain(bare.iter().cloned())
-<a href=#403 id=403 data-nosnippet>403</a>            .collect();
-<a href=#404 id=404 data-nosnippet>404</a>        <span class="self">self</span>.inner.background.running_calls_of(session, <span class="kw-2">&amp;</span>tools)
-<a href=#405 id=405 data-nosnippet>405</a>    }
-<a href=#406 id=406 data-nosnippet>406</a>
-<a href=#407 id=407 data-nosnippet>407</a>    <span class="doccomment">/// Refuses `instance` when one of its tools has the name of a tool that
-<a href=#408 id=408 data-nosnippet>408</a>    /// another attachment among `existing` on the same machine offers
-<a href=#409 id=409 data-nosnippet>409</a>    /// (machines on demand, section 4); a runtime the daemon cannot place is
-<a href=#410 id=410 data-nosnippet>410</a>    /// its own machine. The session may not exist yet (its creation, a
-<a href=#411 id=411 data-nosnippet>411</a>    /// subagent's capabilities): tool lists are read with `context`.
-<a href=#412 id=412 data-nosnippet>412</a>    ///
-<a href=#413 id=413 data-nosnippet>413</a>    /// `root` is the root session of the tree whose session has `existing`.
-<a href=#414 id=414 data-nosnippet>414</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>refuse_overlap_with(
-<a href=#415 id=415 data-nosnippet>415</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#416 id=416 data-nosnippet>416</a>        root: SessionId,
-<a href=#417 id=417 data-nosnippet>417</a>        existing: <span class="kw-2">&amp;</span>[RuntimeAttachment],
-<a href=#418 id=418 data-nosnippet>418</a>        instance: <span class="kw-2">&amp;</span>Arc&lt;RuntimeInstance&gt;,
-<a href=#419 id=419 data-nosnippet>419</a>        context: <span class="kw-2">&amp;</span>SessionToolContext,
-<a href=#420 id=420 data-nosnippet>420</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#421 id=421 data-nosnippet>421</a>        <span class="kw">let </span>runtime_id = instance.info().id().to_owned();
-<a href=#422 id=422 data-nosnippet>422</a>        <span class="kw">if </span>runtime_id == RuntimeId::GLOBAL {
-<a href=#423 id=423 data-nosnippet>423</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#424 id=424 data-nosnippet>424</a>        }
-<a href=#425 id=425 data-nosnippet>425</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(machine) = <span class="self">self</span>.runtime_machine(<span class="kw-2">&amp;</span>runtime_id) <span class="kw">else </span>{
-<a href=#426 id=426 data-nosnippet>426</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#427 id=427 data-nosnippet>427</a>        };
-<a href=#428 id=428 data-nosnippet>428</a>        <span class="kw">let </span>offered = tool_names(instance, context);
-<a href=#429 id=429 data-nosnippet>429</a>        <span class="kw">if </span>offered.is_empty() {
-<a href=#430 id=430 data-nosnippet>430</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#431 id=431 data-nosnippet>431</a>        }
-<a href=#432 id=432 data-nosnippet>432</a>        <span class="kw">for </span>attachment <span class="kw">in </span>existing {
-<a href=#433 id=433 data-nosnippet>433</a>            <span class="kw">if </span>attachment.runtime_id.as_str() == RuntimeId::GLOBAL
-<a href=#434 id=434 data-nosnippet>434</a>                || <span class="self">self
-<a href=#435 id=435 data-nosnippet>435</a>                    </span>.runtime_machine(attachment.runtime_id.as_str())
-<a href=#436 id=436 data-nosnippet>436</a>                    .as_ref()
-<a href=#437 id=437 data-nosnippet>437</a>                    != <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>machine)
-<a href=#438 id=438 data-nosnippet>438</a>            {
-<a href=#439 id=439 data-nosnippet>439</a>                <span class="kw">continue</span>;
-<a href=#440 id=440 data-nosnippet>440</a>            }
-<a href=#441 id=441 data-nosnippet>441</a>            <span class="kw">let </span><span class="prelude-val">Some</span>(other) = <span class="self">self</span>.inner.runtimes.instance(root, attachment) <span class="kw">else </span>{
-<a href=#442 id=442 data-nosnippet>442</a>                <span class="kw">continue</span>;
-<a href=#443 id=443 data-nosnippet>443</a>            };
-<a href=#444 id=444 data-nosnippet>444</a>            <span class="kw">if </span>Arc::ptr_eq(<span class="kw-2">&amp;</span>other, instance) {
-<a href=#445 id=445 data-nosnippet>445</a>                <span class="comment">// Attaching the instance twice is refused on its own.
-<a href=#446 id=446 data-nosnippet>446</a>                </span><span class="kw">continue</span>;
-<a href=#447 id=447 data-nosnippet>447</a>            }
-<a href=#448 id=448 data-nosnippet>448</a>            <span class="kw">let </span>shared = tool_names(<span class="kw-2">&amp;</span>other, context)
-<a href=#449 id=449 data-nosnippet>449</a>                .intersection(<span class="kw-2">&amp;</span>offered)
-<a href=#450 id=450 data-nosnippet>450</a>                .cloned()
-<a href=#451 id=451 data-nosnippet>451</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#452 id=452 data-nosnippet>452</a>            <span class="kw">if </span>!shared.is_empty() {
-<a href=#453 id=453 data-nosnippet>453</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Runtime(overlap_refusal(
-<a href=#454 id=454 data-nosnippet>454</a>                    attachment, <span class="kw-2">&amp;</span>machine, <span class="kw-2">&amp;</span>shared, instance,
-<a href=#455 id=455 data-nosnippet>455</a>                )));
-<a href=#456 id=456 data-nosnippet>456</a>            }
-<a href=#457 id=457 data-nosnippet>457</a>        }
-<a href=#458 id=458 data-nosnippet>458</a>        <span class="prelude-val">Ok</span>(())
-<a href=#459 id=459 data-nosnippet>459</a>    }
-<a href=#460 id=460 data-nosnippet>460</a>}
-<a href=#461 id=461 data-nosnippet>461</a>
-<a href=#462 id=462 data-nosnippet>462</a><span class="doccomment">/// The names of the tools `instance` offers a session.
-<a href=#463 id=463 data-nosnippet>463</a></span><span class="kw">fn </span>tool_names(instance: <span class="kw-2">&amp;</span>RuntimeInstance, context: <span class="kw-2">&amp;</span>SessionToolContext) -&gt; BTreeSet&lt;String&gt; {
-<a href=#464 id=464 data-nosnippet>464</a>    instance
-<a href=#465 id=465 data-nosnippet>465</a>        .sources()
-<a href=#466 id=466 data-nosnippet>466</a>        .<span class="number">1
-<a href=#467 id=467 data-nosnippet>467</a>        </span>.iter()
-<a href=#468 id=468 data-nosnippet>468</a>        .filter_map(|provider| provider.tools_for_session(context).ok())
-<a href=#469 id=469 data-nosnippet>469</a>        .flatten()
-<a href=#470 id=470 data-nosnippet>470</a>        .map(|tool| tool.name)
-<a href=#471 id=471 data-nosnippet>471</a>        .collect()
-<a href=#472 id=472 data-nosnippet>472</a>}
-<a href=#473 id=473 data-nosnippet>473</a>
-<a href=#474 id=474 data-nosnippet>474</a><span class="kw">fn </span>overlap_refusal(
-<a href=#475 id=475 data-nosnippet>475</a>    existing: <span class="kw-2">&amp;</span>RuntimeAttachment,
-<a href=#476 id=476 data-nosnippet>476</a>    machine: <span class="kw-2">&amp;</span>MachineName,
-<a href=#477 id=477 data-nosnippet>477</a>    shared: <span class="kw-2">&amp;</span>[String],
-<a href=#478 id=478 data-nosnippet>478</a>    instance: <span class="kw-2">&amp;</span>RuntimeInstance,
-<a href=#479 id=479 data-nosnippet>479</a>) -&gt; String {
-<a href=#480 id=480 data-nosnippet>480</a>    <span class="kw">let </span>tools = shared
-<a href=#481 id=481 data-nosnippet>481</a>        .iter()
-<a href=#482 id=482 data-nosnippet>482</a>        .map(|tool| <span class="macro">format!</span>(<span class="string">"`{tool}`"</span>))
-<a href=#483 id=483 data-nosnippet>483</a>        .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
-<a href=#484 id=484 data-nosnippet>484</a>        .join(<span class="string">", "</span>);
-<a href=#485 id=485 data-nosnippet>485</a>    <span class="kw">let </span><span class="kw-2">mut </span>message = <span class="macro">format!</span>(
-<a href=#486 id=486 data-nosnippet>486</a>        <span class="string">"machine `{machine}` already has `{}/{}` attached{}, which offers {tools}: one machine \
-<a href=#487 id=487 data-nosnippet>487</a>         offers each tool once. Use absolute paths to reach another directory there, or detach \
-<a href=#488 id=488 data-nosnippet>488</a>         it first"</span>,
-<a href=#489 id=489 data-nosnippet>489</a>        existing.runtime_id,
-<a href=#490 id=490 data-nosnippet>490</a>        existing.capability,
-<a href=#491 id=491 data-nosnippet>491</a>        existing
-<a href=#492 id=492 data-nosnippet>492</a>            .workspace
-<a href=#493 id=493 data-nosnippet>493</a>            .as_deref()
-<a href=#494 id=494 data-nosnippet>494</a>            .map(|workspace| <span class="macro">format!</span>(<span class="string">" at {workspace}"</span>))
-<a href=#495 id=495 data-nosnippet>495</a>            .unwrap_or_default(),
-<a href=#496 id=496 data-nosnippet>496</a>    );
-<a href=#497 id=497 data-nosnippet>497</a>    <span class="kw">if </span>instance.info().id() != existing.runtime_id.as_str() {
-<a href=#498 id=498 data-nosnippet>498</a>        message.push_str(<span class="kw-2">&amp;</span><span class="macro">format!</span>(
-<a href=#499 id=499 data-nosnippet>499</a>            <span class="string">". If runtime `{}` is a container or another environment with files of its own, \
-<a href=#500 id=500 data-nosnippet>500</a>             give it a machine of its own with `cookie machine unassign {}`"</span>,
-<a href=#501 id=501 data-nosnippet>501</a>            instance.info().id(),
-<a href=#502 id=502 data-nosnippet>502</a>            instance.info().id()
-<a href=#503 id=503 data-nosnippet>503</a>        ));
-<a href=#504 id=504 data-nosnippet>504</a>    }
-<a href=#505 id=505 data-nosnippet>505</a>    message
-<a href=#506 id=506 data-nosnippet>506</a>}
+<a href=#384 id=384 data-nosnippet>384</a>    <span class="doccomment">/// Refuses `instance` when one of its tools has the name of a tool that
+<a href=#385 id=385 data-nosnippet>385</a>    /// another attachment among `existing` on the same machine offers
+<a href=#386 id=386 data-nosnippet>386</a>    /// (machines on demand, section 4); a runtime the daemon cannot place is
+<a href=#387 id=387 data-nosnippet>387</a>    /// its own machine. The session may not exist yet (its creation, a
+<a href=#388 id=388 data-nosnippet>388</a>    /// subagent's capabilities): tool lists are read with `context`.
+<a href=#389 id=389 data-nosnippet>389</a>    ///
+<a href=#390 id=390 data-nosnippet>390</a>    /// `root` is the root session of the tree whose session has `existing`.
+<a href=#391 id=391 data-nosnippet>391</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>refuse_overlap_with(
+<a href=#392 id=392 data-nosnippet>392</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#393 id=393 data-nosnippet>393</a>        root: SessionId,
+<a href=#394 id=394 data-nosnippet>394</a>        existing: <span class="kw-2">&amp;</span>[RuntimeAttachment],
+<a href=#395 id=395 data-nosnippet>395</a>        instance: <span class="kw-2">&amp;</span>Arc&lt;RuntimeInstance&gt;,
+<a href=#396 id=396 data-nosnippet>396</a>        context: <span class="kw-2">&amp;</span>SessionToolContext,
+<a href=#397 id=397 data-nosnippet>397</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#398 id=398 data-nosnippet>398</a>        <span class="kw">let </span>runtime_id = instance.info().id().to_owned();
+<a href=#399 id=399 data-nosnippet>399</a>        <span class="kw">if </span>runtime_id == RuntimeId::GLOBAL {
+<a href=#400 id=400 data-nosnippet>400</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#401 id=401 data-nosnippet>401</a>        }
+<a href=#402 id=402 data-nosnippet>402</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(machine) = <span class="self">self</span>.runtime_machine(<span class="kw-2">&amp;</span>runtime_id) <span class="kw">else </span>{
+<a href=#403 id=403 data-nosnippet>403</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#404 id=404 data-nosnippet>404</a>        };
+<a href=#405 id=405 data-nosnippet>405</a>        <span class="kw">let </span>offered = tool_names(instance, context);
+<a href=#406 id=406 data-nosnippet>406</a>        <span class="kw">if </span>offered.is_empty() {
+<a href=#407 id=407 data-nosnippet>407</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#408 id=408 data-nosnippet>408</a>        }
+<a href=#409 id=409 data-nosnippet>409</a>        <span class="kw">for </span>attachment <span class="kw">in </span>existing {
+<a href=#410 id=410 data-nosnippet>410</a>            <span class="kw">if </span>attachment.runtime_id.as_str() == RuntimeId::GLOBAL
+<a href=#411 id=411 data-nosnippet>411</a>                || <span class="self">self
+<a href=#412 id=412 data-nosnippet>412</a>                    </span>.runtime_machine(attachment.runtime_id.as_str())
+<a href=#413 id=413 data-nosnippet>413</a>                    .as_ref()
+<a href=#414 id=414 data-nosnippet>414</a>                    != <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>machine)
+<a href=#415 id=415 data-nosnippet>415</a>            {
+<a href=#416 id=416 data-nosnippet>416</a>                <span class="kw">continue</span>;
+<a href=#417 id=417 data-nosnippet>417</a>            }
+<a href=#418 id=418 data-nosnippet>418</a>            <span class="kw">let </span><span class="prelude-val">Some</span>(other) = <span class="self">self</span>.inner.runtimes.instance(root, attachment) <span class="kw">else </span>{
+<a href=#419 id=419 data-nosnippet>419</a>                <span class="kw">continue</span>;
+<a href=#420 id=420 data-nosnippet>420</a>            };
+<a href=#421 id=421 data-nosnippet>421</a>            <span class="kw">if </span>Arc::ptr_eq(<span class="kw-2">&amp;</span>other, instance) {
+<a href=#422 id=422 data-nosnippet>422</a>                <span class="comment">// Attaching the instance twice is refused on its own.
+<a href=#423 id=423 data-nosnippet>423</a>                </span><span class="kw">continue</span>;
+<a href=#424 id=424 data-nosnippet>424</a>            }
+<a href=#425 id=425 data-nosnippet>425</a>            <span class="kw">let </span>shared = tool_names(<span class="kw-2">&amp;</span>other, context)
+<a href=#426 id=426 data-nosnippet>426</a>                .intersection(<span class="kw-2">&amp;</span>offered)
+<a href=#427 id=427 data-nosnippet>427</a>                .cloned()
+<a href=#428 id=428 data-nosnippet>428</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#429 id=429 data-nosnippet>429</a>            <span class="kw">if </span>!shared.is_empty() {
+<a href=#430 id=430 data-nosnippet>430</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Runtime(overlap_refusal(
+<a href=#431 id=431 data-nosnippet>431</a>                    attachment, <span class="kw-2">&amp;</span>machine, <span class="kw-2">&amp;</span>shared, instance,
+<a href=#432 id=432 data-nosnippet>432</a>                )));
+<a href=#433 id=433 data-nosnippet>433</a>            }
+<a href=#434 id=434 data-nosnippet>434</a>        }
+<a href=#435 id=435 data-nosnippet>435</a>        <span class="prelude-val">Ok</span>(())
+<a href=#436 id=436 data-nosnippet>436</a>    }
+<a href=#437 id=437 data-nosnippet>437</a>}
+<a href=#438 id=438 data-nosnippet>438</a>
+<a href=#439 id=439 data-nosnippet>439</a><span class="doccomment">/// The names of the tools `instance` offers a session.
+<a href=#440 id=440 data-nosnippet>440</a></span><span class="kw">fn </span>tool_names(instance: <span class="kw-2">&amp;</span>RuntimeInstance, context: <span class="kw-2">&amp;</span>SessionToolContext) -&gt; BTreeSet&lt;String&gt; {
+<a href=#441 id=441 data-nosnippet>441</a>    instance
+<a href=#442 id=442 data-nosnippet>442</a>        .sources()
+<a href=#443 id=443 data-nosnippet>443</a>        .<span class="number">1
+<a href=#444 id=444 data-nosnippet>444</a>        </span>.iter()
+<a href=#445 id=445 data-nosnippet>445</a>        .filter_map(|provider| provider.tools_for_session(context).ok())
+<a href=#446 id=446 data-nosnippet>446</a>        .flatten()
+<a href=#447 id=447 data-nosnippet>447</a>        .map(|tool| tool.name)
+<a href=#448 id=448 data-nosnippet>448</a>        .collect()
+<a href=#449 id=449 data-nosnippet>449</a>}
+<a href=#450 id=450 data-nosnippet>450</a>
+<a href=#451 id=451 data-nosnippet>451</a><span class="kw">fn </span>overlap_refusal(
+<a href=#452 id=452 data-nosnippet>452</a>    existing: <span class="kw-2">&amp;</span>RuntimeAttachment,
+<a href=#453 id=453 data-nosnippet>453</a>    machine: <span class="kw-2">&amp;</span>MachineName,
+<a href=#454 id=454 data-nosnippet>454</a>    shared: <span class="kw-2">&amp;</span>[String],
+<a href=#455 id=455 data-nosnippet>455</a>    instance: <span class="kw-2">&amp;</span>RuntimeInstance,
+<a href=#456 id=456 data-nosnippet>456</a>) -&gt; String {
+<a href=#457 id=457 data-nosnippet>457</a>    <span class="kw">let </span>tools = shared
+<a href=#458 id=458 data-nosnippet>458</a>        .iter()
+<a href=#459 id=459 data-nosnippet>459</a>        .map(|tool| <span class="macro">format!</span>(<span class="string">"`{tool}`"</span>))
+<a href=#460 id=460 data-nosnippet>460</a>        .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
+<a href=#461 id=461 data-nosnippet>461</a>        .join(<span class="string">", "</span>);
+<a href=#462 id=462 data-nosnippet>462</a>    <span class="kw">let </span><span class="kw-2">mut </span>message = <span class="macro">format!</span>(
+<a href=#463 id=463 data-nosnippet>463</a>        <span class="string">"machine `{machine}` already has `{}/{}` attached{}, which offers {tools}: one machine \
+<a href=#464 id=464 data-nosnippet>464</a>         offers each tool once. Use absolute paths to reach another directory there, or detach \
+<a href=#465 id=465 data-nosnippet>465</a>         it first"</span>,
+<a href=#466 id=466 data-nosnippet>466</a>        existing.runtime_id,
+<a href=#467 id=467 data-nosnippet>467</a>        existing.capability,
+<a href=#468 id=468 data-nosnippet>468</a>        existing
+<a href=#469 id=469 data-nosnippet>469</a>            .workspace
+<a href=#470 id=470 data-nosnippet>470</a>            .as_deref()
+<a href=#471 id=471 data-nosnippet>471</a>            .map(|workspace| <span class="macro">format!</span>(<span class="string">" at {workspace}"</span>))
+<a href=#472 id=472 data-nosnippet>472</a>            .unwrap_or_default(),
+<a href=#473 id=473 data-nosnippet>473</a>    );
+<a href=#474 id=474 data-nosnippet>474</a>    <span class="kw">if </span>instance.info().id() != existing.runtime_id.as_str() {
+<a href=#475 id=475 data-nosnippet>475</a>        message.push_str(<span class="kw-2">&amp;</span><span class="macro">format!</span>(
+<a href=#476 id=476 data-nosnippet>476</a>            <span class="string">". If runtime `{}` is a container or another environment with files of its own, \
+<a href=#477 id=477 data-nosnippet>477</a>             give it a machine of its own with `cookie machine unassign {}`"</span>,
+<a href=#478 id=478 data-nosnippet>478</a>            instance.info().id(),
+<a href=#479 id=479 data-nosnippet>479</a>            instance.info().id()
+<a href=#480 id=480 data-nosnippet>480</a>        ));
+<a href=#481 id=481 data-nosnippet>481</a>    }
+<a href=#482 id=482 data-nosnippet>482</a>    message
+<a href=#483 id=483 data-nosnippet>483</a>}
 </code></pre></div></section></main></body></html>
