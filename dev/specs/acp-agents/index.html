@@ -3065,11 +3065,17 @@ agent's stderr is diagnostics. Version 1 (schema 1.26, Oct 2026).</p>
   reconnects with <code>session/resume</code> when the agent offers it, else
   <code>session/load</code> (its replay is ignored), else a new ACP session, which the
   session is told about.</li>
-<li><strong>Processes:</strong> one per agent per runtime, shared by its sessions, started on
-  first use, stopped after an idle period with no live session
-  (<code>[acp] idle_shutdown_ms</code>), with the runtime, and with the daemon.
-  <code>session/close</code> when the agent offers it, as a cookie session is deleted or
-  unloaded. A process exit fails the runs it served, with its stderr tail.</li>
+<li><strong>Processes:</strong> one per declaration, runtime and root session, shared with
+  that root's subagents. Older runtimes (before protocol 1.26.0) still share
+  one process per declaration on a connection. The process starts on first
+  use and stops after <code>[acp] idle_shutdown_ms</code> without work, or when the
+  runtime or daemon stops. Closing a session sends <code>session/close</code> when
+  offered. Archiving, unloading or deleting a root stops its unused processes.</li>
+<li><strong>Interrupt:</strong> if the agent has not ended the turn two seconds after
+  <code>session/cancel</code>, the daemon stops its process unless another use (such
+  as a subagent or a background command) holds it or other roots share it.
+  The run ends as cancelled. An unexpected exit instead fails the runs the
+  process served, with its stderr tail.</li>
 <li><strong>Errors</strong>, including <code>auth_required</code>, end the run as failed with the
   agent's message.</li>
 <li><strong>The relay (runtime protocol, additive):</strong></li>
@@ -3080,6 +3086,8 @@ agent's stderr is diagnostics. Version 1 (schema 1.26, Oct 2026).</p>
 <li><code>agent/message</code> carries one ACP JSON-RPC line in either direction,
     unchanged; <code>agent/exited</code> reports an exit with its status and stderr
     tail;</li>
+<li>since 1.26.0 these four messages and <code>agent/mcp_open</code> carry an optional
+    opaque <code>process</code> alongside the agent ID, absent for the shared process;</li>
 <li>the daemon's <code>local</code> runtime does the same in process.</li>
 </ul>
 <h2 id="8-the-agents-own-permission-requests">8. The agent's own permission requests<a class="headerlink" href="#8-the-agents-own-permission-requests" title="Permanent link">&para;</a></h2>
@@ -4235,9 +4243,9 @@ document of its own ID stays an agent with the default document.</p>
   document's ID). Placement, the refusals, availability, and the
   one-offering-runtime rule for <code>runtime.attach</code> are unchanged, judged
   against those runtimes.</li>
-<li><strong>One process per declaration and runtime.</strong> <code>ProcessKey</code> already names
-  the runtime and the declaration, so <code>claude</code> and <code>claude-review</code> share
-  one agent process, each cookie session with its own ACP session.
+<li><strong>One process per declaration, runtime and root session.</strong> <code>ProcessKey</code>
+  names all three, so <code>claude</code> and <code>claude-review</code> share a process within
+  one tree, each cookie session with its own ACP session.
   Everything a template sets is per ACP session already: the starting mode
   and config options, <code>models</code>, <code>hide_tools</code> (the MCP bridge is started
   per session), permissions, and the first prompt's body.</li>
@@ -4275,7 +4283,7 @@ agent document reference in <a href="../../extend/agents/">agents</a> lists
 <code>acp.agent</code>.</p>
 <p><strong>Tests.</strong> Two documents over one declaration: both listed, each with its
 own permissions deciding the agent's requests and its own <code>hide_tools</code> in
-the bridge, one process serving both sessions; options reported in one
+the bridge, separate processes for separate roots; options reported in one
 session shown on the other's draft with its own <code>acp.mode</code> applied; a bare
 declaration beside its templates, and hidden by <code>enabled: false</code>; a
 document naming another declaration shadowing its own ID's (the
