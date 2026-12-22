@@ -1,400 +1,378 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/engine/src/runtime/titles.rs`."><title>titles.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="cookie_agent_engine" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">cookie_agent_engine/runtime/</div>titles.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>std::sync::Arc;
-<a href=#2 id=2 data-nosnippet>2</a>
-<a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span>cookie_agent_protocol::{
-<a href=#4 id=4 data-nosnippet>4</a>    InternalAgentKind, RunId, SessionId, SessionOrigin, SessionTitle, SessionTitleChange,
-<a href=#5 id=5 data-nosnippet>5</a>    StoredEvent,
-<a href=#6 id=6 data-nosnippet>6</a>};
-<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>tokio_util::sync::CancellationToken;
-<a href=#8 id=8 data-nosnippet>8</a>
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use super</span>::{
-<a href=#10 id=10 data-nosnippet>10</a>    Engine, EngineError, Event, FrozenInternalAgentPolicy, InternalAgentExecution,
-<a href=#11 id=11 data-nosnippet>11</a>    InternalAgentHistoryInput,
-<a href=#12 id=12 data-nosnippet>12</a>    helpers::truncate_utf8,
-<a href=#13 id=13 data-nosnippet>13</a>    internal_agents::{expand_internal_prompt, internal_text_history},
-<a href=#14 id=14 data-nosnippet>14</a>};
-<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use crate</span>::{
-<a href=#16 id=16 data-nosnippet>16</a>    policy::{FrozenRunPolicy, policy_from_snapshot},
-<a href=#17 id=17 data-nosnippet>17</a>    runtime_snapshot::PublishedRuntime,
-<a href=#18 id=18 data-nosnippet>18</a>};
-<a href=#19 id=19 data-nosnippet>19</a>
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">impl </span>Engine {
-<a href=#21 id=21 data-nosnippet>21</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>historical_run_runtime(
-<a href=#22 id=22 data-nosnippet>22</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#23 id=23 data-nosnippet>23</a>        _run: RunId,
-<a href=#24 id=24 data-nosnippet>24</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Arc&lt;PublishedRuntime&gt;, EngineError&gt; {
-<a href=#25 id=25 data-nosnippet>25</a>        <span class="prelude-val">Ok</span>(<span class="self">self</span>.current_runtime())
-<a href=#26 id=26 data-nosnippet>26</a>    }
-<a href=#27 id=27 data-nosnippet>27</a>
-<a href=#28 id=28 data-nosnippet>28</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>historical_title_policy(
-<a href=#29 id=29 data-nosnippet>29</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#30 id=30 data-nosnippet>30</a>        log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
-<a href=#31 id=31 data-nosnippet>31</a>        run: RunId,
-<a href=#32 id=32 data-nosnippet>32</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;FrozenRunPolicy, EngineError&gt; {
-<a href=#33 id=33 data-nosnippet>33</a>        <span class="kw">let </span>(agent, suffix, internal_agents, preset) = latest_run_policy(log, run)<span class="question-mark">?</span>;
-<a href=#34 id=34 data-nosnippet>34</a>        <span class="kw">let </span>runtime = <span class="self">self</span>.historical_run_runtime(run)<span class="question-mark">?</span>;
-<a href=#35 id=35 data-nosnippet>35</a>        <span class="kw">let </span>agents = Arc::clone(<span class="kw-2">&amp;</span>runtime.agents);
-<a href=#36 id=36 data-nosnippet>36</a>        <span class="kw">let </span><span class="kw-2">mut </span>policy = policy_from_snapshot(
-<a href=#37 id=37 data-nosnippet>37</a>            agent,
-<a href=#38 id=38 data-nosnippet>38</a>            suffix,
-<a href=#39 id=39 data-nosnippet>39</a>            agents,
-<a href=#40 id=40 data-nosnippet>40</a>            runtime,
-<a href=#41 id=41 data-nosnippet>41</a>            <span class="kw">crate</span>::policy::ResultLimits::from_config(<span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime),
-<a href=#42 id=42 data-nosnippet>42</a>            <span class="self">self</span>.inner.config.load().runtime.model_retry,
-<a href=#43 id=43 data-nosnippet>43</a>            <span class="comment">// Titles are generated for root sessions only.
-<a href=#44 id=44 data-nosnippet>44</a>            </span>cookie_agent_config::CacheLayer::Root,
-<a href=#45 id=45 data-nosnippet>45</a>        )<span class="question-mark">?</span>;
-<a href=#46 id=46 data-nosnippet>46</a>        policy.preset = preset;
-<a href=#47 id=47 data-nosnippet>47</a>        policy.internal_agents = internal_agents;
-<a href=#48 id=48 data-nosnippet>48</a>        policy.historical_delegation = <span class="bool-val">true</span>;
-<a href=#49 id=49 data-nosnippet>49</a>        <span class="prelude-val">Ok</span>(policy)
-<a href=#50 id=50 data-nosnippet>50</a>    }
-<a href=#51 id=51 data-nosnippet>51</a>
-<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>maybe_generate_session_title(
-<a href=#53 id=53 data-nosnippet>53</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#54 id=54 data-nosnippet>54</a>        session: SessionId,
-<a href=#55 id=55 data-nosnippet>55</a>        run: RunId,
-<a href=#56 id=56 data-nosnippet>56</a>        input_through_seq: u64,
-<a href=#57 id=57 data-nosnippet>57</a>        cancellation: <span class="kw-2">&amp;</span>CancellationToken,
-<a href=#58 id=58 data-nosnippet>58</a>        internal_policy: <span class="kw-2">&amp;</span>FrozenInternalAgentPolicy,
-<a href=#59 id=59 data-nosnippet>59</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#60 id=60 data-nosnippet>60</a>        <span class="kw">let </span>policy = <span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime.session_title;
-<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw">if </span>!policy.generate_on_first_turn {
-<a href=#62 id=62 data-nosnippet>62</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#63 id=63 data-nosnippet>63</a>        }
-<a href=#64 id=64 data-nosnippet>64</a>        <span class="kw">let </span>projection = <span class="self">self</span>.inner.store.get(session)<span class="question-mark">?</span>;
-<a href=#65 id=65 data-nosnippet>65</a>        <span class="kw">if </span><span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. })
-<a href=#66 id=66 data-nosnippet>66</a>            || !projection.automatic_title_eligible
-<a href=#67 id=67 data-nosnippet>67</a>        {
-<a href=#68 id=68 data-nosnippet>68</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#69 id=69 data-nosnippet>69</a>        }
-<a href=#70 id=70 data-nosnippet>70</a>        <span class="kw">let </span>state = projection.log.state();
-<a href=#71 id=71 data-nosnippet>71</a>        <span class="kw">let </span>text = |event: <span class="kw-2">&amp;</span>cookie_agent_protocol::StoredEvent| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#72 id=72 data-nosnippet>72</a>            Event::UserInputSubmitted { content, .. } =&gt; content.as_plain_text().into_owned(),
-<a href=#73 id=73 data-nosnippet>73</a>            <span class="kw">_ </span>=&gt; String::new(),
-<a href=#74 id=74 data-nosnippet>74</a>        };
-<a href=#75 id=75 data-nosnippet>75</a>        <span class="kw">let </span>opening = state.opening_inputs();
-<a href=#76 id=76 data-nosnippet>76</a>        <span class="kw">let </span>held = opening.len() &lt; <span class="kw">crate</span>::events::state::OPENING_INPUTS
-<a href=#77 id=77 data-nosnippet>77</a>            || policy.max_input_messages &lt;= opening.len();
-<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw">let </span>(inputs, input) = <span class="kw">match </span>state.first_input_of_run(run) {
-<a href=#79 id=79 data-nosnippet>79</a>            <span class="comment">// Until a title commits this comes around every turn, so it reads
-<a href=#80 id=80 data-nosnippet>80</a>            // the fold. Asked of an older run, or for more than it keeps, it
-<a href=#81 id=81 data-nosnippet>81</a>            // takes a pass.
-<a href=#82 id=82 data-nosnippet>82</a>            </span><span class="prelude-val">Some</span>(first) <span class="kw">if </span>held =&gt; (
-<a href=#83 id=83 data-nosnippet>83</a>                opening
-<a href=#84 id=84 data-nosnippet>84</a>                    .iter()
-<a href=#85 id=85 data-nosnippet>85</a>                    .filter(|event| event.seq &lt;= input_through_seq)
-<a href=#86 id=86 data-nosnippet>86</a>                    .take(policy.max_input_messages)
-<a href=#87 id=87 data-nosnippet>87</a>                    .map(|event| text(event))
-<a href=#88 id=88 data-nosnippet>88</a>                    .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#89 id=89 data-nosnippet>89</a>                first.map(|event| text(event)),
-<a href=#90 id=90 data-nosnippet>90</a>            ),
-<a href=#91 id=91 data-nosnippet>91</a>            <span class="kw">_ </span>=&gt; {
-<a href=#92 id=92 data-nosnippet>92</a>                <span class="comment">// The session's opening messages, and the first of the run: a
-<a href=#93 id=93 data-nosnippet>93</a>                // pass that stops once it has them.
-<a href=#94 id=94 data-nosnippet>94</a>                </span><span class="kw">let </span><span class="kw-2">mut </span>inputs = Vec::new();
-<a href=#95 id=95 data-nosnippet>95</a>                <span class="kw">let </span><span class="kw-2">mut </span>input = <span class="prelude-val">None</span>;
-<a href=#96 id=96 data-nosnippet>96</a>                <span class="kw">for </span>event <span class="kw">in </span>projection.log.history()<span class="question-mark">? </span>{
-<a href=#97 id=97 data-nosnippet>97</a>                    <span class="kw">let </span>event = event<span class="question-mark">?</span>;
-<a href=#98 id=98 data-nosnippet>98</a>                    <span class="kw">let </span>through = event.seq &gt;= input_through_seq;
-<a href=#99 id=99 data-nosnippet>99</a>                    <span class="kw">if </span><span class="macro">matches!</span>(event.payload, Event::UserInputSubmitted { .. }) {
-<a href=#100 id=100 data-nosnippet>100</a>                        <span class="kw">if </span>event.seq &lt;= input_through_seq
-<a href=#101 id=101 data-nosnippet>101</a>                            &amp;&amp; inputs.len() &lt; policy.max_input_messages
-<a href=#102 id=102 data-nosnippet>102</a>                        {
-<a href=#103 id=103 data-nosnippet>103</a>                            inputs.push(text(<span class="kw-2">&amp;</span>event));
-<a href=#104 id=104 data-nosnippet>104</a>                        }
-<a href=#105 id=105 data-nosnippet>105</a>                        <span class="kw">if </span>input.is_none() &amp;&amp; event.run_id == <span class="prelude-val">Some</span>(run) {
-<a href=#106 id=106 data-nosnippet>106</a>                            input = <span class="prelude-val">Some</span>(text(<span class="kw-2">&amp;</span>event));
-<a href=#107 id=107 data-nosnippet>107</a>                        }
-<a href=#108 id=108 data-nosnippet>108</a>                    }
-<a href=#109 id=109 data-nosnippet>109</a>                    <span class="kw">if </span>input.is_some() &amp;&amp; (through || inputs.len() &gt;= policy.max_input_messages) {
-<a href=#110 id=110 data-nosnippet>110</a>                        <span class="kw">break</span>;
-<a href=#111 id=111 data-nosnippet>111</a>                    }
-<a href=#112 id=112 data-nosnippet>112</a>                }
-<a href=#113 id=113 data-nosnippet>113</a>                (inputs, input)
-<a href=#114 id=114 data-nosnippet>114</a>            }
-<a href=#115 id=115 data-nosnippet>115</a>        };
-<a href=#116 id=116 data-nosnippet>116</a>        <span class="kw">let </span>input = input.unwrap_or_default();
-<a href=#117 id=117 data-nosnippet>117</a>        <span class="kw">let </span>prompt = title_prompt(inputs.iter().map(String::as_str), policy.max_input_messages);
-<a href=#118 id=118 data-nosnippet>118</a>        <span class="kw">let </span>generated = <span class="self">self
-<a href=#119 id=119 data-nosnippet>119</a>            </span>.run_internal_history_agent(
-<a href=#120 id=120 data-nosnippet>120</a>                session,
-<a href=#121 id=121 data-nosnippet>121</a>                <span class="prelude-val">Some</span>(run),
-<a href=#122 id=122 data-nosnippet>122</a>                InternalAgentKind::SessionTitle,
-<a href=#123 id=123 data-nosnippet>123</a>                internal_policy,
-<a href=#124 id=124 data-nosnippet>124</a>                InternalAgentHistoryInput {
-<a href=#125 id=125 data-nosnippet>125</a>                    accept_permission_rule: <span class="bool-val">false</span>,
-<a href=#126 id=126 data-nosnippet>126</a>                    history: internal_text_history(
-<a href=#127 id=127 data-nosnippet>127</a>                        <span class="comment">// The official `title` document's body is the
-<a href=#128 id=128 data-nosnippet>128</a>                        // whole prompt; the output contract stays in the
-<a href=#129 id=129 data-nosnippet>129</a>                        // request itself.
-<a href=#130 id=130 data-nosnippet>130</a>                        </span>expand_internal_prompt(internal_policy, <span class="string">""</span>),
-<a href=#131 id=131 data-nosnippet>131</a>                        prompt.clone(),
-<a href=#132 id=132 data-nosnippet>132</a>                    ),
-<a href=#133 id=133 data-nosnippet>133</a>                    summary_source: prompt,
-<a href=#134 id=134 data-nosnippet>134</a>                    tools: Vec::new(),
-<a href=#135 id=135 data-nosnippet>135</a>                    reject_non_text: <span class="bool-val">false</span>,
-<a href=#136 id=136 data-nosnippet>136</a>                    accept: <span class="prelude-val">None</span>,
-<a href=#137 id=137 data-nosnippet>137</a>                    stop_on_context_length: <span class="bool-val">false</span>,
-<a href=#138 id=138 data-nosnippet>138</a>                },
-<a href=#139 id=139 data-nosnippet>139</a>                InternalAgentExecution {
-<a href=#140 id=140 data-nosnippet>140</a>                    cancellation,
-<a href=#141 id=141 data-nosnippet>141</a>                    actor_direct: <span class="bool-val">false</span>,
-<a href=#142 id=142 data-nosnippet>142</a>                },
-<a href=#143 id=143 data-nosnippet>143</a>            )
-<a href=#144 id=144 data-nosnippet>144</a>            .<span class="kw">await</span>;
-<a href=#145 id=145 data-nosnippet>145</a>        <span class="kw">let </span>commit = <span class="kw">match </span>generated {
-<a href=#146 id=146 data-nosnippet>146</a>            <span class="prelude-val">Ok</span>(result) =&gt; validate_generated_title(<span class="kw-2">&amp;</span>result.text, policy.max_chars)
-<a href=#147 id=147 data-nosnippet>147</a>                .map(|title| SessionTitleChange::InternalAgentSet {
-<a href=#148 id=148 data-nosnippet>148</a>                    title,
-<a href=#149 id=149 data-nosnippet>149</a>                    invocation_id: result.invocation_id,
-<a href=#150 id=150 data-nosnippet>150</a>                })
-<a href=#151 id=151 data-nosnippet>151</a>                .or_else(|| {
-<a href=#152 id=152 data-nosnippet>152</a>                    policy
-<a href=#153 id=153 data-nosnippet>153</a>                        .fallback_to_input_excerpt
-<a href=#154 id=154 data-nosnippet>154</a>                        .then(|| fallback_title(<span class="kw-2">&amp;</span>input, policy.max_chars))
-<a href=#155 id=155 data-nosnippet>155</a>                        .flatten()
-<a href=#156 id=156 data-nosnippet>156</a>                        .map(|title| SessionTitleChange::FallbackSet { title })
-<a href=#157 id=157 data-nosnippet>157</a>                }),
-<a href=#158 id=158 data-nosnippet>158</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; policy
-<a href=#159 id=159 data-nosnippet>159</a>                .fallback_to_input_excerpt
-<a href=#160 id=160 data-nosnippet>160</a>                .then(|| fallback_title(<span class="kw-2">&amp;</span>input, policy.max_chars))
-<a href=#161 id=161 data-nosnippet>161</a>                .flatten()
-<a href=#162 id=162 data-nosnippet>162</a>                .map(|title| SessionTitleChange::FallbackSet { title }),
-<a href=#163 id=163 data-nosnippet>163</a>        };
-<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(commit) = commit {
-<a href=#165 id=165 data-nosnippet>165</a>            <span class="self">self</span>.append(
-<a href=#166 id=166 data-nosnippet>166</a>                session,
-<a href=#167 id=167 data-nosnippet>167</a>                <span class="prelude-val">Some</span>(run),
-<a href=#168 id=168 data-nosnippet>168</a>                <span class="kw">super</span>::event_origin(<span class="string">"engine:session-title"</span>),
-<a href=#169 id=169 data-nosnippet>169</a>                Event::SessionTitleCommitted {
-<a href=#170 id=170 data-nosnippet>170</a>                    input_through_seq,
-<a href=#171 id=171 data-nosnippet>171</a>                    change: commit,
-<a href=#172 id=172 data-nosnippet>172</a>                },
-<a href=#173 id=173 data-nosnippet>173</a>            )
-<a href=#174 id=174 data-nosnippet>174</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#175 id=175 data-nosnippet>175</a>        }
-<a href=#176 id=176 data-nosnippet>176</a>        <span class="prelude-val">Ok</span>(())
-<a href=#177 id=177 data-nosnippet>177</a>    }
-<a href=#178 id=178 data-nosnippet>178</a>
-<a href=#179 id=179 data-nosnippet>179</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>generate_title_after_reset(
-<a href=#180 id=180 data-nosnippet>180</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#181 id=181 data-nosnippet>181</a>        session: SessionId,
-<a href=#182 id=182 data-nosnippet>182</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span>projection = <span class="self">self</span>.inner.store.get(session)<span class="question-mark">?</span>;
-<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">if </span><span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. })
-<a href=#185 id=185 data-nosnippet>185</a>            || !projection.automatic_title_eligible
-<a href=#186 id=186 data-nosnippet>186</a>        {
-<a href=#187 id=187 data-nosnippet>187</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#188 id=188 data-nosnippet>188</a>        }
-<a href=#189 id=189 data-nosnippet>189</a>        <span class="kw">let </span><span class="prelude-val">Some</span>((run, input_through_seq)) = projection.log.state().latest_turn() <span class="kw">else </span>{
-<a href=#190 id=190 data-nosnippet>190</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#191 id=191 data-nosnippet>191</a>        };
-<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">let </span>frozen = <span class="self">self</span>.historical_title_policy(<span class="kw-2">&amp;</span>projection.log, run)<span class="question-mark">?</span>;
-<a href=#193 id=193 data-nosnippet>193</a>        <span class="kw">let </span>active_index = active_fallback_index(<span class="kw-2">&amp;</span>projection.log, run)<span class="question-mark">?</span>;
-<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw">let </span>internal = <span class="self">self</span>.internal_agent_policy(
-<a href=#195 id=195 data-nosnippet>195</a>            InternalAgentKind::SessionTitle,
-<a href=#196 id=196 data-nosnippet>196</a>            <span class="kw-2">&amp;</span>frozen,
-<a href=#197 id=197 data-nosnippet>197</a>            frozen.active_suffix(active_index).first(),
-<a href=#198 id=198 data-nosnippet>198</a>        )<span class="question-mark">?</span>;
-<a href=#199 id=199 data-nosnippet>199</a>        <span class="self">self</span>.maybe_generate_session_title(
-<a href=#200 id=200 data-nosnippet>200</a>            session,
-<a href=#201 id=201 data-nosnippet>201</a>            run,
-<a href=#202 id=202 data-nosnippet>202</a>            input_through_seq,
-<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw-2">&amp;</span>CancellationToken::new(),
-<a href=#204 id=204 data-nosnippet>204</a>            <span class="kw-2">&amp;</span>internal,
-<a href=#205 id=205 data-nosnippet>205</a>        )
-<a href=#206 id=206 data-nosnippet>206</a>        .<span class="kw">await
-<a href=#207 id=207 data-nosnippet>207</a>    </span>}
-<a href=#208 id=208 data-nosnippet>208</a>}
-<a href=#209 id=209 data-nosnippet>209</a>
-<a href=#210 id=210 data-nosnippet>210</a><span class="kw">fn </span>title_prompt&lt;<span class="lifetime">'a</span>&gt;(
-<a href=#211 id=211 data-nosnippet>211</a>    inputs: <span class="kw">impl </span>IntoIterator&lt;Item = <span class="kw-2">&amp;</span><span class="lifetime">'a </span>str&gt;,
-<a href=#212 id=212 data-nosnippet>212</a>    max_input_messages: usize,
-<a href=#213 id=213 data-nosnippet>213</a>) -&gt; String {
-<a href=#214 id=214 data-nosnippet>214</a>    <span class="kw">let </span>inputs = inputs
-<a href=#215 id=215 data-nosnippet>215</a>        .into_iter()
-<a href=#216 id=216 data-nosnippet>216</a>        .take(max_input_messages)
-<a href=#217 id=217 data-nosnippet>217</a>        .enumerate()
-<a href=#218 id=218 data-nosnippet>218</a>        .map(|(index, input)| {
-<a href=#219 id=219 data-nosnippet>219</a>            <span class="macro">format!</span>(
-<a href=#220 id=220 data-nosnippet>220</a>                <span class="string">"User message {}: {}"</span>,
-<a href=#221 id=221 data-nosnippet>221</a>                index + <span class="number">1</span>,
-<a href=#222 id=222 data-nosnippet>222</a>                truncate_utf8(input, <span class="number">8 </span>* <span class="number">1024</span>)
-<a href=#223 id=223 data-nosnippet>223</a>            )
-<a href=#224 id=224 data-nosnippet>224</a>        })
-<a href=#225 id=225 data-nosnippet>225</a>        .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
-<a href=#226 id=226 data-nosnippet>226</a>        .join(<span class="string">"\n"</span>);
-<a href=#227 id=227 data-nosnippet>227</a>    <span class="macro">format!</span>(
-<a href=#228 id=228 data-nosnippet>228</a>        <span class="string">"Return only a short plain-text session title for these opening user messages. No quotes, markup, or explanation.\n{inputs}"
-<a href=#229 id=229 data-nosnippet>229</a>    </span>)
-<a href=#230 id=230 data-nosnippet>230</a>}
-<a href=#231 id=231 data-nosnippet>231</a>
-<a href=#232 id=232 data-nosnippet>232</a><span class="kw">type </span>PersistedRunPolicy = (
-<a href=#233 id=233 data-nosnippet>233</a>    cookie_agent_protocol::AgentSnapshot,
-<a href=#234 id=234 data-nosnippet>234</a>    Vec&lt;cookie_agent_protocol::FrozenModelBinding&gt;,
-<a href=#235 id=235 data-nosnippet>235</a>    Vec&lt;cookie_agent_protocol::FrozenInternalAgentDefinition&gt;,
-<a href=#236 id=236 data-nosnippet>236</a>    <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#237 id=237 data-nosnippet>237</a>);
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/engine/src/runtime/titles.rs`."><title>titles.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="cookie_agent_engine" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">cookie_agent_engine/runtime/</div>titles.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="kw">use </span>cookie_agent_protocol::{
+<a href=#2 id=2 data-nosnippet>2</a>    InternalAgentKind, RunId, SessionId, SessionOrigin, SessionTitle, SessionTitleChange,
+<a href=#3 id=3 data-nosnippet>3</a>    StoredEvent,
+<a href=#4 id=4 data-nosnippet>4</a>};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>tokio_util::sync::CancellationToken;
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use super</span>::{
+<a href=#8 id=8 data-nosnippet>8</a>    Engine, EngineError, Event, FrozenInternalAgentPolicy, InternalAgentExecution,
+<a href=#9 id=9 data-nosnippet>9</a>    InternalAgentHistoryInput,
+<a href=#10 id=10 data-nosnippet>10</a>    helpers::truncate_utf8,
+<a href=#11 id=11 data-nosnippet>11</a>    internal_agents::{expand_internal_prompt, internal_text_history},
+<a href=#12 id=12 data-nosnippet>12</a>};
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::policy::{<span class="self">self</span>, FrozenRunPolicy};
+<a href=#14 id=14 data-nosnippet>14</a>
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">impl </span>Engine {
+<a href=#16 id=16 data-nosnippet>16</a>    <span class="doccomment">/// `run`'s setup when the run is not live
+<a href=#17 id=17 data-nosnippet>17</a>    /// (`docs/site/specs/session-setup.md` section 6.2): the agent of its
+<a href=#18 id=18 data-nosnippet>18</a>    /// selection as the registry has it now, with that agent's current
+<a href=#19 id=19 data-nosnippet>19</a>    /// permissions and internal agents, running first the model of the run's
+<a href=#20 id=20 data-nosnippet>20</a>    /// last attempt, else the session's current model. What is gone is
+<a href=#21 id=21 data-nosnippet>21</a>    /// repaired as a run of the session repairs it.
+<a href=#22 id=22 data-nosnippet>22</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>resolved_run_policy(
+<a href=#23 id=23 data-nosnippet>23</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#24 id=24 data-nosnippet>24</a>        projection: <span class="kw-2">&amp;</span><span class="kw">crate</span>::session::SessionProjection,
+<a href=#25 id=25 data-nosnippet>25</a>        run: RunId,
+<a href=#26 id=26 data-nosnippet>26</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;FrozenRunPolicy, EngineError&gt; {
+<a href=#27 id=27 data-nosnippet>27</a>        <span class="kw">let </span>log = <span class="kw-2">&amp;</span>projection.log;
+<a href=#28 id=28 data-nosnippet>28</a>        <span class="kw">let </span><span class="kw-2">mut </span>selection = run_selection(log, run)<span class="question-mark">?</span>;
+<a href=#29 id=29 data-nosnippet>29</a>        <span class="kw">let </span>runtime = <span class="self">self</span>.current_runtime();
+<a href=#30 id=30 data-nosnippet>30</a>        <span class="kw">let </span>current = log
+<a href=#31 id=31 data-nosnippet>31</a>            .state()
+<a href=#32 id=32 data-nosnippet>32</a>            .model()
+<a href=#33 id=33 data-nosnippet>33</a>            .selection
+<a href=#34 id=34 data-nosnippet>34</a>            .as_ref()
+<a href=#35 id=35 data-nosnippet>35</a>            .filter(|current| current.agent == selection.agent)
+<a href=#36 id=36 data-nosnippet>36</a>            .map(|current| current.model.clone());
+<a href=#37 id=37 data-nosnippet>37</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(model) = last_attempt_model(log, run)<span class="question-mark">?
+<a href=#38 id=38 data-nosnippet>38</a>            </span>.into_iter()
+<a href=#39 id=39 data-nosnippet>39</a>            .chain(current)
+<a href=#40 id=40 data-nosnippet>40</a>            .find_map(|model| policy::live_model_selection(<span class="kw-2">&amp;</span>runtime, <span class="kw-2">&amp;</span>model))
+<a href=#41 id=41 data-nosnippet>41</a>        {
+<a href=#42 id=42 data-nosnippet>42</a>            selection.model = model;
+<a href=#43 id=43 data-nosnippet>43</a>        }
+<a href=#44 id=44 data-nosnippet>44</a>        <span class="kw">let </span>memory = <span class="self">self</span>.memory_variables(projection.meta.session_id);
+<a href=#45 id=45 data-nosnippet>45</a>        <span class="kw">let </span>(<span class="kw-2">mut </span>policy, <span class="kw">_</span>) = <span class="kw">match </span><span class="kw-2">&amp;</span>projection.meta.origin {
+<a href=#46 id=46 data-nosnippet>46</a>            SessionOrigin::Root =&gt; <span class="self">self</span>.freeze_root_selection(<span class="kw-2">&amp;</span>selection, <span class="bool-val">true</span>, <span class="prelude-val">None</span>, <span class="kw-2">&amp;</span>memory)<span class="question-mark">?</span>,
+<a href=#47 id=47 data-nosnippet>47</a>            SessionOrigin::Delegated { .. } =&gt; <span class="self">self</span>.freeze_delegated_selection(
+<a href=#48 id=48 data-nosnippet>48</a>                <span class="kw-2">&amp;</span>projection.creation_agent,
+<a href=#49 id=49 data-nosnippet>49</a>                projection.meta.creation_selection.preset.as_deref(),
+<a href=#50 id=50 data-nosnippet>50</a>                <span class="kw-2">&amp;</span>selection,
+<a href=#51 id=51 data-nosnippet>51</a>                <span class="prelude-val">None</span>,
+<a href=#52 id=52 data-nosnippet>52</a>                policy::ResultLimits::from_config(<span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime),
+<a href=#53 id=53 data-nosnippet>53</a>                <span class="kw-2">&amp;</span>memory,
+<a href=#54 id=54 data-nosnippet>54</a>            )<span class="question-mark">?</span>,
+<a href=#55 id=55 data-nosnippet>55</a>        };
+<a href=#56 id=56 data-nosnippet>56</a>        policy.internal_agents = <span class="self">self</span>.freeze_internal_agent_definitions(<span class="kw-2">&amp;</span>policy)<span class="question-mark">?</span>;
+<a href=#57 id=57 data-nosnippet>57</a>        <span class="prelude-val">Ok</span>(policy)
+<a href=#58 id=58 data-nosnippet>58</a>    }
+<a href=#59 id=59 data-nosnippet>59</a>
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>maybe_generate_session_title(
+<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#62 id=62 data-nosnippet>62</a>        session: SessionId,
+<a href=#63 id=63 data-nosnippet>63</a>        run: RunId,
+<a href=#64 id=64 data-nosnippet>64</a>        input_through_seq: u64,
+<a href=#65 id=65 data-nosnippet>65</a>        cancellation: <span class="kw-2">&amp;</span>CancellationToken,
+<a href=#66 id=66 data-nosnippet>66</a>        internal_policy: <span class="kw-2">&amp;</span>FrozenInternalAgentPolicy,
+<a href=#67 id=67 data-nosnippet>67</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#68 id=68 data-nosnippet>68</a>        <span class="kw">let </span>policy = <span class="kw-2">&amp;</span><span class="self">self</span>.inner.config.load().runtime.session_title;
+<a href=#69 id=69 data-nosnippet>69</a>        <span class="kw">if </span>!policy.generate_on_first_turn {
+<a href=#70 id=70 data-nosnippet>70</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#71 id=71 data-nosnippet>71</a>        }
+<a href=#72 id=72 data-nosnippet>72</a>        <span class="kw">let </span>projection = <span class="self">self</span>.inner.store.get(session)<span class="question-mark">?</span>;
+<a href=#73 id=73 data-nosnippet>73</a>        <span class="kw">if </span><span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. })
+<a href=#74 id=74 data-nosnippet>74</a>            || !projection.automatic_title_eligible
+<a href=#75 id=75 data-nosnippet>75</a>        {
+<a href=#76 id=76 data-nosnippet>76</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#77 id=77 data-nosnippet>77</a>        }
+<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw">let </span>state = projection.log.state();
+<a href=#79 id=79 data-nosnippet>79</a>        <span class="kw">let </span>text = |event: <span class="kw-2">&amp;</span>cookie_agent_protocol::StoredEvent| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
+<a href=#80 id=80 data-nosnippet>80</a>            Event::UserInputSubmitted { content, .. } =&gt; content.as_plain_text().into_owned(),
+<a href=#81 id=81 data-nosnippet>81</a>            <span class="kw">_ </span>=&gt; String::new(),
+<a href=#82 id=82 data-nosnippet>82</a>        };
+<a href=#83 id=83 data-nosnippet>83</a>        <span class="kw">let </span>opening = state.opening_inputs();
+<a href=#84 id=84 data-nosnippet>84</a>        <span class="kw">let </span>held = opening.len() &lt; <span class="kw">crate</span>::events::state::OPENING_INPUTS
+<a href=#85 id=85 data-nosnippet>85</a>            || policy.max_input_messages &lt;= opening.len();
+<a href=#86 id=86 data-nosnippet>86</a>        <span class="kw">let </span>(inputs, input) = <span class="kw">match </span>state.first_input_of_run(run) {
+<a href=#87 id=87 data-nosnippet>87</a>            <span class="comment">// Until a title commits this comes around every turn, so it reads
+<a href=#88 id=88 data-nosnippet>88</a>            // the fold. Asked of an older run, or for more than it keeps, it
+<a href=#89 id=89 data-nosnippet>89</a>            // takes a pass.
+<a href=#90 id=90 data-nosnippet>90</a>            </span><span class="prelude-val">Some</span>(first) <span class="kw">if </span>held =&gt; (
+<a href=#91 id=91 data-nosnippet>91</a>                opening
+<a href=#92 id=92 data-nosnippet>92</a>                    .iter()
+<a href=#93 id=93 data-nosnippet>93</a>                    .filter(|event| event.seq &lt;= input_through_seq)
+<a href=#94 id=94 data-nosnippet>94</a>                    .take(policy.max_input_messages)
+<a href=#95 id=95 data-nosnippet>95</a>                    .map(|event| text(event))
+<a href=#96 id=96 data-nosnippet>96</a>                    .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#97 id=97 data-nosnippet>97</a>                first.map(|event| text(event)),
+<a href=#98 id=98 data-nosnippet>98</a>            ),
+<a href=#99 id=99 data-nosnippet>99</a>            <span class="kw">_ </span>=&gt; {
+<a href=#100 id=100 data-nosnippet>100</a>                <span class="comment">// The session's opening messages, and the first of the run: a
+<a href=#101 id=101 data-nosnippet>101</a>                // pass that stops once it has them.
+<a href=#102 id=102 data-nosnippet>102</a>                </span><span class="kw">let </span><span class="kw-2">mut </span>inputs = Vec::new();
+<a href=#103 id=103 data-nosnippet>103</a>                <span class="kw">let </span><span class="kw-2">mut </span>input = <span class="prelude-val">None</span>;
+<a href=#104 id=104 data-nosnippet>104</a>                <span class="kw">for </span>event <span class="kw">in </span>projection.log.history()<span class="question-mark">? </span>{
+<a href=#105 id=105 data-nosnippet>105</a>                    <span class="kw">let </span>event = event<span class="question-mark">?</span>;
+<a href=#106 id=106 data-nosnippet>106</a>                    <span class="kw">let </span>through = event.seq &gt;= input_through_seq;
+<a href=#107 id=107 data-nosnippet>107</a>                    <span class="kw">if </span><span class="macro">matches!</span>(event.payload, Event::UserInputSubmitted { .. }) {
+<a href=#108 id=108 data-nosnippet>108</a>                        <span class="kw">if </span>event.seq &lt;= input_through_seq
+<a href=#109 id=109 data-nosnippet>109</a>                            &amp;&amp; inputs.len() &lt; policy.max_input_messages
+<a href=#110 id=110 data-nosnippet>110</a>                        {
+<a href=#111 id=111 data-nosnippet>111</a>                            inputs.push(text(<span class="kw-2">&amp;</span>event));
+<a href=#112 id=112 data-nosnippet>112</a>                        }
+<a href=#113 id=113 data-nosnippet>113</a>                        <span class="kw">if </span>input.is_none() &amp;&amp; event.run_id == <span class="prelude-val">Some</span>(run) {
+<a href=#114 id=114 data-nosnippet>114</a>                            input = <span class="prelude-val">Some</span>(text(<span class="kw-2">&amp;</span>event));
+<a href=#115 id=115 data-nosnippet>115</a>                        }
+<a href=#116 id=116 data-nosnippet>116</a>                    }
+<a href=#117 id=117 data-nosnippet>117</a>                    <span class="kw">if </span>input.is_some() &amp;&amp; (through || inputs.len() &gt;= policy.max_input_messages) {
+<a href=#118 id=118 data-nosnippet>118</a>                        <span class="kw">break</span>;
+<a href=#119 id=119 data-nosnippet>119</a>                    }
+<a href=#120 id=120 data-nosnippet>120</a>                }
+<a href=#121 id=121 data-nosnippet>121</a>                (inputs, input)
+<a href=#122 id=122 data-nosnippet>122</a>            }
+<a href=#123 id=123 data-nosnippet>123</a>        };
+<a href=#124 id=124 data-nosnippet>124</a>        <span class="kw">let </span>input = input.unwrap_or_default();
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="kw">let </span>prompt = title_prompt(inputs.iter().map(String::as_str), policy.max_input_messages);
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">let </span>generated = <span class="self">self
+<a href=#127 id=127 data-nosnippet>127</a>            </span>.run_internal_history_agent(
+<a href=#128 id=128 data-nosnippet>128</a>                session,
+<a href=#129 id=129 data-nosnippet>129</a>                <span class="prelude-val">Some</span>(run),
+<a href=#130 id=130 data-nosnippet>130</a>                InternalAgentKind::SessionTitle,
+<a href=#131 id=131 data-nosnippet>131</a>                internal_policy,
+<a href=#132 id=132 data-nosnippet>132</a>                InternalAgentHistoryInput {
+<a href=#133 id=133 data-nosnippet>133</a>                    accept_permission_rule: <span class="bool-val">false</span>,
+<a href=#134 id=134 data-nosnippet>134</a>                    history: internal_text_history(
+<a href=#135 id=135 data-nosnippet>135</a>                        <span class="comment">// The official `title` document's body is the
+<a href=#136 id=136 data-nosnippet>136</a>                        // whole prompt; the output contract stays in the
+<a href=#137 id=137 data-nosnippet>137</a>                        // request itself.
+<a href=#138 id=138 data-nosnippet>138</a>                        </span>expand_internal_prompt(internal_policy, <span class="string">""</span>),
+<a href=#139 id=139 data-nosnippet>139</a>                        prompt.clone(),
+<a href=#140 id=140 data-nosnippet>140</a>                    ),
+<a href=#141 id=141 data-nosnippet>141</a>                    summary_source: prompt,
+<a href=#142 id=142 data-nosnippet>142</a>                    tools: Vec::new(),
+<a href=#143 id=143 data-nosnippet>143</a>                    reject_non_text: <span class="bool-val">false</span>,
+<a href=#144 id=144 data-nosnippet>144</a>                    accept: <span class="prelude-val">None</span>,
+<a href=#145 id=145 data-nosnippet>145</a>                    stop_on_context_length: <span class="bool-val">false</span>,
+<a href=#146 id=146 data-nosnippet>146</a>                },
+<a href=#147 id=147 data-nosnippet>147</a>                InternalAgentExecution {
+<a href=#148 id=148 data-nosnippet>148</a>                    cancellation,
+<a href=#149 id=149 data-nosnippet>149</a>                    actor_direct: <span class="bool-val">false</span>,
+<a href=#150 id=150 data-nosnippet>150</a>                },
+<a href=#151 id=151 data-nosnippet>151</a>            )
+<a href=#152 id=152 data-nosnippet>152</a>            .<span class="kw">await</span>;
+<a href=#153 id=153 data-nosnippet>153</a>        <span class="kw">let </span>commit = <span class="kw">match </span>generated {
+<a href=#154 id=154 data-nosnippet>154</a>            <span class="prelude-val">Ok</span>(result) =&gt; validate_generated_title(<span class="kw-2">&amp;</span>result.text, policy.max_chars)
+<a href=#155 id=155 data-nosnippet>155</a>                .map(|title| SessionTitleChange::InternalAgentSet {
+<a href=#156 id=156 data-nosnippet>156</a>                    title,
+<a href=#157 id=157 data-nosnippet>157</a>                    invocation_id: result.invocation_id,
+<a href=#158 id=158 data-nosnippet>158</a>                })
+<a href=#159 id=159 data-nosnippet>159</a>                .or_else(|| {
+<a href=#160 id=160 data-nosnippet>160</a>                    policy
+<a href=#161 id=161 data-nosnippet>161</a>                        .fallback_to_input_excerpt
+<a href=#162 id=162 data-nosnippet>162</a>                        .then(|| fallback_title(<span class="kw-2">&amp;</span>input, policy.max_chars))
+<a href=#163 id=163 data-nosnippet>163</a>                        .flatten()
+<a href=#164 id=164 data-nosnippet>164</a>                        .map(|title| SessionTitleChange::FallbackSet { title })
+<a href=#165 id=165 data-nosnippet>165</a>                }),
+<a href=#166 id=166 data-nosnippet>166</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; policy
+<a href=#167 id=167 data-nosnippet>167</a>                .fallback_to_input_excerpt
+<a href=#168 id=168 data-nosnippet>168</a>                .then(|| fallback_title(<span class="kw-2">&amp;</span>input, policy.max_chars))
+<a href=#169 id=169 data-nosnippet>169</a>                .flatten()
+<a href=#170 id=170 data-nosnippet>170</a>                .map(|title| SessionTitleChange::FallbackSet { title }),
+<a href=#171 id=171 data-nosnippet>171</a>        };
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(commit) = commit {
+<a href=#173 id=173 data-nosnippet>173</a>            <span class="self">self</span>.append(
+<a href=#174 id=174 data-nosnippet>174</a>                session,
+<a href=#175 id=175 data-nosnippet>175</a>                <span class="prelude-val">Some</span>(run),
+<a href=#176 id=176 data-nosnippet>176</a>                <span class="kw">super</span>::event_origin(<span class="string">"engine:session-title"</span>),
+<a href=#177 id=177 data-nosnippet>177</a>                Event::SessionTitleCommitted {
+<a href=#178 id=178 data-nosnippet>178</a>                    input_through_seq,
+<a href=#179 id=179 data-nosnippet>179</a>                    change: commit,
+<a href=#180 id=180 data-nosnippet>180</a>                },
+<a href=#181 id=181 data-nosnippet>181</a>            )
+<a href=#182 id=182 data-nosnippet>182</a>            .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#183 id=183 data-nosnippet>183</a>        }
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="prelude-val">Ok</span>(())
+<a href=#185 id=185 data-nosnippet>185</a>    }
+<a href=#186 id=186 data-nosnippet>186</a>
+<a href=#187 id=187 data-nosnippet>187</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">async fn </span>generate_title_after_reset(
+<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#189 id=189 data-nosnippet>189</a>        session: SessionId,
+<a href=#190 id=190 data-nosnippet>190</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#191 id=191 data-nosnippet>191</a>        <span class="kw">let </span>projection = <span class="self">self</span>.inner.store.get(session)<span class="question-mark">?</span>;
+<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">if </span><span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. })
+<a href=#193 id=193 data-nosnippet>193</a>            || !projection.automatic_title_eligible
+<a href=#194 id=194 data-nosnippet>194</a>        {
+<a href=#195 id=195 data-nosnippet>195</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#196 id=196 data-nosnippet>196</a>        }
+<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">let </span><span class="prelude-val">Some</span>((run, input_through_seq)) = projection.log.state().latest_turn() <span class="kw">else </span>{
+<a href=#198 id=198 data-nosnippet>198</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#199 id=199 data-nosnippet>199</a>        };
+<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span>resolved = <span class="self">self</span>.resolved_run_policy(<span class="kw-2">&amp;</span>projection, run)<span class="question-mark">?</span>;
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">let </span>internal = <span class="self">self</span>.internal_agent_policy(
+<a href=#202 id=202 data-nosnippet>202</a>            InternalAgentKind::SessionTitle,
+<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw-2">&amp;</span>resolved,
+<a href=#204 id=204 data-nosnippet>204</a>            resolved.selected_suffix.first(),
+<a href=#205 id=205 data-nosnippet>205</a>        )<span class="question-mark">?</span>;
+<a href=#206 id=206 data-nosnippet>206</a>        <span class="self">self</span>.maybe_generate_session_title(
+<a href=#207 id=207 data-nosnippet>207</a>            session,
+<a href=#208 id=208 data-nosnippet>208</a>            run,
+<a href=#209 id=209 data-nosnippet>209</a>            input_through_seq,
+<a href=#210 id=210 data-nosnippet>210</a>            <span class="kw-2">&amp;</span>CancellationToken::new(),
+<a href=#211 id=211 data-nosnippet>211</a>            <span class="kw-2">&amp;</span>internal,
+<a href=#212 id=212 data-nosnippet>212</a>        )
+<a href=#213 id=213 data-nosnippet>213</a>        .<span class="kw">await
+<a href=#214 id=214 data-nosnippet>214</a>    </span>}
+<a href=#215 id=215 data-nosnippet>215</a>}
+<a href=#216 id=216 data-nosnippet>216</a>
+<a href=#217 id=217 data-nosnippet>217</a><span class="kw">fn </span>title_prompt&lt;<span class="lifetime">'a</span>&gt;(
+<a href=#218 id=218 data-nosnippet>218</a>    inputs: <span class="kw">impl </span>IntoIterator&lt;Item = <span class="kw-2">&amp;</span><span class="lifetime">'a </span>str&gt;,
+<a href=#219 id=219 data-nosnippet>219</a>    max_input_messages: usize,
+<a href=#220 id=220 data-nosnippet>220</a>) -&gt; String {
+<a href=#221 id=221 data-nosnippet>221</a>    <span class="kw">let </span>inputs = inputs
+<a href=#222 id=222 data-nosnippet>222</a>        .into_iter()
+<a href=#223 id=223 data-nosnippet>223</a>        .take(max_input_messages)
+<a href=#224 id=224 data-nosnippet>224</a>        .enumerate()
+<a href=#225 id=225 data-nosnippet>225</a>        .map(|(index, input)| {
+<a href=#226 id=226 data-nosnippet>226</a>            <span class="macro">format!</span>(
+<a href=#227 id=227 data-nosnippet>227</a>                <span class="string">"User message {}: {}"</span>,
+<a href=#228 id=228 data-nosnippet>228</a>                index + <span class="number">1</span>,
+<a href=#229 id=229 data-nosnippet>229</a>                truncate_utf8(input, <span class="number">8 </span>* <span class="number">1024</span>)
+<a href=#230 id=230 data-nosnippet>230</a>            )
+<a href=#231 id=231 data-nosnippet>231</a>        })
+<a href=#232 id=232 data-nosnippet>232</a>        .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;()
+<a href=#233 id=233 data-nosnippet>233</a>        .join(<span class="string">"\n"</span>);
+<a href=#234 id=234 data-nosnippet>234</a>    <span class="macro">format!</span>(
+<a href=#235 id=235 data-nosnippet>235</a>        <span class="string">"Return only a short plain-text session title for these opening user messages. No quotes, markup, or explanation.\n{inputs}"
+<a href=#236 id=236 data-nosnippet>236</a>    </span>)
+<a href=#237 id=237 data-nosnippet>237</a>}
 <a href=#238 id=238 data-nosnippet>238</a>
-<a href=#239 id=239 data-nosnippet>239</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>latest_run_policy(
-<a href=#240 id=240 data-nosnippet>240</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
-<a href=#241 id=241 data-nosnippet>241</a>    run_id: RunId,
-<a href=#242 id=242 data-nosnippet>242</a>) -&gt; <span class="prelude-ty">Result</span>&lt;PersistedRunPolicy, EngineError&gt; {
-<a href=#243 id=243 data-nosnippet>243</a>    <span class="kw">let </span>policy_of = |event: <span class="kw-2">&amp;</span>StoredEvent| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#244 id=244 data-nosnippet>244</a>        Event::RunStarted {
-<a href=#245 id=245 data-nosnippet>245</a>            agent,
-<a href=#246 id=246 data-nosnippet>246</a>            internal_agents,
-<a href=#247 id=247 data-nosnippet>247</a>            selection,
-<a href=#248 id=248 data-nosnippet>248</a>            ..
-<a href=#249 id=249 data-nosnippet>249</a>        } <span class="kw">if </span>event.run_id == <span class="prelude-val">Some</span>(run_id) =&gt; <span class="prelude-val">Some</span>((
-<a href=#250 id=250 data-nosnippet>250</a>            agent.as_ref().clone(),
-<a href=#251 id=251 data-nosnippet>251</a>            internal_agents.clone(),
-<a href=#252 id=252 data-nosnippet>252</a>            selection.preset.clone(),
-<a href=#253 id=253 data-nosnippet>253</a>        )),
-<a href=#254 id=254 data-nosnippet>254</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
-<a href=#255 id=255 data-nosnippet>255</a>    };
-<a href=#256 id=256 data-nosnippet>256</a>    <span class="comment">// The run asked about is nearly always the latest.
-<a href=#257 id=257 data-nosnippet>257</a>    </span><span class="kw">let </span>found = <span class="kw">match </span>log.state().run_started(run_id) {
-<a href=#258 id=258 data-nosnippet>258</a>        <span class="prelude-val">Some</span>(started) =&gt; policy_of(started),
-<a href=#259 id=259 data-nosnippet>259</a>        <span class="prelude-val">None </span>=&gt; log.history()<span class="question-mark">?</span>.find_map_ok(policy_of)<span class="question-mark">?</span>,
-<a href=#260 id=260 data-nosnippet>260</a>    };
-<a href=#261 id=261 data-nosnippet>261</a>    <span class="kw">let </span>(agent, internal_agents, preset) = found.ok_or(EngineError::MissingRun(run_id))<span class="question-mark">?</span>;
-<a href=#262 id=262 data-nosnippet>262</a>    <span class="kw">let </span>suffix = <span class="kw">crate</span>::policy::decode_bindings(agent.selected_suffix())<span class="question-mark">?</span>;
-<a href=#263 id=263 data-nosnippet>263</a>    <span class="prelude-val">Ok</span>((agent, suffix, internal_agents, preset))
-<a href=#264 id=264 data-nosnippet>264</a>}
-<a href=#265 id=265 data-nosnippet>265</a>
-<a href=#266 id=266 data-nosnippet>266</a><span class="doccomment">/// The agent `run_id` ran, by its `run_started`.
-<a href=#267 id=267 data-nosnippet>267</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>latest_run_agent(
-<a href=#268 id=268 data-nosnippet>268</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
-<a href=#269 id=269 data-nosnippet>269</a>    run_id: RunId,
-<a href=#270 id=270 data-nosnippet>270</a>) -&gt; <span class="prelude-ty">Option</span>&lt;cookie_agent_protocol::AgentId&gt; {
-<a href=#271 id=271 data-nosnippet>271</a>    latest_run_policy(log, run_id)
-<a href=#272 id=272 data-nosnippet>272</a>        .ok()
-<a href=#273 id=273 data-nosnippet>273</a>        .map(|(agent, ..)| agent.agent)
-<a href=#274 id=274 data-nosnippet>274</a>}
-<a href=#275 id=275 data-nosnippet>275</a>
-<a href=#276 id=276 data-nosnippet>276</a><span class="doccomment">/// The fallback `run_id` is on: its latest attempt or fallback. A pass over the
-<a href=#277 id=277 data-nosnippet>277</a>/// log only for a run another has since tried a model after.
-<a href=#278 id=278 data-nosnippet>278</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>active_fallback_index(
-<a href=#279 id=279 data-nosnippet>279</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
-<a href=#280 id=280 data-nosnippet>280</a>    run_id: RunId,
-<a href=#281 id=281 data-nosnippet>281</a>) -&gt; <span class="prelude-ty">Result</span>&lt;usize, <span class="kw">crate</span>::events::EventLogError&gt; {
-<a href=#282 id=282 data-nosnippet>282</a>    <span class="kw">match </span>log.state().latest_fallback() {
-<a href=#283 id=283 data-nosnippet>283</a>        <span class="prelude-val">None </span>=&gt; <span class="prelude-val">Ok</span>(<span class="number">0</span>),
-<a href=#284 id=284 data-nosnippet>284</a>        <span class="prelude-val">Some</span>((run, index)) <span class="kw">if </span>run == run_id =&gt; <span class="prelude-val">Ok</span>(index),
-<a href=#285 id=285 data-nosnippet>285</a>        <span class="prelude-val">Some</span>(<span class="kw">_</span>) =&gt; <span class="prelude-val">Ok</span>(log
-<a href=#286 id=286 data-nosnippet>286</a>            .history()<span class="question-mark">?
-<a href=#287 id=287 data-nosnippet>287</a>            </span>.last_map_ok(|event| {
-<a href=#288 id=288 data-nosnippet>288</a>                <span class="kw">if </span>event.run_id != <span class="prelude-val">Some</span>(run_id) {
-<a href=#289 id=289 data-nosnippet>289</a>                    <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#290 id=290 data-nosnippet>290</a>                }
-<a href=#291 id=291 data-nosnippet>291</a>                <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#292 id=292 data-nosnippet>292</a>                    Event::ModelAttemptStarted { fallback_index, .. } =&gt; {
-<a href=#293 id=293 data-nosnippet>293</a>                        <span class="prelude-val">Some</span>(<span class="kw-2">*</span>fallback_index <span class="kw">as </span>usize)
-<a href=#294 id=294 data-nosnippet>294</a>                    }
-<a href=#295 id=295 data-nosnippet>295</a>                    Event::ModelFallback {
-<a href=#296 id=296 data-nosnippet>296</a>                        to_fallback_index, ..
-<a href=#297 id=297 data-nosnippet>297</a>                    } =&gt; <span class="prelude-val">Some</span>(<span class="kw-2">*</span>to_fallback_index <span class="kw">as </span>usize),
-<a href=#298 id=298 data-nosnippet>298</a>                    <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
-<a href=#299 id=299 data-nosnippet>299</a>                }
-<a href=#300 id=300 data-nosnippet>300</a>            })<span class="question-mark">?
-<a href=#301 id=301 data-nosnippet>301</a>            </span>.unwrap_or(<span class="number">0</span>)),
-<a href=#302 id=302 data-nosnippet>302</a>    }
-<a href=#303 id=303 data-nosnippet>303</a>}
-<a href=#304 id=304 data-nosnippet>304</a>
-<a href=#305 id=305 data-nosnippet>305</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>validate_generated_title(value: <span class="kw-2">&amp;</span>str, max_chars: usize) -&gt; <span class="prelude-ty">Option</span>&lt;SessionTitle&gt; {
-<a href=#306 id=306 data-nosnippet>306</a>    <span class="kw">let </span>value = value
-<a href=#307 id=307 data-nosnippet>307</a>        .lines()
-<a href=#308 id=308 data-nosnippet>308</a>        .map(str::trim)
-<a href=#309 id=309 data-nosnippet>309</a>        .find(|line| !line.is_empty())
-<a href=#310 id=310 data-nosnippet>310</a>        .unwrap_or_default()
-<a href=#311 id=311 data-nosnippet>311</a>        .trim_matches([<span class="string">'"'</span>, <span class="string">'\''</span>, <span class="string">'`'</span>])
-<a href=#312 id=312 data-nosnippet>312</a>        .trim();
-<a href=#313 id=313 data-nosnippet>313</a>    <span class="kw">if </span>value.is_empty() {
-<a href=#314 id=314 data-nosnippet>314</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#315 id=315 data-nosnippet>315</a>    }
-<a href=#316 id=316 data-nosnippet>316</a>    <span class="kw">let </span>bounded = value.chars().take(max_chars).collect::&lt;String&gt;();
-<a href=#317 id=317 data-nosnippet>317</a>    SessionTitle::new(bounded).ok()
-<a href=#318 id=318 data-nosnippet>318</a>}
-<a href=#319 id=319 data-nosnippet>319</a>
-<a href=#320 id=320 data-nosnippet>320</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>fallback_title(input: <span class="kw-2">&amp;</span>str, max_chars: usize) -&gt; <span class="prelude-ty">Option</span>&lt;SessionTitle&gt; {
-<a href=#321 id=321 data-nosnippet>321</a>    <span class="kw">let </span>normalized = input.split_whitespace().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;().join(<span class="string">" "</span>);
-<a href=#322 id=322 data-nosnippet>322</a>    <span class="kw">let </span>bounded = normalized.chars().take(max_chars).collect::&lt;String&gt;();
-<a href=#323 id=323 data-nosnippet>323</a>    SessionTitle::new(bounded).ok()
-<a href=#324 id=324 data-nosnippet>324</a>}
-<a href=#325 id=325 data-nosnippet>325</a>
-<a href=#326 id=326 data-nosnippet>326</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>delegated_title(
-<a href=#327 id=327 data-nosnippet>327</a>    description: <span class="kw-2">&amp;</span>str,
-<a href=#328 id=328 data-nosnippet>328</a>    max_chars: usize,
-<a href=#329 id=329 data-nosnippet>329</a>) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTitle, EngineError&gt; {
-<a href=#330 id=330 data-nosnippet>330</a>    <span class="kw">if </span>description.chars().any(char::is_control) {
-<a href=#331 id=331 data-nosnippet>331</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::ToolFailed(
-<a href=#332 id=332 data-nosnippet>332</a>            <span class="string">"delegate description must be a nonblank control-free session title"</span>.into(),
-<a href=#333 id=333 data-nosnippet>333</a>        ));
-<a href=#334 id=334 data-nosnippet>334</a>    }
-<a href=#335 id=335 data-nosnippet>335</a>    <span class="kw">let </span>bounded = description.chars().take(max_chars).collect::&lt;String&gt;();
-<a href=#336 id=336 data-nosnippet>336</a>    SessionTitle::new(bounded).map_err(|<span class="kw">_</span>| {
-<a href=#337 id=337 data-nosnippet>337</a>        EngineError::ToolFailed(
-<a href=#338 id=338 data-nosnippet>338</a>            <span class="string">"delegate description must be a nonblank control-free session title"</span>.into(),
-<a href=#339 id=339 data-nosnippet>339</a>        )
-<a href=#340 id=340 data-nosnippet>340</a>    })
-<a href=#341 id=341 data-nosnippet>341</a>}
-<a href=#342 id=342 data-nosnippet>342</a>
-<a href=#343 id=343 data-nosnippet>343</a><span class="attr">#[cfg(test)]
-<a href=#344 id=344 data-nosnippet>344</a></span><span class="kw">mod </span>tests {
-<a href=#345 id=345 data-nosnippet>345</a>    <span class="kw">use super</span>::{delegated_title, title_prompt, validate_generated_title};
-<a href=#346 id=346 data-nosnippet>346</a>
-<a href=#347 id=347 data-nosnippet>347</a>    <span class="attr">#[test]
-<a href=#348 id=348 data-nosnippet>348</a>    </span><span class="kw">fn </span>validate_generated_title_skips_leading_blank_lines_and_strips_quotes() {
-<a href=#349 id=349 data-nosnippet>349</a>        <span class="macro">assert_eq!</span>(
-<a href=#350 id=350 data-nosnippet>350</a>            validate_generated_title(<span class="string">"\n\nPineapple Instruction"</span>, <span class="number">80</span>)
-<a href=#351 id=351 data-nosnippet>351</a>                .expect(<span class="string">"leading blank lines"</span>)
-<a href=#352 id=352 data-nosnippet>352</a>                .as_str(),
-<a href=#353 id=353 data-nosnippet>353</a>            <span class="string">"Pineapple Instruction"
-<a href=#354 id=354 data-nosnippet>354</a>        </span>);
-<a href=#355 id=355 data-nosnippet>355</a>        <span class="macro">assert_eq!</span>(
-<a href=#356 id=356 data-nosnippet>356</a>            validate_generated_title(<span class="string">"  \n  \"Quoted Title\"  "</span>, <span class="number">80</span>)
-<a href=#357 id=357 data-nosnippet>357</a>                .expect(<span class="string">"quoted title after blanks"</span>)
-<a href=#358 id=358 data-nosnippet>358</a>                .as_str(),
-<a href=#359 id=359 data-nosnippet>359</a>            <span class="string">"Quoted Title"
-<a href=#360 id=360 data-nosnippet>360</a>        </span>);
-<a href=#361 id=361 data-nosnippet>361</a>        <span class="macro">assert_eq!</span>(
-<a href=#362 id=362 data-nosnippet>362</a>            validate_generated_title(<span class="string">"First line\nignored second line"</span>, <span class="number">80</span>)
-<a href=#363 id=363 data-nosnippet>363</a>                .expect(<span class="string">"first content line wins"</span>)
-<a href=#364 id=364 data-nosnippet>364</a>                .as_str(),
-<a href=#365 id=365 data-nosnippet>365</a>            <span class="string">"First line"
-<a href=#366 id=366 data-nosnippet>366</a>        </span>);
-<a href=#367 id=367 data-nosnippet>367</a>        <span class="macro">assert!</span>(validate_generated_title(<span class="string">"\n\n  \n"</span>, <span class="number">80</span>).is_none());
-<a href=#368 id=368 data-nosnippet>368</a>        <span class="macro">assert!</span>(validate_generated_title(<span class="string">"\"\""</span>, <span class="number">80</span>).is_none());
-<a href=#369 id=369 data-nosnippet>369</a>    }
-<a href=#370 id=370 data-nosnippet>370</a>
-<a href=#371 id=371 data-nosnippet>371</a>    <span class="attr">#[test]
-<a href=#372 id=372 data-nosnippet>372</a>    </span><span class="kw">fn </span>title_prompt_limits_opening_user_messages() {
-<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">let </span>prompt = title_prompt(
-<a href=#374 id=374 data-nosnippet>374</a>            [
-<a href=#375 id=375 data-nosnippet>375</a>                <span class="string">"first user message"</span>,
-<a href=#376 id=376 data-nosnippet>376</a>                <span class="string">"second user message"</span>,
-<a href=#377 id=377 data-nosnippet>377</a>                <span class="string">"excluded user message"</span>,
-<a href=#378 id=378 data-nosnippet>378</a>            ],
-<a href=#379 id=379 data-nosnippet>379</a>            <span class="number">2</span>,
-<a href=#380 id=380 data-nosnippet>380</a>        );
-<a href=#381 id=381 data-nosnippet>381</a>        <span class="macro">assert!</span>(prompt.contains(<span class="string">"first user message"</span>));
-<a href=#382 id=382 data-nosnippet>382</a>        <span class="macro">assert!</span>(prompt.contains(<span class="string">"second user message"</span>));
-<a href=#383 id=383 data-nosnippet>383</a>        <span class="macro">assert!</span>(!prompt.contains(<span class="string">"excluded user message"</span>));
-<a href=#384 id=384 data-nosnippet>384</a>    }
-<a href=#385 id=385 data-nosnippet>385</a>
-<a href=#386 id=386 data-nosnippet>386</a>    <span class="attr">#[test]
-<a href=#387 id=387 data-nosnippet>387</a>    </span><span class="kw">fn </span>delegated_title_preserves_text_truncates_by_chars_and_rejects_controls() {
-<a href=#388 id=388 data-nosnippet>388</a>        <span class="kw">let </span>title = delegated_title(<span class="string">"  Direct title  "</span>, <span class="number">80</span>).expect(<span class="string">"delegated title"</span>);
-<a href=#389 id=389 data-nosnippet>389</a>        <span class="macro">assert_eq!</span>(title.as_str(), <span class="string">"  Direct title  "</span>);
-<a href=#390 id=390 data-nosnippet>390</a>        <span class="macro">assert_eq!</span>(
-<a href=#391 id=391 data-nosnippet>391</a>            delegated_title(<span class="string">"éééé"</span>, <span class="number">3</span>)
-<a href=#392 id=392 data-nosnippet>392</a>                .expect(<span class="string">"truncated delegated title"</span>)
-<a href=#393 id=393 data-nosnippet>393</a>                .as_str(),
-<a href=#394 id=394 data-nosnippet>394</a>            <span class="string">"ééé"
-<a href=#395 id=395 data-nosnippet>395</a>        </span>);
-<a href=#396 id=396 data-nosnippet>396</a>        <span class="macro">assert!</span>(delegated_title(<span class="string">"invalid\ntitle"</span>, <span class="number">80</span>).is_err());
-<a href=#397 id=397 data-nosnippet>397</a>        <span class="macro">assert!</span>(delegated_title(<span class="string">"valid prefix\n"</span>, <span class="number">5</span>).is_err());
-<a href=#398 id=398 data-nosnippet>398</a>    }
-<a href=#399 id=399 data-nosnippet>399</a>}
+<a href=#239 id=239 data-nosnippet>239</a><span class="doccomment">/// The selection `run` started with, by its `run_started`.
+<a href=#240 id=240 data-nosnippet>240</a></span><span class="kw">fn </span>run_selection(
+<a href=#241 id=241 data-nosnippet>241</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
+<a href=#242 id=242 data-nosnippet>242</a>    run: RunId,
+<a href=#243 id=243 data-nosnippet>243</a>) -&gt; <span class="prelude-ty">Result</span>&lt;cookie_agent_protocol::RunSelection, EngineError&gt; {
+<a href=#244 id=244 data-nosnippet>244</a>    <span class="kw">let </span>selection_of = |event: <span class="kw-2">&amp;</span>StoredEvent| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
+<a href=#245 id=245 data-nosnippet>245</a>        Event::RunStarted { selection, .. } <span class="kw">if </span>event.run_id == <span class="prelude-val">Some</span>(run) =&gt; <span class="prelude-val">Some</span>(selection.clone()),
+<a href=#246 id=246 data-nosnippet>246</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#247 id=247 data-nosnippet>247</a>    };
+<a href=#248 id=248 data-nosnippet>248</a>    <span class="comment">// The run asked about is nearly always the latest.
+<a href=#249 id=249 data-nosnippet>249</a>    </span><span class="kw">match </span>log.state().run_started(run) {
+<a href=#250 id=250 data-nosnippet>250</a>        <span class="prelude-val">Some</span>(started) =&gt; selection_of(started),
+<a href=#251 id=251 data-nosnippet>251</a>        <span class="prelude-val">None </span>=&gt; log.history()<span class="question-mark">?</span>.find_map_ok(selection_of)<span class="question-mark">?</span>,
+<a href=#252 id=252 data-nosnippet>252</a>    }
+<a href=#253 id=253 data-nosnippet>253</a>    .ok_or(EngineError::MissingRun(run))
+<a href=#254 id=254 data-nosnippet>254</a>}
+<a href=#255 id=255 data-nosnippet>255</a>
+<a href=#256 id=256 data-nosnippet>256</a><span class="doccomment">/// The model of `run`'s last attempt, if it made one. A pass over the log
+<a href=#257 id=257 data-nosnippet>257</a>/// only for a run another has since tried a model after.
+<a href=#258 id=258 data-nosnippet>258</a></span><span class="kw">fn </span>last_attempt_model(
+<a href=#259 id=259 data-nosnippet>259</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
+<a href=#260 id=260 data-nosnippet>260</a>    run: RunId,
+<a href=#261 id=261 data-nosnippet>261</a>) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;cookie_agent_protocol::ModelSelection&gt;, EngineError&gt; {
+<a href=#262 id=262 data-nosnippet>262</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(model) = log.state().last_attempt_model(run) {
+<a href=#263 id=263 data-nosnippet>263</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(model.selection.clone()));
+<a href=#264 id=264 data-nosnippet>264</a>    }
+<a href=#265 id=265 data-nosnippet>265</a>    <span class="prelude-val">Ok</span>(log.history()<span class="question-mark">?</span>.last_map_ok(|event| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
+<a href=#266 id=266 data-nosnippet>266</a>        Event::ModelAttemptStarted { resolved_model, .. } <span class="kw">if </span>event.run_id == <span class="prelude-val">Some</span>(run) =&gt; {
+<a href=#267 id=267 data-nosnippet>267</a>            <span class="prelude-val">Some</span>(resolved_model.selection.clone())
+<a href=#268 id=268 data-nosnippet>268</a>        }
+<a href=#269 id=269 data-nosnippet>269</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#270 id=270 data-nosnippet>270</a>    })<span class="question-mark">?</span>)
+<a href=#271 id=271 data-nosnippet>271</a>}
+<a href=#272 id=272 data-nosnippet>272</a>
+<a href=#273 id=273 data-nosnippet>273</a><span class="doccomment">/// The agent `run` ran, by its `run_started`.
+<a href=#274 id=274 data-nosnippet>274</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>latest_run_agent(
+<a href=#275 id=275 data-nosnippet>275</a>    log: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::EventLog,
+<a href=#276 id=276 data-nosnippet>276</a>    run: RunId,
+<a href=#277 id=277 data-nosnippet>277</a>) -&gt; <span class="prelude-ty">Option</span>&lt;cookie_agent_protocol::AgentId&gt; {
+<a href=#278 id=278 data-nosnippet>278</a>    run_selection(log, run)
+<a href=#279 id=279 data-nosnippet>279</a>        .ok()
+<a href=#280 id=280 data-nosnippet>280</a>        .map(|selection| selection.agent)
+<a href=#281 id=281 data-nosnippet>281</a>}
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>validate_generated_title(value: <span class="kw-2">&amp;</span>str, max_chars: usize) -&gt; <span class="prelude-ty">Option</span>&lt;SessionTitle&gt; {
+<a href=#284 id=284 data-nosnippet>284</a>    <span class="kw">let </span>value = value
+<a href=#285 id=285 data-nosnippet>285</a>        .lines()
+<a href=#286 id=286 data-nosnippet>286</a>        .map(str::trim)
+<a href=#287 id=287 data-nosnippet>287</a>        .find(|line| !line.is_empty())
+<a href=#288 id=288 data-nosnippet>288</a>        .unwrap_or_default()
+<a href=#289 id=289 data-nosnippet>289</a>        .trim_matches([<span class="string">'"'</span>, <span class="string">'\''</span>, <span class="string">'`'</span>])
+<a href=#290 id=290 data-nosnippet>290</a>        .trim();
+<a href=#291 id=291 data-nosnippet>291</a>    <span class="kw">if </span>value.is_empty() {
+<a href=#292 id=292 data-nosnippet>292</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#293 id=293 data-nosnippet>293</a>    }
+<a href=#294 id=294 data-nosnippet>294</a>    <span class="kw">let </span>bounded = value.chars().take(max_chars).collect::&lt;String&gt;();
+<a href=#295 id=295 data-nosnippet>295</a>    SessionTitle::new(bounded).ok()
+<a href=#296 id=296 data-nosnippet>296</a>}
+<a href=#297 id=297 data-nosnippet>297</a>
+<a href=#298 id=298 data-nosnippet>298</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>fallback_title(input: <span class="kw-2">&amp;</span>str, max_chars: usize) -&gt; <span class="prelude-ty">Option</span>&lt;SessionTitle&gt; {
+<a href=#299 id=299 data-nosnippet>299</a>    <span class="kw">let </span>normalized = input.split_whitespace().collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;().join(<span class="string">" "</span>);
+<a href=#300 id=300 data-nosnippet>300</a>    <span class="kw">let </span>bounded = normalized.chars().take(max_chars).collect::&lt;String&gt;();
+<a href=#301 id=301 data-nosnippet>301</a>    SessionTitle::new(bounded).ok()
+<a href=#302 id=302 data-nosnippet>302</a>}
+<a href=#303 id=303 data-nosnippet>303</a>
+<a href=#304 id=304 data-nosnippet>304</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>delegated_title(
+<a href=#305 id=305 data-nosnippet>305</a>    description: <span class="kw-2">&amp;</span>str,
+<a href=#306 id=306 data-nosnippet>306</a>    max_chars: usize,
+<a href=#307 id=307 data-nosnippet>307</a>) -&gt; <span class="prelude-ty">Result</span>&lt;SessionTitle, EngineError&gt; {
+<a href=#308 id=308 data-nosnippet>308</a>    <span class="kw">if </span>description.chars().any(char::is_control) {
+<a href=#309 id=309 data-nosnippet>309</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::ToolFailed(
+<a href=#310 id=310 data-nosnippet>310</a>            <span class="string">"delegate description must be a nonblank control-free session title"</span>.into(),
+<a href=#311 id=311 data-nosnippet>311</a>        ));
+<a href=#312 id=312 data-nosnippet>312</a>    }
+<a href=#313 id=313 data-nosnippet>313</a>    <span class="kw">let </span>bounded = description.chars().take(max_chars).collect::&lt;String&gt;();
+<a href=#314 id=314 data-nosnippet>314</a>    SessionTitle::new(bounded).map_err(|<span class="kw">_</span>| {
+<a href=#315 id=315 data-nosnippet>315</a>        EngineError::ToolFailed(
+<a href=#316 id=316 data-nosnippet>316</a>            <span class="string">"delegate description must be a nonblank control-free session title"</span>.into(),
+<a href=#317 id=317 data-nosnippet>317</a>        )
+<a href=#318 id=318 data-nosnippet>318</a>    })
+<a href=#319 id=319 data-nosnippet>319</a>}
+<a href=#320 id=320 data-nosnippet>320</a>
+<a href=#321 id=321 data-nosnippet>321</a><span class="attr">#[cfg(test)]
+<a href=#322 id=322 data-nosnippet>322</a></span><span class="kw">mod </span>tests {
+<a href=#323 id=323 data-nosnippet>323</a>    <span class="kw">use super</span>::{delegated_title, title_prompt, validate_generated_title};
+<a href=#324 id=324 data-nosnippet>324</a>
+<a href=#325 id=325 data-nosnippet>325</a>    <span class="attr">#[test]
+<a href=#326 id=326 data-nosnippet>326</a>    </span><span class="kw">fn </span>validate_generated_title_skips_leading_blank_lines_and_strips_quotes() {
+<a href=#327 id=327 data-nosnippet>327</a>        <span class="macro">assert_eq!</span>(
+<a href=#328 id=328 data-nosnippet>328</a>            validate_generated_title(<span class="string">"\n\nPineapple Instruction"</span>, <span class="number">80</span>)
+<a href=#329 id=329 data-nosnippet>329</a>                .expect(<span class="string">"leading blank lines"</span>)
+<a href=#330 id=330 data-nosnippet>330</a>                .as_str(),
+<a href=#331 id=331 data-nosnippet>331</a>            <span class="string">"Pineapple Instruction"
+<a href=#332 id=332 data-nosnippet>332</a>        </span>);
+<a href=#333 id=333 data-nosnippet>333</a>        <span class="macro">assert_eq!</span>(
+<a href=#334 id=334 data-nosnippet>334</a>            validate_generated_title(<span class="string">"  \n  \"Quoted Title\"  "</span>, <span class="number">80</span>)
+<a href=#335 id=335 data-nosnippet>335</a>                .expect(<span class="string">"quoted title after blanks"</span>)
+<a href=#336 id=336 data-nosnippet>336</a>                .as_str(),
+<a href=#337 id=337 data-nosnippet>337</a>            <span class="string">"Quoted Title"
+<a href=#338 id=338 data-nosnippet>338</a>        </span>);
+<a href=#339 id=339 data-nosnippet>339</a>        <span class="macro">assert_eq!</span>(
+<a href=#340 id=340 data-nosnippet>340</a>            validate_generated_title(<span class="string">"First line\nignored second line"</span>, <span class="number">80</span>)
+<a href=#341 id=341 data-nosnippet>341</a>                .expect(<span class="string">"first content line wins"</span>)
+<a href=#342 id=342 data-nosnippet>342</a>                .as_str(),
+<a href=#343 id=343 data-nosnippet>343</a>            <span class="string">"First line"
+<a href=#344 id=344 data-nosnippet>344</a>        </span>);
+<a href=#345 id=345 data-nosnippet>345</a>        <span class="macro">assert!</span>(validate_generated_title(<span class="string">"\n\n  \n"</span>, <span class="number">80</span>).is_none());
+<a href=#346 id=346 data-nosnippet>346</a>        <span class="macro">assert!</span>(validate_generated_title(<span class="string">"\"\""</span>, <span class="number">80</span>).is_none());
+<a href=#347 id=347 data-nosnippet>347</a>    }
+<a href=#348 id=348 data-nosnippet>348</a>
+<a href=#349 id=349 data-nosnippet>349</a>    <span class="attr">#[test]
+<a href=#350 id=350 data-nosnippet>350</a>    </span><span class="kw">fn </span>title_prompt_limits_opening_user_messages() {
+<a href=#351 id=351 data-nosnippet>351</a>        <span class="kw">let </span>prompt = title_prompt(
+<a href=#352 id=352 data-nosnippet>352</a>            [
+<a href=#353 id=353 data-nosnippet>353</a>                <span class="string">"first user message"</span>,
+<a href=#354 id=354 data-nosnippet>354</a>                <span class="string">"second user message"</span>,
+<a href=#355 id=355 data-nosnippet>355</a>                <span class="string">"excluded user message"</span>,
+<a href=#356 id=356 data-nosnippet>356</a>            ],
+<a href=#357 id=357 data-nosnippet>357</a>            <span class="number">2</span>,
+<a href=#358 id=358 data-nosnippet>358</a>        );
+<a href=#359 id=359 data-nosnippet>359</a>        <span class="macro">assert!</span>(prompt.contains(<span class="string">"first user message"</span>));
+<a href=#360 id=360 data-nosnippet>360</a>        <span class="macro">assert!</span>(prompt.contains(<span class="string">"second user message"</span>));
+<a href=#361 id=361 data-nosnippet>361</a>        <span class="macro">assert!</span>(!prompt.contains(<span class="string">"excluded user message"</span>));
+<a href=#362 id=362 data-nosnippet>362</a>    }
+<a href=#363 id=363 data-nosnippet>363</a>
+<a href=#364 id=364 data-nosnippet>364</a>    <span class="attr">#[test]
+<a href=#365 id=365 data-nosnippet>365</a>    </span><span class="kw">fn </span>delegated_title_preserves_text_truncates_by_chars_and_rejects_controls() {
+<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw">let </span>title = delegated_title(<span class="string">"  Direct title  "</span>, <span class="number">80</span>).expect(<span class="string">"delegated title"</span>);
+<a href=#367 id=367 data-nosnippet>367</a>        <span class="macro">assert_eq!</span>(title.as_str(), <span class="string">"  Direct title  "</span>);
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="macro">assert_eq!</span>(
+<a href=#369 id=369 data-nosnippet>369</a>            delegated_title(<span class="string">"éééé"</span>, <span class="number">3</span>)
+<a href=#370 id=370 data-nosnippet>370</a>                .expect(<span class="string">"truncated delegated title"</span>)
+<a href=#371 id=371 data-nosnippet>371</a>                .as_str(),
+<a href=#372 id=372 data-nosnippet>372</a>            <span class="string">"ééé"
+<a href=#373 id=373 data-nosnippet>373</a>        </span>);
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="macro">assert!</span>(delegated_title(<span class="string">"invalid\ntitle"</span>, <span class="number">80</span>).is_err());
+<a href=#375 id=375 data-nosnippet>375</a>        <span class="macro">assert!</span>(delegated_title(<span class="string">"valid prefix\n"</span>, <span class="number">5</span>).is_err());
+<a href=#376 id=376 data-nosnippet>376</a>    }
+<a href=#377 id=377 data-nosnippet>377</a>}
 </code></pre></div></section></main></body></html>

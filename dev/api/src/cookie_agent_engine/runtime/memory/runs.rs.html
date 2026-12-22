@@ -636,130 +636,126 @@
 <a href=#636 id=636 data-nosnippet>636</a>        {
 <a href=#637 id=637 data-nosnippet>637</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
 <a href=#638 id=638 data-nosnippet>638</a>        }
-<a href=#639 id=639 data-nosnippet>639</a>        <span class="kw">let </span>state = projection.log.state();
-<a href=#640 id=640 data-nosnippet>640</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(agent) = state
-<a href=#641 id=641 data-nosnippet>641</a>            .latest_run_started()
-<a href=#642 id=642 data-nosnippet>642</a>            .and_then(|event| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#643 id=643 data-nosnippet>643</a>                Event::RunStarted { agent, .. } =&gt; <span class="prelude-val">Some</span>((<span class="kw-2">**</span>agent).clone()),
-<a href=#644 id=644 data-nosnippet>644</a>                <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
-<a href=#645 id=645 data-nosnippet>645</a>            })
-<a href=#646 id=646 data-nosnippet>646</a>        <span class="kw">else </span>{
-<a href=#647 id=647 data-nosnippet>647</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#648 id=648 data-nosnippet>648</a>        };
-<a href=#649 id=649 data-nosnippet>649</a>        <span class="kw">let </span>access = memory_access(
-<a href=#650 id=650 data-nosnippet>650</a>            <span class="self">self</span>.memory_reachable(session),
-<a href=#651 id=651 data-nosnippet>651</a>            <span class="kw-2">&amp;</span>agent,
-<a href=#652 id=652 data-nosnippet>652</a>            <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>projection.permission_overlay),
-<a href=#653 id=653 data-nosnippet>653</a>        );
-<a href=#654 id=654 data-nosnippet>654</a>        <span class="kw">if </span>!access.available {
-<a href=#655 id=655 data-nosnippet>655</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#656 id=656 data-nosnippet>656</a>        }
-<a href=#657 id=657 data-nosnippet>657</a>        <span class="kw">let </span>machines = <span class="self">self
-<a href=#658 id=658 data-nosnippet>658</a>            </span>.session_machines(session)
-<a href=#659 id=659 data-nosnippet>659</a>            .into_iter()
-<a href=#660 id=660 data-nosnippet>660</a>            .filter(|(machine, <span class="kw">_</span>)| !before.contains(machine))
-<a href=#661 id=661 data-nosnippet>661</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#662 id=662 data-nosnippet>662</a>        <span class="kw">if </span>machines.is_empty() {
-<a href=#663 id=663 data-nosnippet>663</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#664 id=664 data-nosnippet>664</a>        }
-<a href=#665 id=665 data-nosnippet>665</a>        <span class="kw">let </span>rules = memory_rules_fingerprint(<span class="kw-2">&amp;</span>agent, <span class="kw-2">&amp;</span>projection.permission_overlay);
-<a href=#666 id=666 data-nosnippet>666</a>        <span class="kw">let </span>caller = MemoryCaller {
-<a href=#667 id=667 data-nosnippet>667</a>            agent: agent.clone(),
-<a href=#668 id=668 data-nosnippet>668</a>            overlay: projection.permission_overlay.clone(),
-<a href=#669 id=669 data-nosnippet>669</a>            related: RelatedMemory::default(),
-<a href=#670 id=670 data-nosnippet>670</a>        };
-<a href=#671 id=671 data-nosnippet>671</a>        <span class="kw">let </span>request = SnapshotRequest {
-<a href=#672 id=672 data-nosnippet>672</a>            agent: agent.agent.clone(),
-<a href=#673 id=673 data-nosnippet>673</a>            delegated: <span class="bool-val">false</span>,
-<a href=#674 id=674 data-nosnippet>674</a>            writable: access.writable,
-<a href=#675 id=675 data-nosnippet>675</a>            machines,
-<a href=#676 id=676 data-nosnippet>676</a>            project: <span class="prelude-val">None</span>,
-<a href=#677 id=677 data-nosnippet>677</a>            limits: <span class="self">self</span>.memory_limits(),
-<a href=#678 id=678 data-nosnippet>678</a>            now: jiff::Timestamp::now(),
-<a href=#679 id=679 data-nosnippet>679</a>            read: ReadRules::new(<span class="kw">move </span>|url| caller.visibility(url)),
-<a href=#680 id=680 data-nosnippet>680</a>            rules: <span class="prelude-val">Some</span>(rules),
-<a href=#681 id=681 data-nosnippet>681</a>        };
-<a href=#682 id=682 data-nosnippet>682</a>        <span class="kw">let </span>root = <span class="self">self</span>.memory_root().clone();
-<a href=#683 id=683 data-nosnippet>683</a>        <span class="kw">let </span>at = request.now;
-<a href=#684 id=684 data-nosnippet>684</a>        <span class="kw">let </span>taken = <span class="kw">match </span>tokio::task::spawn_blocking(<span class="kw">move </span>|| root.snapshot(<span class="kw-2">&amp;</span>request)).<span class="kw">await </span>{
-<a href=#685 id=685 data-nosnippet>685</a>            <span class="prelude-val">Ok</span>(<span class="prelude-val">Ok</span>(taken)) =&gt; taken,
-<a href=#686 id=686 data-nosnippet>686</a>            <span class="prelude-val">Ok</span>(<span class="prelude-val">Err</span>(error)) =&gt; {
+<a href=#639 id=639 data-nosnippet>639</a>        <span class="comment">// The rules of the live run, else the session's agent's now
+<a href=#640 id=640 data-nosnippet>640</a>        // (`docs/site/specs/session-setup.md` section 8).
+<a href=#641 id=641 data-nosnippet>641</a>        </span><span class="kw">if </span>projection.log.state().latest_run_started().is_none() {
+<a href=#642 id=642 data-nosnippet>642</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#643 id=643 data-nosnippet>643</a>        }
+<a href=#644 id=644 data-nosnippet>644</a>        <span class="kw">let </span>agent = (<span class="kw-2">*</span><span class="self">self</span>.governing_agent(<span class="kw-2">&amp;</span>projection)).clone();
+<a href=#645 id=645 data-nosnippet>645</a>        <span class="kw">let </span>access = memory_access(
+<a href=#646 id=646 data-nosnippet>646</a>            <span class="self">self</span>.memory_reachable(session),
+<a href=#647 id=647 data-nosnippet>647</a>            <span class="kw-2">&amp;</span>agent,
+<a href=#648 id=648 data-nosnippet>648</a>            <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>projection.permission_overlay),
+<a href=#649 id=649 data-nosnippet>649</a>        );
+<a href=#650 id=650 data-nosnippet>650</a>        <span class="kw">if </span>!access.available {
+<a href=#651 id=651 data-nosnippet>651</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#652 id=652 data-nosnippet>652</a>        }
+<a href=#653 id=653 data-nosnippet>653</a>        <span class="kw">let </span>machines = <span class="self">self
+<a href=#654 id=654 data-nosnippet>654</a>            </span>.session_machines(session)
+<a href=#655 id=655 data-nosnippet>655</a>            .into_iter()
+<a href=#656 id=656 data-nosnippet>656</a>            .filter(|(machine, <span class="kw">_</span>)| !before.contains(machine))
+<a href=#657 id=657 data-nosnippet>657</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#658 id=658 data-nosnippet>658</a>        <span class="kw">if </span>machines.is_empty() {
+<a href=#659 id=659 data-nosnippet>659</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#660 id=660 data-nosnippet>660</a>        }
+<a href=#661 id=661 data-nosnippet>661</a>        <span class="kw">let </span>rules = memory_rules_fingerprint(<span class="kw-2">&amp;</span>agent, <span class="kw-2">&amp;</span>projection.permission_overlay);
+<a href=#662 id=662 data-nosnippet>662</a>        <span class="kw">let </span>caller = MemoryCaller {
+<a href=#663 id=663 data-nosnippet>663</a>            agent: agent.clone(),
+<a href=#664 id=664 data-nosnippet>664</a>            overlay: projection.permission_overlay.clone(),
+<a href=#665 id=665 data-nosnippet>665</a>            related: RelatedMemory::default(),
+<a href=#666 id=666 data-nosnippet>666</a>        };
+<a href=#667 id=667 data-nosnippet>667</a>        <span class="kw">let </span>request = SnapshotRequest {
+<a href=#668 id=668 data-nosnippet>668</a>            agent: agent.agent.clone(),
+<a href=#669 id=669 data-nosnippet>669</a>            delegated: <span class="bool-val">false</span>,
+<a href=#670 id=670 data-nosnippet>670</a>            writable: access.writable,
+<a href=#671 id=671 data-nosnippet>671</a>            machines,
+<a href=#672 id=672 data-nosnippet>672</a>            project: <span class="prelude-val">None</span>,
+<a href=#673 id=673 data-nosnippet>673</a>            limits: <span class="self">self</span>.memory_limits(),
+<a href=#674 id=674 data-nosnippet>674</a>            now: jiff::Timestamp::now(),
+<a href=#675 id=675 data-nosnippet>675</a>            read: ReadRules::new(<span class="kw">move </span>|url| caller.visibility(url)),
+<a href=#676 id=676 data-nosnippet>676</a>            rules: <span class="prelude-val">Some</span>(rules),
+<a href=#677 id=677 data-nosnippet>677</a>        };
+<a href=#678 id=678 data-nosnippet>678</a>        <span class="kw">let </span>root = <span class="self">self</span>.memory_root().clone();
+<a href=#679 id=679 data-nosnippet>679</a>        <span class="kw">let </span>at = request.now;
+<a href=#680 id=680 data-nosnippet>680</a>        <span class="kw">let </span>taken = <span class="kw">match </span>tokio::task::spawn_blocking(<span class="kw">move </span>|| root.snapshot(<span class="kw-2">&amp;</span>request)).<span class="kw">await </span>{
+<a href=#681 id=681 data-nosnippet>681</a>            <span class="prelude-val">Ok</span>(<span class="prelude-val">Ok</span>(taken)) =&gt; taken,
+<a href=#682 id=682 data-nosnippet>682</a>            <span class="prelude-val">Ok</span>(<span class="prelude-val">Err</span>(error)) =&gt; {
+<a href=#683 id=683 data-nosnippet>683</a>                <span class="macro">eprintln!</span>(<span class="string">"cookie-agent: machine memories of session {session}: {error}"</span>);
+<a href=#684 id=684 data-nosnippet>684</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
+<a href=#685 id=685 data-nosnippet>685</a>            }
+<a href=#686 id=686 data-nosnippet>686</a>            <span class="prelude-val">Err</span>(error) =&gt; {
 <a href=#687 id=687 data-nosnippet>687</a>                <span class="macro">eprintln!</span>(<span class="string">"cookie-agent: machine memories of session {session}: {error}"</span>);
 <a href=#688 id=688 data-nosnippet>688</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
 <a href=#689 id=689 data-nosnippet>689</a>            }
-<a href=#690 id=690 data-nosnippet>690</a>            <span class="prelude-val">Err</span>(error) =&gt; {
-<a href=#691 id=691 data-nosnippet>691</a>                <span class="macro">eprintln!</span>(<span class="string">"cookie-agent: machine memories of session {session}: {error}"</span>);
-<a href=#692 id=692 data-nosnippet>692</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>);
-<a href=#693 id=693 data-nosnippet>693</a>            }
-<a href=#694 id=694 data-nosnippet>694</a>        };
-<a href=#695 id=695 data-nosnippet>695</a>        <span class="comment">// Only the machines: the rest of the memory turn stands.
-<a href=#696 id=696 data-nosnippet>696</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>snapshot = taken.snapshot;
-<a href=#697 id=697 data-nosnippet>697</a>        snapshot.user.clear();
-<a href=#698 id=698 data-nosnippet>698</a>        snapshot.user_omitted.clear();
-<a href=#699 id=699 data-nosnippet>699</a>        snapshot.user_listed.clear();
-<a href=#700 id=700 data-nosnippet>700</a>        snapshot.project = <span class="prelude-val">None</span>;
-<a href=#701 id=701 data-nosnippet>701</a>        <span class="comment">// What the turn shows: the user's, the agent's, and the project's
-<a href=#702 id=702 data-nosnippet>702</a>        // memories stand as the session's memory turn shows them.
-<a href=#703 id=703 data-nosnippet>703</a>        </span><span class="kw">let </span>shown = ShownMemories {
-<a href=#704 id=704 data-nosnippet>704</a>            memories: taken
-<a href=#705 id=705 data-nosnippet>705</a>                .shown
-<a href=#706 id=706 data-nosnippet>706</a>                .into_iter()
-<a href=#707 id=707 data-nosnippet>707</a>                .filter(|(url, <span class="kw">_</span>)| <span class="macro">matches!</span>(url, MemoryUrl::Machine { .. }))
-<a href=#708 id=708 data-nosnippet>708</a>                .collect(),
-<a href=#709 id=709 data-nosnippet>709</a>            at,
-<a href=#710 id=710 data-nosnippet>710</a>        };
-<a href=#711 id=711 data-nosnippet>711</a>        <span class="prelude-val">Ok</span>(
-<a href=#712 id=712 data-nosnippet>712</a>            cookie_agent_protocol::model_text::machine_memory_turn(<span class="kw-2">&amp;</span>snapshot)
-<a href=#713 id=713 data-nosnippet>713</a>                .is_some()
-<a href=#714 id=714 data-nosnippet>714</a>                .then_some((snapshot, shown)),
-<a href=#715 id=715 data-nosnippet>715</a>        )
-<a href=#716 id=716 data-nosnippet>716</a>    }
-<a href=#717 id=717 data-nosnippet>717</a>
-<a href=#718 id=718 data-nosnippet>718</a>    <span class="doccomment">/// The run `run` as the memory tools see it. Blocking: it reads the
-<a href=#719 id=719 data-nosnippet>719</a>    /// session's project.
-<a href=#720 id=720 data-nosnippet>720</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>memory_caller(<span class="kw-2">&amp;</span><span class="self">self</span>, run: RunId) -&gt; <span class="prelude-ty">Result</span>&lt;MemoryCaller, String&gt; {
-<a href=#721 id=721 data-nosnippet>721</a>        <span class="kw">let </span>active = <span class="self">self
-<a href=#722 id=722 data-nosnippet>722</a>            </span>.inner
-<a href=#723 id=723 data-nosnippet>723</a>            .sessions
-<a href=#724 id=724 data-nosnippet>724</a>            .active
-<a href=#725 id=725 data-nosnippet>725</a>            .lock()
-<a href=#726 id=726 data-nosnippet>726</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#727 id=727 data-nosnippet>727</a>            .get(<span class="kw-2">&amp;</span>run)
-<a href=#728 id=728 data-nosnippet>728</a>            .cloned()
-<a href=#729 id=729 data-nosnippet>729</a>            .ok_or_else(|| <span class="string">"the calling run is not active"</span>.to_owned())<span class="question-mark">?</span>;
-<a href=#730 id=730 data-nosnippet>730</a>        <span class="kw">let </span>projection = <span class="self">self
-<a href=#731 id=731 data-nosnippet>731</a>            </span>.inner
-<a href=#732 id=732 data-nosnippet>732</a>            .store
-<a href=#733 id=733 data-nosnippet>733</a>            .get(active.session)
-<a href=#734 id=734 data-nosnippet>734</a>            .map_err(|error| error.to_string())<span class="question-mark">?</span>;
-<a href=#735 id=735 data-nosnippet>735</a>        <span class="kw">let </span>variables = <span class="self">self</span>.memory_variables(active.session);
-<a href=#736 id=736 data-nosnippet>736</a>        <span class="prelude-val">Ok</span>(MemoryCaller {
-<a href=#737 id=737 data-nosnippet>737</a>            agent: active.policy.agent.clone(),
-<a href=#738 id=738 data-nosnippet>738</a>            overlay: projection.permission_overlay.clone(),
-<a href=#739 id=739 data-nosnippet>739</a>            related: RelatedMemory {
-<a href=#740 id=740 data-nosnippet>740</a>                delegated: <span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. }),
-<a href=#741 id=741 data-nosnippet>741</a>                machines: variables
-<a href=#742 id=742 data-nosnippet>742</a>                    .machines
-<a href=#743 id=743 data-nosnippet>743</a>                    .iter()
-<a href=#744 id=744 data-nosnippet>744</a>                    .filter_map(|machine| MachineName::new(machine.as_str()).ok())
-<a href=#745 id=745 data-nosnippet>745</a>                    .collect(),
-<a href=#746 id=746 data-nosnippet>746</a>                project: variables.project,
-<a href=#747 id=747 data-nosnippet>747</a>            },
-<a href=#748 id=748 data-nosnippet>748</a>        })
-<a href=#749 id=749 data-nosnippet>749</a>    }
-<a href=#750 id=750 data-nosnippet>750</a>
-<a href=#751 id=751 data-nosnippet>751</a>    <span class="doccomment">/// Whether `agent` names an agent of the registry, so its memory file
-<a href=#752 id=752 data-nosnippet>752</a>    /// may be created.
-<a href=#753 id=753 data-nosnippet>753</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_registered(<span class="kw-2">&amp;</span><span class="self">self</span>, agent: <span class="kw-2">&amp;</span>AgentId) -&gt; bool {
-<a href=#754 id=754 data-nosnippet>754</a>        <span class="kw">let </span>runtime = <span class="self">self</span>.current_runtime();
-<a href=#755 id=755 data-nosnippet>755</a>        runtime.agents.get(agent).is_some()
-<a href=#756 id=756 data-nosnippet>756</a>            || runtime
-<a href=#757 id=757 data-nosnippet>757</a>                .agent_presets
-<a href=#758 id=758 data-nosnippet>758</a>                .values()
-<a href=#759 id=759 data-nosnippet>759</a>                .any(|registry| registry.get(agent).is_some())
-<a href=#760 id=760 data-nosnippet>760</a>    }
-<a href=#761 id=761 data-nosnippet>761</a>}
-<a href=#762 id=762 data-nosnippet>762</a>
-<a href=#763 id=763 data-nosnippet>763</a><span class="attr">#[cfg(test)]
-<a href=#764 id=764 data-nosnippet>764</a></span><span class="kw">mod </span>tests;
+<a href=#690 id=690 data-nosnippet>690</a>        };
+<a href=#691 id=691 data-nosnippet>691</a>        <span class="comment">// Only the machines: the rest of the memory turn stands.
+<a href=#692 id=692 data-nosnippet>692</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>snapshot = taken.snapshot;
+<a href=#693 id=693 data-nosnippet>693</a>        snapshot.user.clear();
+<a href=#694 id=694 data-nosnippet>694</a>        snapshot.user_omitted.clear();
+<a href=#695 id=695 data-nosnippet>695</a>        snapshot.user_listed.clear();
+<a href=#696 id=696 data-nosnippet>696</a>        snapshot.project = <span class="prelude-val">None</span>;
+<a href=#697 id=697 data-nosnippet>697</a>        <span class="comment">// What the turn shows: the user's, the agent's, and the project's
+<a href=#698 id=698 data-nosnippet>698</a>        // memories stand as the session's memory turn shows them.
+<a href=#699 id=699 data-nosnippet>699</a>        </span><span class="kw">let </span>shown = ShownMemories {
+<a href=#700 id=700 data-nosnippet>700</a>            memories: taken
+<a href=#701 id=701 data-nosnippet>701</a>                .shown
+<a href=#702 id=702 data-nosnippet>702</a>                .into_iter()
+<a href=#703 id=703 data-nosnippet>703</a>                .filter(|(url, <span class="kw">_</span>)| <span class="macro">matches!</span>(url, MemoryUrl::Machine { .. }))
+<a href=#704 id=704 data-nosnippet>704</a>                .collect(),
+<a href=#705 id=705 data-nosnippet>705</a>            at,
+<a href=#706 id=706 data-nosnippet>706</a>        };
+<a href=#707 id=707 data-nosnippet>707</a>        <span class="prelude-val">Ok</span>(
+<a href=#708 id=708 data-nosnippet>708</a>            cookie_agent_protocol::model_text::machine_memory_turn(<span class="kw-2">&amp;</span>snapshot)
+<a href=#709 id=709 data-nosnippet>709</a>                .is_some()
+<a href=#710 id=710 data-nosnippet>710</a>                .then_some((snapshot, shown)),
+<a href=#711 id=711 data-nosnippet>711</a>        )
+<a href=#712 id=712 data-nosnippet>712</a>    }
+<a href=#713 id=713 data-nosnippet>713</a>
+<a href=#714 id=714 data-nosnippet>714</a>    <span class="doccomment">/// The run `run` as the memory tools see it. Blocking: it reads the
+<a href=#715 id=715 data-nosnippet>715</a>    /// session's project.
+<a href=#716 id=716 data-nosnippet>716</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>memory_caller(<span class="kw-2">&amp;</span><span class="self">self</span>, run: RunId) -&gt; <span class="prelude-ty">Result</span>&lt;MemoryCaller, String&gt; {
+<a href=#717 id=717 data-nosnippet>717</a>        <span class="kw">let </span>active = <span class="self">self
+<a href=#718 id=718 data-nosnippet>718</a>            </span>.inner
+<a href=#719 id=719 data-nosnippet>719</a>            .sessions
+<a href=#720 id=720 data-nosnippet>720</a>            .active
+<a href=#721 id=721 data-nosnippet>721</a>            .lock()
+<a href=#722 id=722 data-nosnippet>722</a>            .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#723 id=723 data-nosnippet>723</a>            .get(<span class="kw-2">&amp;</span>run)
+<a href=#724 id=724 data-nosnippet>724</a>            .cloned()
+<a href=#725 id=725 data-nosnippet>725</a>            .ok_or_else(|| <span class="string">"the calling run is not active"</span>.to_owned())<span class="question-mark">?</span>;
+<a href=#726 id=726 data-nosnippet>726</a>        <span class="kw">let </span>projection = <span class="self">self
+<a href=#727 id=727 data-nosnippet>727</a>            </span>.inner
+<a href=#728 id=728 data-nosnippet>728</a>            .store
+<a href=#729 id=729 data-nosnippet>729</a>            .get(active.session)
+<a href=#730 id=730 data-nosnippet>730</a>            .map_err(|error| error.to_string())<span class="question-mark">?</span>;
+<a href=#731 id=731 data-nosnippet>731</a>        <span class="kw">let </span>variables = <span class="self">self</span>.memory_variables(active.session);
+<a href=#732 id=732 data-nosnippet>732</a>        <span class="prelude-val">Ok</span>(MemoryCaller {
+<a href=#733 id=733 data-nosnippet>733</a>            agent: active.policy.agent.clone(),
+<a href=#734 id=734 data-nosnippet>734</a>            overlay: projection.permission_overlay.clone(),
+<a href=#735 id=735 data-nosnippet>735</a>            related: RelatedMemory {
+<a href=#736 id=736 data-nosnippet>736</a>                delegated: <span class="macro">matches!</span>(projection.meta.origin, SessionOrigin::Delegated { .. }),
+<a href=#737 id=737 data-nosnippet>737</a>                machines: variables
+<a href=#738 id=738 data-nosnippet>738</a>                    .machines
+<a href=#739 id=739 data-nosnippet>739</a>                    .iter()
+<a href=#740 id=740 data-nosnippet>740</a>                    .filter_map(|machine| MachineName::new(machine.as_str()).ok())
+<a href=#741 id=741 data-nosnippet>741</a>                    .collect(),
+<a href=#742 id=742 data-nosnippet>742</a>                project: variables.project,
+<a href=#743 id=743 data-nosnippet>743</a>            },
+<a href=#744 id=744 data-nosnippet>744</a>        })
+<a href=#745 id=745 data-nosnippet>745</a>    }
+<a href=#746 id=746 data-nosnippet>746</a>
+<a href=#747 id=747 data-nosnippet>747</a>    <span class="doccomment">/// Whether `agent` names an agent of the registry, so its memory file
+<a href=#748 id=748 data-nosnippet>748</a>    /// may be created.
+<a href=#749 id=749 data-nosnippet>749</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_registered(<span class="kw-2">&amp;</span><span class="self">self</span>, agent: <span class="kw-2">&amp;</span>AgentId) -&gt; bool {
+<a href=#750 id=750 data-nosnippet>750</a>        <span class="kw">let </span>runtime = <span class="self">self</span>.current_runtime();
+<a href=#751 id=751 data-nosnippet>751</a>        runtime.agents.get(agent).is_some()
+<a href=#752 id=752 data-nosnippet>752</a>            || runtime
+<a href=#753 id=753 data-nosnippet>753</a>                .agent_presets
+<a href=#754 id=754 data-nosnippet>754</a>                .values()
+<a href=#755 id=755 data-nosnippet>755</a>                .any(|registry| registry.get(agent).is_some())
+<a href=#756 id=756 data-nosnippet>756</a>    }
+<a href=#757 id=757 data-nosnippet>757</a>}
+<a href=#758 id=758 data-nosnippet>758</a>
+<a href=#759 id=759 data-nosnippet>759</a><span class="attr">#[cfg(test)]
+<a href=#760 id=760 data-nosnippet>760</a></span><span class="kw">mod </span>tests;
 </code></pre></div></section></main></body></html>
