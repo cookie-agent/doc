@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["DRAFT_PUBLISH_DELAY"],"fn":["draft_to_show","is_foreign_model_pick","is_own_model_pick"],"struct":["DraftPublish"]};
+window.SIDEBAR_ITEMS = {"constant":["DRAFT_PUBLISH_DELAY"],"fn":["draft_to_show"],"struct":["DraftPublish"]};
