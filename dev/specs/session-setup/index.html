@@ -3070,9 +3070,13 @@ has none.</p>
   tree's. A grant is today's <code>TreeApprovalGrant</code>, whole. The grant
   invalidation journal (<code>grant-invalidations.jsonl</code>) stays as it is and
   still applies over these grants.</li>
-<li><strong><code>revision</code></strong> counts writes. It replaces the overlay epoch that approvals
-  compare (<code>permission_overlay_epoch</code>, today the seq of the latest overlay
-  event): the epoch is the revision of the latest overlay write.</li>
+<li><strong><code>revision</code></strong> counts writes. <strong><code>overlay_revision</code></strong> is the revision of
+  the latest write that changed the overlay's rules or reviewer rules
+  (suggestions change no rule). It replaces the overlay epoch that
+  approvals compare (<code>permission_overlay_epoch</code>, the seq of the latest
+  overlay event): a pending approval is checked again, and an "approve for
+  the tree" or session-rule answer refused as changed, only when it moved,
+  never because the model or the tool exposure changed. (Added 2026-12-22.)</li>
 </ul>
 <p>The protocol type is <code>SessionSettings</code>; unknown members are refused on
 write and kept on read, like every stored record (a newer build's file
@@ -3096,7 +3100,11 @@ opens in an older 0.4 build without losing what it added).</p>
 <li>a run whose model moved: it settled on a fallback (its first successful
     turn on a later entry), or its model was unavailable and it ran on the
     list's head (decision 4's notice). This is the one engine write, and
-    rare; without it every later run would try the dead model first again;</li>
+    rare; without it every later run would try the dead model first again.
+    The store makes it as it appends the run's <code>run_started</code> (a selection
+    other than the session's: the head, or a template's) or the turn that
+    settled (<code>model_turn_committed</code> on a later entry of the chain the log's
+    model fold holds), so it is in the file before either publishes;</li>
 <li>a revert or a fork through an earlier point (section 4.4);</li>
 <li>session creation, when it has anything to record.</li>
 <li>Run admission never writes it otherwise.</li>
@@ -3133,13 +3141,34 @@ changing. A conversation share copies the log only: a guest's <code>SessionMeta<
 leaves <code>settings</code> out. There is no session transfer between machines; a
 tree that changes owning process is read afresh at its load.</p>
 <h3 id="46-logs-of-format-8-and-older">4.6 Logs of format 8 and older<a class="headerlink" href="#46-logs-of-format-8-and-older" title="Permanent link">&para;</a></h3>
-<p>Converting a write-capable tree to format 9 (section 5) folds each log's
-setting events, as today's folds do, and writes each member's
-<code>settings.json</code> before it stamps the log, under the tree's owner lock. A
-crash in between derives the file again on the next open. <code>tree_grants</code> are
-the root's <code>tree_approval_grant_committed</code> records. A read-only open derives
-the settings in memory and writes nothing. The converted logs keep their old
-setting events and snapshots; nothing reads them again but the converter.</p>
+<p>No log is rewritten. A build of format 9 stamps <code>sessions/layout.json</code> with
+history format 9 at its start, so a format-8 build refuses the store, and
+leaves each log as it is until it is first opened for writing:</p>
+<ul>
+<li><strong>A write-capable open</strong> (the tree's owner adopting or reopening the
+  session) of a log of format 7 or 8 folds its setting events, as the folds
+  always did, writes <code>settings.json</code> from them, and then appends
+  <code>history_format_raised { history_format: 9 }</code>. A crash in between derives
+  the file again at the next open. The log reads as format 9 from that
+  record on: its effective format is its <code>session_created</code>'s, raised by
+  that record, which the log's state folds, and the validator and every
+  reader keyed on the format use it. The open also refreshes the session's
+  <code>metadata</code> cache and announces it, so its listing carries the settings.</li>
+<li><strong><code>tree_grants</code></strong> of a root are the tree's <code>tree_approval_grant_committed</code>
+  records, whichever member's log holds them (an approval for the tree is
+  recorded where it was asked), as the tree's load gathered them. A tree's
+  load also reads the root's file, so the grants are the union of both,
+  each once.</li>
+<li><strong>A read-only open</strong> derives the settings in memory and writes nothing.</li>
+<li><strong>A revert or a fork</strong> whose cut falls before the record appends it again
+  after the cut, with the settings the session already has.</li>
+<li><strong>A log of format 6 or older</strong> converts to format 8 (the record
+  converters stop there) and is then raised like any other.</li>
+<li><strong>A session not opened since the upgrade</strong> lists with what its <code>metadata</code>
+  cache held, without <code>settings</code>, until it is opened for writing.</li>
+</ul>
+<p>The raised logs keep their old setting events and snapshots; nothing reads
+them again.</p>
 <h2 id="5-the-log-in-format-9">5. The log in format 9<a class="headerlink" href="#5-the-log-in-format-9" title="Permanent link">&para;</a></h2>
 <h3 id="51-run_started">5.1 <code>run_started</code><a class="headerlink" href="#51-run_started" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"run_started"</span><span class="p">,</span><span class="w"> </span><span class="nt">"client_run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">,</span><span class="w"> </span><span class="nt">"selection"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="err">...</span><span class="p">},</span>
@@ -3349,12 +3378,12 @@ the TUI's <code>refresh.rs</code> and <code>sessions.rs</code>.</p>
 <tr>
 <td><code>protocol/src/session_model.rs</code></td>
 <td><code>SessionModelState</code> folds selection, settled fallback, and the chain from <code>run_started.agent</code></td>
-<td><code>settings.model</code>; the fold stays only to derive settings from old logs</td>
+<td><code>settings.model</code>; the fold stays to derive settings from old logs, and until phase 5 also tells the store when a run settled on a fallback (4.2)</td>
 </tr>
 <tr>
 <td><code>engine_store/src/events/state.rs</code>, <code>state/reference.rs</code></td>
 <td>model fold, overlay epoch, grants fold</td>
-<td>settings (<code>revision</code> is the epoch); <code>STATE_VERSION</code> raised</td>
+<td>settings (<code>overlay_revision</code> is the epoch); <code>STATE_VERSION</code> raised</td>
 </tr>
 <tr>
 <td><code>engine_store/src/events.rs</code> <code>PromptBlockFold</code></td>
@@ -3513,10 +3542,12 @@ shows today is lost; a past run's permission list and fallback chain were
 not shown anywhere but the delegated model picker, which now shows the
 current list.</p>
 <p><strong>History format 9.</strong> A format-8 build cannot read the settings file, so it
-must not open a format-9 log: the format stamp and <code>sessions/layout.json</code>
-stop it, as for earlier bumps. The converter <code>v8_to_v9</code> is the identity on
-records and stamps the format; the store step of section 4.6 writes the
-settings files. Format-9 readers read every older record as before.</p>
+must not open a format-9 store: <code>sessions/layout.json</code>, stamped 9, stops it.
+Format 9 stores its records as format 8 does, so there is no record
+converter <code>v8_to_v9</code>: a log reaches format 9 by <code>history_format_raised</code>
+(section 4.6), and the converters of older formats stop at 8
+(<code>CONVERTED_HISTORY_FORMAT</code>). Format-9 readers read every older record as
+before.</p>
 <h2 id="10-conflicts">10. Conflicts<a class="headerlink" href="#10-conflicts" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The history format is 9, not 7.</strong> <code>HISTORY_FORMAT</code> is already 8

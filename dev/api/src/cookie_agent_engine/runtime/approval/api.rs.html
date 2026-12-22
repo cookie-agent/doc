@@ -53,59 +53,58 @@
 <a href=#53 id=53 data-nosnippet>53</a>                    </span>.inner
 <a href=#54 id=54 data-nosnippet>54</a>                    .store
 <a href=#55 id=55 data-nosnippet>55</a>                    .get(params.session)<span class="question-mark">?
-<a href=#56 id=56 data-nosnippet>56</a>                    </span>.log
-<a href=#57 id=57 data-nosnippet>57</a>                    .state()
-<a href=#58 id=58 data-nosnippet>58</a>                    .permission_overlay_epoch()
-<a href=#59 id=59 data-nosnippet>59</a>        {
-<a href=#60 id=60 data-nosnippet>60</a>            invalidation = <span class="prelude-val">Some</span>(PreparedApprovalInvalidation::OperationChanged);
-<a href=#61 id=61 data-nosnippet>61</a>        }
-<a href=#62 id=62 data-nosnippet>62</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(invalidation) = invalidation {
-<a href=#63 id=63 data-nosnippet>63</a>            <span class="kw">return </span><span class="self">self
-<a href=#64 id=64 data-nosnippet>64</a>                </span>.on_actor(params.session, <span class="kw">move </span>|engine| {
-<a href=#65 id=65 data-nosnippet>65</a>                    engine.approval_capability_invalid_direct(params, invalidation)
-<a href=#66 id=66 data-nosnippet>66</a>                })
-<a href=#67 id=67 data-nosnippet>67</a>                .<span class="kw">await</span>;
-<a href=#68 id=68 data-nosnippet>68</a>        }
-<a href=#69 id=69 data-nosnippet>69</a>        <span class="self">self</span>.on_actor(params.session, <span class="kw">move </span>|engine| {
-<a href=#70 id=70 data-nosnippet>70</a>            engine.approval_respond_direct(params)
-<a href=#71 id=71 data-nosnippet>71</a>        })
-<a href=#72 id=72 data-nosnippet>72</a>        .<span class="kw">await
-<a href=#73 id=73 data-nosnippet>73</a>    </span>}
-<a href=#74 id=74 data-nosnippet>74</a>
-<a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">pub fn </span>list_approvals(
-<a href=#76 id=76 data-nosnippet>76</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#77 id=77 data-nosnippet>77</a>        root_session_id: SessionId,
-<a href=#78 id=78 data-nosnippet>78</a>        status: <span class="prelude-ty">Option</span>&lt;ApprovalStatus&gt;,
-<a href=#79 id=79 data-nosnippet>79</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;ApprovalListResult, EngineError&gt; {
-<a href=#80 id=80 data-nosnippet>80</a>        <span class="kw">let </span>sessions = <span class="self">self
-<a href=#81 id=81 data-nosnippet>81</a>            </span>.inner
-<a href=#82 id=82 data-nosnippet>82</a>            .store
-<a href=#83 id=83 data-nosnippet>83</a>            .all()
-<a href=#84 id=84 data-nosnippet>84</a>            .into_iter()
-<a href=#85 id=85 data-nosnippet>85</a>            .filter(|session| {
-<a href=#86 id=86 data-nosnippet>86</a>                root_id(<span class="kw-2">&amp;</span>session.meta.origin, session.meta.session_id) == root_session_id
-<a href=#87 id=87 data-nosnippet>87</a>            })
-<a href=#88 id=88 data-nosnippet>88</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
-<a href=#89 id=89 data-nosnippet>89</a>        <span class="kw">let </span><span class="kw-2">mut </span>approvals = Vec::new();
-<a href=#90 id=90 data-nosnippet>90</a>        <span class="kw">for </span>session <span class="kw">in </span>sessions {
-<a href=#91 id=91 data-nosnippet>91</a>            <span class="comment">// What is open is folded; anything else takes a pass over the log.
-<a href=#92 id=92 data-nosnippet>92</a>            </span><span class="kw">match </span>status {
-<a href=#93 id=93 data-nosnippet>93</a>                <span class="prelude-val">Some</span>(ApprovalStatus::Pending | ApprovalStatus::Escalated) =&gt; approvals.extend(
-<a href=#94 id=94 data-nosnippet>94</a>                    session
-<a href=#95 id=95 data-nosnippet>95</a>                        .log
-<a href=#96 id=96 data-nosnippet>96</a>                        .state()
-<a href=#97 id=97 data-nosnippet>97</a>                        .open_approvals()
-<a href=#98 id=98 data-nosnippet>98</a>                        .map(|open| open.record.clone()),
-<a href=#99 id=99 data-nosnippet>99</a>                ),
-<a href=#100 id=100 data-nosnippet>100</a>                <span class="kw">_ </span>=&gt; approvals
-<a href=#101 id=101 data-nosnippet>101</a>                    .extend(approval_records(session.meta.session_id, <span class="kw-2">&amp;</span>session.log)<span class="question-mark">?</span>.into_values()),
-<a href=#102 id=102 data-nosnippet>102</a>            }
-<a href=#103 id=103 data-nosnippet>103</a>        }
-<a href=#104 id=104 data-nosnippet>104</a>        approvals.retain(|record| status.is_none_or(|status| record.status == status));
-<a href=#105 id=105 data-nosnippet>105</a>        <span class="prelude-val">Ok</span>(ApprovalListResult {
-<a href=#106 id=106 data-nosnippet>106</a>            approvals,
-<a href=#107 id=107 data-nosnippet>107</a>            tree_grants: <span class="self">self</span>.inner.approvals.store.for_root(root_session_id),
-<a href=#108 id=108 data-nosnippet>108</a>        })
-<a href=#109 id=109 data-nosnippet>109</a>    }
-<a href=#110 id=110 data-nosnippet>110</a>}
+<a href=#56 id=56 data-nosnippet>56</a>                    </span>.settings()
+<a href=#57 id=57 data-nosnippet>57</a>                    .overlay_revision
+<a href=#58 id=58 data-nosnippet>58</a>        {
+<a href=#59 id=59 data-nosnippet>59</a>            invalidation = <span class="prelude-val">Some</span>(PreparedApprovalInvalidation::OperationChanged);
+<a href=#60 id=60 data-nosnippet>60</a>        }
+<a href=#61 id=61 data-nosnippet>61</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(invalidation) = invalidation {
+<a href=#62 id=62 data-nosnippet>62</a>            <span class="kw">return </span><span class="self">self
+<a href=#63 id=63 data-nosnippet>63</a>                </span>.on_actor(params.session, <span class="kw">move </span>|engine| {
+<a href=#64 id=64 data-nosnippet>64</a>                    engine.approval_capability_invalid_direct(params, invalidation)
+<a href=#65 id=65 data-nosnippet>65</a>                })
+<a href=#66 id=66 data-nosnippet>66</a>                .<span class="kw">await</span>;
+<a href=#67 id=67 data-nosnippet>67</a>        }
+<a href=#68 id=68 data-nosnippet>68</a>        <span class="self">self</span>.on_actor(params.session, <span class="kw">move </span>|engine| {
+<a href=#69 id=69 data-nosnippet>69</a>            engine.approval_respond_direct(params)
+<a href=#70 id=70 data-nosnippet>70</a>        })
+<a href=#71 id=71 data-nosnippet>71</a>        .<span class="kw">await
+<a href=#72 id=72 data-nosnippet>72</a>    </span>}
+<a href=#73 id=73 data-nosnippet>73</a>
+<a href=#74 id=74 data-nosnippet>74</a>    <span class="kw">pub fn </span>list_approvals(
+<a href=#75 id=75 data-nosnippet>75</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#76 id=76 data-nosnippet>76</a>        root_session_id: SessionId,
+<a href=#77 id=77 data-nosnippet>77</a>        status: <span class="prelude-ty">Option</span>&lt;ApprovalStatus&gt;,
+<a href=#78 id=78 data-nosnippet>78</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;ApprovalListResult, EngineError&gt; {
+<a href=#79 id=79 data-nosnippet>79</a>        <span class="kw">let </span>sessions = <span class="self">self
+<a href=#80 id=80 data-nosnippet>80</a>            </span>.inner
+<a href=#81 id=81 data-nosnippet>81</a>            .store
+<a href=#82 id=82 data-nosnippet>82</a>            .all()
+<a href=#83 id=83 data-nosnippet>83</a>            .into_iter()
+<a href=#84 id=84 data-nosnippet>84</a>            .filter(|session| {
+<a href=#85 id=85 data-nosnippet>85</a>                root_id(<span class="kw-2">&amp;</span>session.meta.origin, session.meta.session_id) == root_session_id
+<a href=#86 id=86 data-nosnippet>86</a>            })
+<a href=#87 id=87 data-nosnippet>87</a>            .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;();
+<a href=#88 id=88 data-nosnippet>88</a>        <span class="kw">let </span><span class="kw-2">mut </span>approvals = Vec::new();
+<a href=#89 id=89 data-nosnippet>89</a>        <span class="kw">for </span>session <span class="kw">in </span>sessions {
+<a href=#90 id=90 data-nosnippet>90</a>            <span class="comment">// What is open is folded; anything else takes a pass over the log.
+<a href=#91 id=91 data-nosnippet>91</a>            </span><span class="kw">match </span>status {
+<a href=#92 id=92 data-nosnippet>92</a>                <span class="prelude-val">Some</span>(ApprovalStatus::Pending | ApprovalStatus::Escalated) =&gt; approvals.extend(
+<a href=#93 id=93 data-nosnippet>93</a>                    session
+<a href=#94 id=94 data-nosnippet>94</a>                        .log
+<a href=#95 id=95 data-nosnippet>95</a>                        .state()
+<a href=#96 id=96 data-nosnippet>96</a>                        .open_approvals()
+<a href=#97 id=97 data-nosnippet>97</a>                        .map(|open| open.record.clone()),
+<a href=#98 id=98 data-nosnippet>98</a>                ),
+<a href=#99 id=99 data-nosnippet>99</a>                <span class="kw">_ </span>=&gt; approvals
+<a href=#100 id=100 data-nosnippet>100</a>                    .extend(approval_records(session.meta.session_id, <span class="kw-2">&amp;</span>session.log)<span class="question-mark">?</span>.into_values()),
+<a href=#101 id=101 data-nosnippet>101</a>            }
+<a href=#102 id=102 data-nosnippet>102</a>        }
+<a href=#103 id=103 data-nosnippet>103</a>        approvals.retain(|record| status.is_none_or(|status| record.status == status));
+<a href=#104 id=104 data-nosnippet>104</a>        <span class="prelude-val">Ok</span>(ApprovalListResult {
+<a href=#105 id=105 data-nosnippet>105</a>            approvals,
+<a href=#106 id=106 data-nosnippet>106</a>            tree_grants: <span class="self">self</span>.inner.approvals.store.for_root(root_session_id),
+<a href=#107 id=107 data-nosnippet>107</a>        })
+<a href=#108 id=108 data-nosnippet>108</a>    }
+<a href=#109 id=109 data-nosnippet>109</a>}
 </code></pre></div></section></main></body></html>
