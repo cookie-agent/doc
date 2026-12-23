@@ -3457,7 +3457,32 @@ the additive rules below.</p>
   value before typing the record; a reference that does not resolve makes
   its record unreadable, as a missing blob does. A format-7 log is not
   converted: a format-8 build keeps appending format-7 records to it. The
-  converter from 7 changes only the creation stamp.</p>
+  converter from 7 changes only the creation stamp.
+- <strong>9</strong> keeps a session's own settings (its model pick, permission rules,
+  tool exposure, and a root's permission mode and tree grants) in
+  <code>settings.json</code> beside its log, and copies no shared setup into the log
+  (<a href="../../specs/session-setup/">session settings</a>):
+  - <code>run_started</code> holds only <code>client_run_id</code>, <code>selection</code>, and
+    <code>input_through_seq</code>: no agent snapshot, internal agents, or revisions,
+    and no blob;
+  - the run's system prompt is a <code>system_prompt_composed</code>, written when a
+    run composes a prompt that differs from the one in force, which stays
+    in force until the next; <code>prompt_blocks_recorded</code> is not written;
+  - <code>session_created</code> keeps <code>creation_selection</code> and drops
+    <code>creation_agent</code>; a delegated child records <code>delegation_ceiling</code> and
+    <code>inherited_models</code> instead. <code>delegation_reserved</code> drops <code>child_agent</code>
+    and <code>revisions</code> and records the child's <code>selection</code> and
+    <code>inherited_models</code>;
+  - <code>session_model_selected</code>, <code>permission_mode_set</code>,
+    <code>session_permission_overlay_set</code>,
+    <code>session_permission_suggestions_set</code>, <code>session_tool_exposure_set</code>, and
+    <code>tree_approval_grant_committed</code> are not written.</p>
+<p>No log is converted. A log of format 7 or 8 opened for writing gets its
+  <code>settings.json</code> from its setting events and then a
+  <code>history_format_raised { history_format: 9 }</code>, after which it reads as
+  format 9; the records before it keep their format. A read-only open
+  derives the settings in memory. Logs of format 6 and older convert to
+  format 8 and are then raised the same way.</p>
 <p>Changes to events follow the additive rules of
 <a href="../compatibility/#session-history">Compatibility</a>.</p>
 <p>Terminal tool-result truncation and <code>tool_output_elided</code> references use the
@@ -3482,7 +3507,7 @@ never stored.</p>
 <td><code>session_created</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The session's creation: origin, handle, workspace, selection, agent, revisions, <code>history_format</code></td>
+<td>The session's creation: origin, handle, workspace, selection, revisions, <code>history_format</code>; in format 8 and older also the agent</td>
 </tr>
 <tr>
 <td><code>history_format_raised</code></td>
@@ -3494,19 +3519,19 @@ never stored.</p>
 <td><code>session_permission_overlay_set</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The session's permission overlay</td>
+<td>The session's permission overlay (format 8 and older; format 9 keeps it in <code>settings.json</code>)</td>
 </tr>
 <tr>
 <td><code>session_permission_suggestions_set</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The session’s suggestion presets; no active rules change</td>
+<td>The session’s suggestion presets; no active rules change (format 8 and older)</td>
 </tr>
 <tr>
 <td><code>session_tool_exposure_set</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The session's tool group and skill choices, whole</td>
+<td>The session's tool group and skill choices, whole (format 8 and older)</td>
 </tr>
 <tr>
 <td><code>runtime_attached</code>, <code>runtime_detached</code></td>
@@ -3542,7 +3567,7 @@ never stored.</p>
 <td><code>permission_mode_set</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The root session tree's <a href="../../concepts/permissions/#modes-and-approvals">permission mode</a>, restored when the tree loads</td>
+<td>The root session tree's <a href="../../concepts/permissions/#modes-and-approvals">permission mode</a>, restored when the tree loads (format 8 and older)</td>
 </tr>
 <tr>
 <td><code>acp_session_started</code></td>
@@ -3674,7 +3699,7 @@ never stored.</p>
 <td><code>session_model_selected</code></td>
 <td>state</td>
 <td>runless</td>
-<td>The session's model selection</td>
+<td>The session's model selection (format 8 and older)</td>
 </tr>
 <tr>
 <td><code>delegated_context_seeded</code></td>
@@ -3710,7 +3735,7 @@ never stored.</p>
 <td><code>prompt_blocks_recorded</code>, <code>prompt_blocks_announced</code></td>
 <td>audit</td>
 <td>run</td>
-<td><a href="#prompt-blocks">Prompt blocks</a>: where a run's prompt carries its blocks, and what changed since</td>
+<td><a href="#prompt-blocks">Prompt blocks</a>: where a run's prompt carries its blocks (format 8 and older), and what changed since</td>
 </tr>
 <tr>
 <td><code>context_refreshed</code></td>
@@ -3722,7 +3747,7 @@ never stored.</p>
 <td><code>system_prompt_composed</code></td>
 <td>audit</td>
 <td>run</td>
-<td><a href="#prompt-blocks">Prompt blocks</a>: a checkpoint inside a run composed the run's system prompt afresh</td>
+<td><a href="#prompt-blocks">Prompt blocks</a>: a run composed a system prompt that differs from the one in force, at its admission or at a checkpoint inside it</td>
 </tr>
 <tr>
 <td><code>reviewer_turn_recorded</code></td>
@@ -3776,7 +3801,7 @@ never stored.</p>
 <td><code>approval_requested</code>, <code>approval_finalized</code>, <code>tree_approval_grant_committed</code></td>
 <td>state</td>
 <td>run</td>
-<td>An <a href="#approvals">approval</a></td>
+<td>An <a href="#approvals">approval</a>; format 9 keeps the tree's grants in the root's <code>settings.json</code> instead of <code>tree_approval_grant_committed</code></td>
 </tr>
 <tr>
 <td><code>approval_step</code></td>
@@ -4270,6 +4295,14 @@ of the same shape, as optional as this one, and the snapshot has no schema
 version. <code>session_created</code> also carries a delegated session's
 <code>delegation_ceiling</code> and <code>inherited_models</code>, and <code>delegation_reserved</code> the
 child's <code>selection</code> and <code>inherited_models</code>, when the writer records them.</p>
+<p>In format 9 the engine resolves a run's agent, fallbacks, and internal
+agents from the live registry at its admission and records none of them:
+the run falls back along its agent's current list with its model first
+(<a href="../../specs/session-setup/#61-at-run-admission">session settings</a>). A
+run's first attempt names <code>selection.model</code>, each <code>model_fallback</code> moves
+to a model the run has not already left, and each later attempt names the
+latest fallback's <code>to</code>. Format-9 <code>run_started</code> and <code>delegation_reserved</code>
+carry no <code>revisions</code>.</p>
 <p><code>session_created</code> records the seven revisions of the runtime the session was
 created against as <code>revisions</code> (<code>runtime_revision</code>, <code>catalog_revision</code>,
 <code>provider_state_revision</code>, <code>model_revision</code>, <code>agent_revision</code>,
@@ -4631,11 +4664,14 @@ same run, or runless for a runless admission). Replay removes that specific
 pending input and preserves the others.</p>
 <p><code>session_model_selected</code> (<code>selection</code>) is the session-level model pick a client
 made with <code>session.select_model</code>; it is runless and its origin names the client.
-Later runs that name no selection of their own use it.</p>
+Later runs that name no selection of their own use it. Format 9 writes it no
+more: the pick is the session's <code>settings.json</code> <code>model</code>, which clients read
+from <code>SessionMeta.settings</code>.</p>
 <h3 id="prompt-blocks">Prompt blocks<a class="headerlink" href="#prompt-blocks" title="Permanent link">&para;</a></h3>
 <p><a href="../system-prompt/#the-frozen-context">The frozen context</a>:</p>
 <ul>
-<li><code>prompt_blocks_recorded</code> comes before a run's first request, unless the
+<li><code>prompt_blocks_recorded</code> (format 8 and older; format 9 writes the blocks
+  in <code>system_prompt_composed</code>) comes before a run's first request, unless the
   run is an ACP agent's or a plugin replaced its prompt. <code>blocks</code> lists <code>key</code>
   (<code>runtimes</code>, <code>tool_instructions</code>, or <code>skills</code>), <code>start</code>, and <code>len</code>, in
   bytes of the run's <code>composed_prompt</code>; <code>composed_live</code> says whether the run
@@ -4660,17 +4696,19 @@ Later runs that name no selection of their own use it.</p>
   it in place as a user turn; a checkpoint leaves earlier ones out of the
   messages it keeps, and the next request announces afresh.</li>
 <li><code>system_prompt_composed { composed_prompt, prompt_fingerprint, blocks? }</code>
-  comes right after a native run's
-  <code>context_checkpoint_committed</code> when the checkpoint composed the run's system
-  prompt afresh and it differs from the one in force. Every later request of
-  the run carries it instead of its <code>run_started</code> agent's <code>composed_prompt</code>,
-  until a later one; the rest of that agent (permissions, models, limits) stays
-  as the run started. The prompt in force is the latest of this record and of
-  the latest <code>run_started</code> that carries <code>agent</code>, whatever run wrote it
-  (client protocol 6.0.0). <code>blocks</code> is as for <code>prompt_blocks_recorded</code>, absent when
-  a plugin replaced the prompt. Clients show it in the system prompt row. A
-  run that does not outlive its engine is the only reader, so an engine that
-  does not know it skips it.</li>
+  records a system prompt a run composed that differs from the one in
+  force: in format 9 at a run's admission when the run composes its prompt
+  (the session's first run, a change of agent or preset, an eager tool
+  change), before its first request; and right after a native run's
+  <code>context_checkpoint_committed</code> when the checkpoint composed the prompt
+  afresh. A run that composes a prompt equal to the one in force writes
+  nothing. Every later request carries it, until a later one; the rest of the
+  run's setup (permissions, models, limits) stays as the run started. The
+  prompt in force is the latest of this record and, in a log of format 8 or
+  older, of the latest <code>run_started</code> that carries <code>agent</code>, whatever run
+  wrote it (client protocol 6.0.0); a revert that cuts it leaves the earlier
+  one in force. <code>blocks</code> is as for <code>prompt_blocks_recorded</code>, absent when a
+  plugin replaced the prompt. Clients show it in the system prompt row.</li>
 </ul>
 <p>They are audit events: an engine that does not know them composes every
 prompt afresh.</p>
