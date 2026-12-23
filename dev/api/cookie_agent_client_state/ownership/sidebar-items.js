@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ReadOnly","SessionOwnershipOutcome"],"fn":["classify_session","session_owned_by_another_process"]};
+window.SIDEBAR_ITEMS = {"enum":["ReadOnly","SessionOwnershipOutcome"],"fn":["classify_session","owned_after_send","resumes_on_open","session_owned_by_another_process"]};
