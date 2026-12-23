@@ -241,123 +241,144 @@
 <a href=#241 id=241 data-nosnippet>241</a>            .is_none_or(<span class="kw">crate</span>::state::SessionState::is_settled)
 <a href=#242 id=242 data-nosnippet>242</a>    }
 <a href=#243 id=243 data-nosnippet>243</a>
-<a href=#244 id=244 data-nosnippet>244</a>    <span class="doccomment">/// Records `root` as the most recently viewed tree. The tree this pushes
-<a href=#245 id=245 data-nosnippet>245</a>    /// out of the recent set has its settled sessions released; ones still
-<a href=#246 id=246 data-nosnippet>246</a>    /// running are released when their run ends.
-<a href=#247 id=247 data-nosnippet>247</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>note_viewed_tree(<span class="kw-2">&amp;mut </span><span class="self">self</span>, root: SessionId) {
-<a href=#248 id=248 data-nosnippet>248</a>        <span class="kw">let </span><span class="kw-2">mut </span>subscriptions = std::mem::take(<span class="kw-2">&amp;mut </span><span class="self">self</span>.subscriptions);
-<a href=#249 id=249 data-nosnippet>249</a>        <span class="kw">let </span>released = subscriptions.note_viewed_tree(
-<a href=#250 id=250 data-nosnippet>250</a>            root,
-<a href=#251 id=251 data-nosnippet>251</a>            |session_id| <span class="self">self</span>.permission_mode_root(session_id),
-<a href=#252 id=252 data-nosnippet>252</a>            |session_id| <span class="self">self</span>.is_settled(session_id),
-<a href=#253 id=253 data-nosnippet>253</a>        );
-<a href=#254 id=254 data-nosnippet>254</a>        <span class="self">self</span>.subscriptions = subscriptions;
-<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">for </span>session_id <span class="kw">in </span>released {
-<a href=#256 id=256 data-nosnippet>256</a>            <span class="self">self</span>.send_unsubscribe(session_id);
-<a href=#257 id=257 data-nosnippet>257</a>        }
-<a href=#258 id=258 data-nosnippet>258</a>    }
-<a href=#259 id=259 data-nosnippet>259</a>
-<a href=#260 id=260 data-nosnippet>260</a>    <span class="doccomment">/// The connection closed; nothing is subscribed on it any more.
-<a href=#261 id=261 data-nosnippet>261</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>reset_subscriptions(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#262 id=262 data-nosnippet>262</a>        <span class="self">self</span>.subscriptions.reset();
+<a href=#244 id=244 data-nosnippet>244</a>    <span class="doccomment">/// Drops the oldest runs of a session watched for long
+<a href=#245 id=245 data-nosnippet>245</a>    /// ([`crate::state::StateStore::trim_history`]) where no one reads them:
+<a href=#246 id=246 data-nosnippet>246</a>    /// the viewed session's while the view follows its tail, with no text
+<a href=#247 id=247 data-nosnippet>247</a>    /// selected and nothing searched for, and another root's unless the user
+<a href=#248 id=248 data-nosnippet>248</a>    /// left it scrolled up. A subagent out of view keeps its rows, whose
+<a href=#249 id=249 data-nosnippet>249</a>    /// warnings its parent's transcript may show.
+<a href=#250 id=250 data-nosnippet>250</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::ui) <span class="kw">fn </span>trim_watched(<span class="kw-2">&amp;mut </span><span class="self">self</span>, session_id: SessionId) {
+<a href=#251 id=251 data-nosnippet>251</a>        <span class="kw">let </span>unread = <span class="kw">if </span><span class="self">self</span>.selected == <span class="prelude-val">Some</span>(session_id) {
+<a href=#252 id=252 data-nosnippet>252</a>            <span class="self">self</span>.conversation_scroll.following
+<a href=#253 id=253 data-nosnippet>253</a>                &amp;&amp; <span class="self">self</span>.pending_scroll_restore.is_none()
+<a href=#254 id=254 data-nosnippet>254</a>                &amp;&amp; <span class="self">self</span>.selection.is_none()
+<a href=#255 id=255 data-nosnippet>255</a>                &amp;&amp; <span class="self">self</span>.ux.find.is_none()
+<a href=#256 id=256 data-nosnippet>256</a>        } <span class="kw">else </span>{
+<a href=#257 id=257 data-nosnippet>257</a>            <span class="self">self</span>.permission_mode_root(session_id) == session_id
+<a href=#258 id=258 data-nosnippet>258</a>                &amp;&amp; !<span class="self">self</span>.parked_scrolls.contains_key(<span class="kw-2">&amp;</span>session_id)
+<a href=#259 id=259 data-nosnippet>259</a>        };
+<a href=#260 id=260 data-nosnippet>260</a>        <span class="kw">if </span>unread {
+<a href=#261 id=261 data-nosnippet>261</a>            <span class="self">self</span>.store.trim_history(session_id);
+<a href=#262 id=262 data-nosnippet>262</a>        }
 <a href=#263 id=263 data-nosnippet>263</a>    }
 <a href=#264 id=264 data-nosnippet>264</a>
-<a href=#265 id=265 data-nosnippet>265</a>    <span class="doccomment">/// Starts redialing the daemon after the connection dropped, when this
-<a href=#266 id=266 data-nosnippet>266</a>    /// TUI has a reconnector. Returns whether a reconnect is under way.
-<a href=#267 id=267 data-nosnippet>267</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::ui) <span class="kw">fn </span>begin_reconnect(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; bool {
-<a href=#268 id=268 data-nosnippet>268</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(reconnector) = <span class="self">self</span>.reconnector.clone() <span class="kw">else </span>{
-<a href=#269 id=269 data-nosnippet>269</a>            <span class="kw">return </span><span class="bool-val">false</span>;
-<a href=#270 id=270 data-nosnippet>270</a>        };
-<a href=#271 id=271 data-nosnippet>271</a>        <span class="self">self</span>.reconnecting = <span class="bool-val">true</span>;
-<a href=#272 id=272 data-nosnippet>272</a>        <span class="self">self</span>.reconnect_error = <span class="prelude-val">None</span>;
-<a href=#273 id=273 data-nosnippet>273</a>        <span class="self">self</span>.note_reconnect_started();
-<a href=#274 id=274 data-nosnippet>274</a>        <span class="self">self</span>.reset_subscriptions();
-<a href=#275 id=275 data-nosnippet>275</a>        <span class="comment">// A daemon that went down to restart listens again in moments.
-<a href=#276 id=276 data-nosnippet>276</a>        </span><span class="kw">let </span>for_restart =
-<a href=#277 id=277 data-nosnippet>277</a>            cookie_agent_client_state::subscriptions::restarting(<span class="self">self</span>.restart.status.as_ref());
-<a href=#278 id=278 data-nosnippet>278</a>        <span class="kw">let </span>updates = <span class="self">self</span>.rpc_updates_tx.clone();
-<a href=#279 id=279 data-nosnippet>279</a>        <span class="kw">let </span>retry = std::sync::Arc::clone(<span class="kw-2">&amp;</span><span class="self">self</span>.ux.reconnect.retry);
-<a href=#280 id=280 data-nosnippet>280</a>        <span class="self">self</span>.spawn_rpc(<span class="kw">async move </span>{
-<a href=#281 id=281 data-nosnippet>281</a>            <span class="kw">let </span><span class="kw-2">mut </span>delays =
-<a href=#282 id=282 data-nosnippet>282</a>                cookie_agent_client_state::subscriptions::RedialDelays::new(for_restart);
-<a href=#283 id=283 data-nosnippet>283</a>            <span class="kw">loop </span>{
-<a href=#284 id=284 data-nosnippet>284</a>                <span class="comment">// *Retry now* cuts the delay short.
-<a href=#285 id=285 data-nosnippet>285</a>                </span><span class="macro">tokio::select!</span> {
-<a href=#286 id=286 data-nosnippet>286</a>                    () = tokio::time::sleep(delays.next_delay()) =&gt; {}
-<a href=#287 id=287 data-nosnippet>287</a>                    () = retry.notified() =&gt; {}
-<a href=#288 id=288 data-nosnippet>288</a>                }
-<a href=#289 id=289 data-nosnippet>289</a>                <span class="kw">if </span>updates.is_closed() {
-<a href=#290 id=290 data-nosnippet>290</a>                    <span class="kw">return</span>;
-<a href=#291 id=291 data-nosnippet>291</a>                }
-<a href=#292 id=292 data-nosnippet>292</a>                <span class="kw">let </span>starting = updates.clone();
-<a href=#293 id=293 data-nosnippet>293</a>                <span class="kw">let </span>progress: <span class="kw">crate</span>::ui::app::StartupProgress =
-<a href=#294 id=294 data-nosnippet>294</a>                    std::sync::Arc::new(<span class="kw">move </span>|status| {
-<a href=#295 id=295 data-nosnippet>295</a>                        <span class="kw">let _ </span>= starting.send(RpcUpdate::DaemonStarting(status.clone()));
-<a href=#296 id=296 data-nosnippet>296</a>                    });
-<a href=#297 id=297 data-nosnippet>297</a>                <span class="kw">match </span>reconnector(progress).<span class="kw">await </span>{
-<a href=#298 id=298 data-nosnippet>298</a>                    <span class="prelude-val">Ok</span>(client) =&gt; {
-<a href=#299 id=299 data-nosnippet>299</a>                        <span class="kw">let _ </span>= updates.send(RpcUpdate::Reconnected { client });
-<a href=#300 id=300 data-nosnippet>300</a>                        <span class="kw">return</span>;
-<a href=#301 id=301 data-nosnippet>301</a>                    }
-<a href=#302 id=302 data-nosnippet>302</a>                    <span class="prelude-val">Err</span>(error) =&gt; {
-<a href=#303 id=303 data-nosnippet>303</a>                        <span class="kw">let _ </span>= updates.send(RpcUpdate::ReconnectFailed(error.to_string()));
-<a href=#304 id=304 data-nosnippet>304</a>                    }
-<a href=#305 id=305 data-nosnippet>305</a>                }
-<a href=#306 id=306 data-nosnippet>306</a>            }
-<a href=#307 id=307 data-nosnippet>307</a>        });
-<a href=#308 id=308 data-nosnippet>308</a>        <span class="bool-val">true
-<a href=#309 id=309 data-nosnippet>309</a>    </span>}
-<a href=#310 id=310 data-nosnippet>310</a>
-<a href=#311 id=311 data-nosnippet>311</a>    <span class="doccomment">/// Adopts the redialed connection and rebuilds what the old one fed:
-<a href=#312 id=312 data-nosnippet>312</a>    /// the viewed session from a full replay (which also brings back output
-<a href=#313 id=313 data-nosnippet>313</a>    /// streaming now), the session list, the runtime, approvals, the
-<a href=#314 id=314 data-nosnippet>314</a>    /// permission mode, and the Agents tree's subscriptions.
-<a href=#315 id=315 data-nosnippet>315</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::ui) <span class="kw">async fn </span>finish_reconnect(<span class="kw-2">&amp;mut </span><span class="self">self</span>, client: <span class="kw">crate</span>::Client) {
-<a href=#316 id=316 data-nosnippet>316</a>        <span class="self">self</span>.deliveries = client.subscribe_deliveries();
-<a href=#317 id=317 data-nosnippet>317</a>        <span class="self">self</span>.client = client;
-<a href=#318 id=318 data-nosnippet>318</a>        <span class="self">self</span>.reconnecting = <span class="bool-val">false</span>;
-<a href=#319 id=319 data-nosnippet>319</a>        <span class="self">self</span>.reconnect_error = <span class="prelude-val">None</span>;
-<a href=#320 id=320 data-nosnippet>320</a>        <span class="comment">// The status message came before this connection: an error of a
-<a href=#321 id=321 data-nosnippet>321</a>        // request the old one dropped. What is said from here on is about
-<a href=#322 id=322 data-nosnippet>322</a>        // this one.
-<a href=#323 id=323 data-nosnippet>323</a>        </span><span class="self">self</span>.status.clear();
-<a href=#324 id=324 data-nosnippet>324</a>        <span class="self">self</span>.reset_presence();
-<a href=#325 id=325 data-nosnippet>325</a>        <span class="self">self</span>.reset_restart_after_reconnect();
-<a href=#326 id=326 data-nosnippet>326</a>        <span class="self">self</span>.reset_subscriptions();
-<a href=#327 id=327 data-nosnippet>327</a>        <span class="self">self</span>.poll_onboarding();
-<a href=#328 id=328 data-nosnippet>328</a>        <span class="self">self</span>.request_runtime_resync();
-<a href=#329 id=329 data-nosnippet>329</a>        <span class="comment">// The daemon may be a new process, which owns none of the sessions
-<a href=#330 id=330 data-nosnippet>330</a>        // the last one did: a session it does not own answers
-<a href=#331 id=331 data-nosnippet>331</a>        // `event.subscribe` with a snapshot that no tail keeps current.
-<a href=#332 id=332 data-nosnippet>332</a>        // Each is classified (taken) again, as opening it does.
-<a href=#333 id=333 data-nosnippet>333</a>        </span><span class="self">self</span>.owned_sessions.clear();
-<a href=#334 id=334 data-nosnippet>334</a>        <span class="self">self</span>.refresh_lists().<span class="kw">await</span>;
-<a href=#335 id=335 data-nosnippet>335</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(selected) = <span class="self">self</span>.selected
-<a href=#336 id=336 data-nosnippet>336</a>            &amp;&amp; <span class="self">self</span>.archived_page().is_none()
-<a href=#337 id=337 data-nosnippet>337</a>        {
-<a href=#338 id=338 data-nosnippet>338</a>            <span class="self">self</span>.resubscribe_from_scratch(selected);
-<a href=#339 id=339 data-nosnippet>339</a>            <span class="comment">// Owned again, the snapshot subscription becomes live.
-<a href=#340 id=340 data-nosnippet>340</a>            </span><span class="kw">if </span><span class="self">self</span>.resumes_on_open(selected) {
-<a href=#341 id=341 data-nosnippet>341</a>                <span class="self">self</span>.classify_again_background(selected);
-<a href=#342 id=342 data-nosnippet>342</a>            }
-<a href=#343 id=343 data-nosnippet>343</a>            <span class="self">self</span>.refresh_approvals(selected);
-<a href=#344 id=344 data-nosnippet>344</a>            <span class="self">self</span>.refresh_permission_mode_for_session(selected);
-<a href=#345 id=345 data-nosnippet>345</a>        }
-<a href=#346 id=346 data-nosnippet>346</a>        <span class="self">self</span>.refresh_tree_background();
-<a href=#347 id=347 data-nosnippet>347</a>        <span class="comment">// What the old connection left unsent or unanswered goes out
-<a href=#348 id=348 data-nosnippet>348</a>        // again, with its key.
-<a href=#349 id=349 data-nosnippet>349</a>        </span><span class="self">self</span>.resend_outbox();
-<a href=#350 id=350 data-nosnippet>350</a>    }
-<a href=#351 id=351 data-nosnippet>351</a>
-<a href=#352 id=352 data-nosnippet>352</a>    <span class="attr">#[cfg(test)]
-<a href=#353 id=353 data-nosnippet>353</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>subscription_state_for_test(<span class="kw-2">&amp;</span><span class="self">self</span>, session_id: SessionId) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
-<a href=#354 id=354 data-nosnippet>354</a>        <span class="kw">match </span><span class="self">self</span>.subscriptions.state(session_id) {
-<a href=#355 id=355 data-nosnippet>355</a>            <span class="prelude-val">None </span>=&gt; <span class="string">"idle"</span>,
-<a href=#356 id=356 data-nosnippet>356</a>            <span class="prelude-val">Some</span>(SubscriptionState::Subscribing { .. }) =&gt; <span class="string">"subscribing"</span>,
-<a href=#357 id=357 data-nosnippet>357</a>            <span class="prelude-val">Some</span>(SubscriptionState::Live { owned: <span class="bool-val">true </span>}) =&gt; <span class="string">"live"</span>,
-<a href=#358 id=358 data-nosnippet>358</a>            <span class="prelude-val">Some</span>(SubscriptionState::Live { owned: <span class="bool-val">false </span>}) =&gt; <span class="string">"snapshot"</span>,
-<a href=#359 id=359 data-nosnippet>359</a>            <span class="prelude-val">Some</span>(SubscriptionState::Recovering { .. }) =&gt; <span class="string">"recovering"</span>,
-<a href=#360 id=360 data-nosnippet>360</a>        }
-<a href=#361 id=361 data-nosnippet>361</a>    }
-<a href=#362 id=362 data-nosnippet>362</a>}
+<a href=#265 id=265 data-nosnippet>265</a>    <span class="doccomment">/// Records `root` as the most recently viewed tree. The tree this pushes
+<a href=#266 id=266 data-nosnippet>266</a>    /// out of the recent set has its settled sessions released; ones still
+<a href=#267 id=267 data-nosnippet>267</a>    /// running are released when their run ends.
+<a href=#268 id=268 data-nosnippet>268</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>note_viewed_tree(<span class="kw-2">&amp;mut </span><span class="self">self</span>, root: SessionId) {
+<a href=#269 id=269 data-nosnippet>269</a>        <span class="kw">let </span><span class="kw-2">mut </span>subscriptions = std::mem::take(<span class="kw-2">&amp;mut </span><span class="self">self</span>.subscriptions);
+<a href=#270 id=270 data-nosnippet>270</a>        <span class="kw">let </span>released = subscriptions.note_viewed_tree(
+<a href=#271 id=271 data-nosnippet>271</a>            root,
+<a href=#272 id=272 data-nosnippet>272</a>            |session_id| <span class="self">self</span>.permission_mode_root(session_id),
+<a href=#273 id=273 data-nosnippet>273</a>            |session_id| <span class="self">self</span>.is_settled(session_id),
+<a href=#274 id=274 data-nosnippet>274</a>        );
+<a href=#275 id=275 data-nosnippet>275</a>        <span class="self">self</span>.subscriptions = subscriptions;
+<a href=#276 id=276 data-nosnippet>276</a>        <span class="kw">for </span>session_id <span class="kw">in </span>released {
+<a href=#277 id=277 data-nosnippet>277</a>            <span class="self">self</span>.send_unsubscribe(session_id);
+<a href=#278 id=278 data-nosnippet>278</a>        }
+<a href=#279 id=279 data-nosnippet>279</a>    }
+<a href=#280 id=280 data-nosnippet>280</a>
+<a href=#281 id=281 data-nosnippet>281</a>    <span class="doccomment">/// The connection closed; nothing is subscribed on it any more.
+<a href=#282 id=282 data-nosnippet>282</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>reset_subscriptions(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="self">self</span>.subscriptions.reset();
+<a href=#284 id=284 data-nosnippet>284</a>    }
+<a href=#285 id=285 data-nosnippet>285</a>
+<a href=#286 id=286 data-nosnippet>286</a>    <span class="doccomment">/// Starts redialing the daemon after the connection dropped, when this
+<a href=#287 id=287 data-nosnippet>287</a>    /// TUI has a reconnector. Returns whether a reconnect is under way.
+<a href=#288 id=288 data-nosnippet>288</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::ui) <span class="kw">fn </span>begin_reconnect(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; bool {
+<a href=#289 id=289 data-nosnippet>289</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(reconnector) = <span class="self">self</span>.reconnector.clone() <span class="kw">else </span>{
+<a href=#290 id=290 data-nosnippet>290</a>            <span class="kw">return </span><span class="bool-val">false</span>;
+<a href=#291 id=291 data-nosnippet>291</a>        };
+<a href=#292 id=292 data-nosnippet>292</a>        <span class="self">self</span>.reconnecting = <span class="bool-val">true</span>;
+<a href=#293 id=293 data-nosnippet>293</a>        <span class="self">self</span>.reconnect_error = <span class="prelude-val">None</span>;
+<a href=#294 id=294 data-nosnippet>294</a>        <span class="self">self</span>.note_reconnect_started();
+<a href=#295 id=295 data-nosnippet>295</a>        <span class="self">self</span>.reset_subscriptions();
+<a href=#296 id=296 data-nosnippet>296</a>        <span class="comment">// A daemon that went down to restart listens again in moments.
+<a href=#297 id=297 data-nosnippet>297</a>        </span><span class="kw">let </span>for_restart =
+<a href=#298 id=298 data-nosnippet>298</a>            cookie_agent_client_state::subscriptions::restarting(<span class="self">self</span>.restart.status.as_ref());
+<a href=#299 id=299 data-nosnippet>299</a>        <span class="kw">let </span>updates = <span class="self">self</span>.rpc_updates_tx.clone();
+<a href=#300 id=300 data-nosnippet>300</a>        <span class="kw">let </span>retry = std::sync::Arc::clone(<span class="kw-2">&amp;</span><span class="self">self</span>.ux.reconnect.retry);
+<a href=#301 id=301 data-nosnippet>301</a>        <span class="self">self</span>.spawn_rpc(<span class="kw">async move </span>{
+<a href=#302 id=302 data-nosnippet>302</a>            <span class="kw">let </span><span class="kw-2">mut </span>delays =
+<a href=#303 id=303 data-nosnippet>303</a>                cookie_agent_client_state::subscriptions::RedialDelays::new(for_restart);
+<a href=#304 id=304 data-nosnippet>304</a>            <span class="kw">loop </span>{
+<a href=#305 id=305 data-nosnippet>305</a>                <span class="comment">// *Retry now* cuts the delay short.
+<a href=#306 id=306 data-nosnippet>306</a>                </span><span class="macro">tokio::select!</span> {
+<a href=#307 id=307 data-nosnippet>307</a>                    () = tokio::time::sleep(delays.next_delay()) =&gt; {}
+<a href=#308 id=308 data-nosnippet>308</a>                    () = retry.notified() =&gt; {}
+<a href=#309 id=309 data-nosnippet>309</a>                }
+<a href=#310 id=310 data-nosnippet>310</a>                <span class="kw">if </span>updates.is_closed() {
+<a href=#311 id=311 data-nosnippet>311</a>                    <span class="kw">return</span>;
+<a href=#312 id=312 data-nosnippet>312</a>                }
+<a href=#313 id=313 data-nosnippet>313</a>                <span class="kw">let </span>starting = updates.clone();
+<a href=#314 id=314 data-nosnippet>314</a>                <span class="kw">let </span>progress: <span class="kw">crate</span>::ui::app::StartupProgress =
+<a href=#315 id=315 data-nosnippet>315</a>                    std::sync::Arc::new(<span class="kw">move </span>|status| {
+<a href=#316 id=316 data-nosnippet>316</a>                        <span class="kw">let _ </span>= starting.send(RpcUpdate::DaemonStarting(status.clone()));
+<a href=#317 id=317 data-nosnippet>317</a>                    });
+<a href=#318 id=318 data-nosnippet>318</a>                <span class="kw">match </span>reconnector(progress).<span class="kw">await </span>{
+<a href=#319 id=319 data-nosnippet>319</a>                    <span class="prelude-val">Ok</span>(client) =&gt; {
+<a href=#320 id=320 data-nosnippet>320</a>                        <span class="kw">let _ </span>= updates.send(RpcUpdate::Reconnected { client });
+<a href=#321 id=321 data-nosnippet>321</a>                        <span class="kw">return</span>;
+<a href=#322 id=322 data-nosnippet>322</a>                    }
+<a href=#323 id=323 data-nosnippet>323</a>                    <span class="prelude-val">Err</span>(error) =&gt; {
+<a href=#324 id=324 data-nosnippet>324</a>                        <span class="kw">let _ </span>= updates.send(RpcUpdate::ReconnectFailed(error.to_string()));
+<a href=#325 id=325 data-nosnippet>325</a>                    }
+<a href=#326 id=326 data-nosnippet>326</a>                }
+<a href=#327 id=327 data-nosnippet>327</a>            }
+<a href=#328 id=328 data-nosnippet>328</a>        });
+<a href=#329 id=329 data-nosnippet>329</a>        <span class="bool-val">true
+<a href=#330 id=330 data-nosnippet>330</a>    </span>}
+<a href=#331 id=331 data-nosnippet>331</a>
+<a href=#332 id=332 data-nosnippet>332</a>    <span class="doccomment">/// Adopts the redialed connection and rebuilds what the old one fed:
+<a href=#333 id=333 data-nosnippet>333</a>    /// the viewed session from a full replay (which also brings back output
+<a href=#334 id=334 data-nosnippet>334</a>    /// streaming now), the session list, the runtime, approvals, the
+<a href=#335 id=335 data-nosnippet>335</a>    /// permission mode, and the Agents tree's subscriptions.
+<a href=#336 id=336 data-nosnippet>336</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::ui) <span class="kw">async fn </span>finish_reconnect(<span class="kw-2">&amp;mut </span><span class="self">self</span>, client: <span class="kw">crate</span>::Client) {
+<a href=#337 id=337 data-nosnippet>337</a>        <span class="self">self</span>.deliveries = client.subscribe_deliveries();
+<a href=#338 id=338 data-nosnippet>338</a>        <span class="self">self</span>.client = client;
+<a href=#339 id=339 data-nosnippet>339</a>        <span class="self">self</span>.reconnecting = <span class="bool-val">false</span>;
+<a href=#340 id=340 data-nosnippet>340</a>        <span class="self">self</span>.reconnect_error = <span class="prelude-val">None</span>;
+<a href=#341 id=341 data-nosnippet>341</a>        <span class="comment">// The status message came before this connection: an error of a
+<a href=#342 id=342 data-nosnippet>342</a>        // request the old one dropped. What is said from here on is about
+<a href=#343 id=343 data-nosnippet>343</a>        // this one.
+<a href=#344 id=344 data-nosnippet>344</a>        </span><span class="self">self</span>.status.clear();
+<a href=#345 id=345 data-nosnippet>345</a>        <span class="self">self</span>.reset_presence();
+<a href=#346 id=346 data-nosnippet>346</a>        <span class="self">self</span>.reset_restart_after_reconnect();
+<a href=#347 id=347 data-nosnippet>347</a>        <span class="self">self</span>.reset_subscriptions();
+<a href=#348 id=348 data-nosnippet>348</a>        <span class="self">self</span>.poll_onboarding();
+<a href=#349 id=349 data-nosnippet>349</a>        <span class="self">self</span>.request_runtime_resync();
+<a href=#350 id=350 data-nosnippet>350</a>        <span class="comment">// The daemon may be a new process, which owns none of the sessions
+<a href=#351 id=351 data-nosnippet>351</a>        // the last one did: a session it does not own answers
+<a href=#352 id=352 data-nosnippet>352</a>        // `event.subscribe` with a snapshot that no tail keeps current.
+<a href=#353 id=353 data-nosnippet>353</a>        // Each is classified (taken) again, as opening it does.
+<a href=#354 id=354 data-nosnippet>354</a>        </span><span class="self">self</span>.owned_sessions.clear();
+<a href=#355 id=355 data-nosnippet>355</a>        <span class="self">self</span>.refresh_lists().<span class="kw">await</span>;
+<a href=#356 id=356 data-nosnippet>356</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(selected) = <span class="self">self</span>.selected
+<a href=#357 id=357 data-nosnippet>357</a>            &amp;&amp; <span class="self">self</span>.archived_page().is_none()
+<a href=#358 id=358 data-nosnippet>358</a>        {
+<a href=#359 id=359 data-nosnippet>359</a>            <span class="self">self</span>.resubscribe_from_scratch(selected);
+<a href=#360 id=360 data-nosnippet>360</a>            <span class="comment">// Owned again, the snapshot subscription becomes live.
+<a href=#361 id=361 data-nosnippet>361</a>            </span><span class="kw">if </span><span class="self">self</span>.resumes_on_open(selected) {
+<a href=#362 id=362 data-nosnippet>362</a>                <span class="self">self</span>.classify_again_background(selected);
+<a href=#363 id=363 data-nosnippet>363</a>            }
+<a href=#364 id=364 data-nosnippet>364</a>            <span class="self">self</span>.refresh_approvals(selected);
+<a href=#365 id=365 data-nosnippet>365</a>            <span class="self">self</span>.refresh_permission_mode_for_session(selected);
+<a href=#366 id=366 data-nosnippet>366</a>        }
+<a href=#367 id=367 data-nosnippet>367</a>        <span class="self">self</span>.refresh_tree_background();
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="comment">// What the old connection left unsent or unanswered goes out
+<a href=#369 id=369 data-nosnippet>369</a>        // again, with its key.
+<a href=#370 id=370 data-nosnippet>370</a>        </span><span class="self">self</span>.resend_outbox();
+<a href=#371 id=371 data-nosnippet>371</a>    }
+<a href=#372 id=372 data-nosnippet>372</a>
+<a href=#373 id=373 data-nosnippet>373</a>    <span class="attr">#[cfg(test)]
+<a href=#374 id=374 data-nosnippet>374</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>subscription_state_for_test(<span class="kw-2">&amp;</span><span class="self">self</span>, session_id: SessionId) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
+<a href=#375 id=375 data-nosnippet>375</a>        <span class="kw">match </span><span class="self">self</span>.subscriptions.state(session_id) {
+<a href=#376 id=376 data-nosnippet>376</a>            <span class="prelude-val">None </span>=&gt; <span class="string">"idle"</span>,
+<a href=#377 id=377 data-nosnippet>377</a>            <span class="prelude-val">Some</span>(SubscriptionState::Subscribing { .. }) =&gt; <span class="string">"subscribing"</span>,
+<a href=#378 id=378 data-nosnippet>378</a>            <span class="prelude-val">Some</span>(SubscriptionState::Live { owned: <span class="bool-val">true </span>}) =&gt; <span class="string">"live"</span>,
+<a href=#379 id=379 data-nosnippet>379</a>            <span class="prelude-val">Some</span>(SubscriptionState::Live { owned: <span class="bool-val">false </span>}) =&gt; <span class="string">"snapshot"</span>,
+<a href=#380 id=380 data-nosnippet>380</a>            <span class="prelude-val">Some</span>(SubscriptionState::Recovering { .. }) =&gt; <span class="string">"recovering"</span>,
+<a href=#381 id=381 data-nosnippet>381</a>        }
+<a href=#382 id=382 data-nosnippet>382</a>    }
+<a href=#383 id=383 data-nosnippet>383</a>}
 </code></pre></div></section></main></body></html>
