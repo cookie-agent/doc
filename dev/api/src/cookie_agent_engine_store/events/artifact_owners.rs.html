@@ -6,163 +6,163 @@
 <a href=#6 id=6 data-nosnippet>6</a>//! syncs its owner commit. The intent is replaceable after that commit. On
 <a href=#7 id=7 data-nosnippet>7</a>//! recovery we compare journal heads and redo using only offsets, lengths and
 <a href=#8 id=8 data-nosnippet>8</a>//! bytes in the intent, never records read from the log.
-<a href=#9 id=9 data-nosnippet>9</a>
-<a href=#10 id=10 data-nosnippet>10</a></span><span class="kw">use </span>std::{
-<a href=#11 id=11 data-nosnippet>11</a>    collections::{BTreeMap, BTreeSet},
-<a href=#12 id=12 data-nosnippet>12</a>    fs::{<span class="self">self</span>, File, OpenOptions},
-<a href=#13 id=13 data-nosnippet>13</a>    io::{<span class="self">self</span>, BufRead, BufReader, Seek, SeekFrom, Write},
-<a href=#14 id=14 data-nosnippet>14</a>    path::{Path, PathBuf},
-<a href=#15 id=15 data-nosnippet>15</a>};
-<a href=#16 id=16 data-nosnippet>16</a>
-<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span>cookie_agent_protocol::SessionId;
-<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span>serde::{Deserialize, Serialize, de::DeserializeOwned};
-<a href=#19 id=19 data-nosnippet>19</a>
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use super</span>::{EventLogError, blobs, fsync_directory};
-<a href=#21 id=21 data-nosnippet>21</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">mod </span>stamp;
+<a href=#9 id=9 data-nosnippet>9</a>//!
+<a href=#10 id=10 data-nosnippet>10</a>//! A journal that far outgrew what it says is compacted: one rename replaces it
+<a href=#11 id=11 data-nosnippet>11</a>//! with a header of the live owners, less the later mentions of a digest an
+<a href=#12 id=12 data-nosnippet>12</a>//! earlier record names, since a cut only ever removes the latest records. The
+<a href=#13 id=13 data-nosnippet>13</a>//! header's generation is the last commit's ID, which tells the intent still
+<a href=#14 id=14 data-nosnippet>14</a>//! beside it apart from one to redo.
+<a href=#15 id=15 data-nosnippet>15</a>
+<a href=#16 id=16 data-nosnippet>16</a></span><span class="kw">use </span>std::{
+<a href=#17 id=17 data-nosnippet>17</a>    collections::{BTreeMap, BTreeSet},
+<a href=#18 id=18 data-nosnippet>18</a>    fs::{<span class="self">self</span>, File, OpenOptions},
+<a href=#19 id=19 data-nosnippet>19</a>    io::{<span class="self">self</span>, BufRead, BufReader, Seek, SeekFrom, Write},
+<a href=#20 id=20 data-nosnippet>20</a>    path::{Path, PathBuf},
+<a href=#21 id=21 data-nosnippet>21</a>};
 <a href=#22 id=22 data-nosnippet>22</a>
-<a href=#23 id=23 data-nosnippet>23</a><span class="kw">const </span>INDEX: <span class="kw-2">&amp;</span>str = <span class="string">".artifact-owners"</span>;
-<a href=#24 id=24 data-nosnippet>24</a><span class="kw">const </span>INTENT: <span class="kw-2">&amp;</span>str = <span class="string">".artifact-owners.pending"</span>;
-<a href=#25 id=25 data-nosnippet>25</a><span class="kw">const </span>FORMAT: u32 = <span class="number">1</span>;
-<a href=#26 id=26 data-nosnippet>26</a>
-<a href=#27 id=27 data-nosnippet>27</a><span class="kw">type </span>Digests = BTreeSet&lt;String&gt;;
-<a href=#28 id=28 data-nosnippet>28</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">type </span>Snapshot = BTreeMap&lt;u64, Digests&gt;;
-<a href=#29 id=29 data-nosnippet>29</a>
-<a href=#30 id=30 data-nosnippet>30</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
-<a href=#31 id=31 data-nosnippet>31</a>#[serde(deny_unknown_fields)]
-<a href=#32 id=32 data-nosnippet>32</a></span><span class="kw">struct </span>Frame {
-<a href=#33 id=33 data-nosnippet>33</a>    data: String,
-<a href=#34 id=34 data-nosnippet>34</a>    hash: String,
-<a href=#35 id=35 data-nosnippet>35</a>}
-<a href=#36 id=36 data-nosnippet>36</a>
-<a href=#37 id=37 data-nosnippet>37</a><span class="kw">impl </span>Frame {
-<a href=#38 id=38 data-nosnippet>38</a>    <span class="kw">fn </span>encode(data: <span class="kw-2">&amp;</span><span class="kw">impl </span>Serialize) -&gt; io::Result&lt;<span class="self">Self</span>&gt; {
-<a href=#39 id=39 data-nosnippet>39</a>        <span class="kw">let </span>data = serde_json::to_string(data)<span class="question-mark">?</span>;
-<a href=#40 id=40 data-nosnippet>40</a>        <span class="kw">let </span>hash = blobs::digest(data.as_bytes());
-<a href=#41 id=41 data-nosnippet>41</a>        <span class="prelude-val">Ok</span>(<span class="self">Self </span>{ data, hash })
-<a href=#42 id=42 data-nosnippet>42</a>    }
-<a href=#43 id=43 data-nosnippet>43</a>
-<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">fn </span>decode&lt;T: DeserializeOwned&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; io::Result&lt;T&gt; {
-<a href=#45 id=45 data-nosnippet>45</a>        <span class="kw">if </span>blobs::digest(<span class="self">self</span>.data.as_bytes()) != <span class="self">self</span>.hash {
-<a href=#46 id=46 data-nosnippet>46</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner checksum mismatch"</span>));
-<a href=#47 id=47 data-nosnippet>47</a>        }
-<a href=#48 id=48 data-nosnippet>48</a>        <span class="prelude-val">Ok</span>(serde_json::from_str(<span class="kw-2">&amp;</span><span class="self">self</span>.data)<span class="question-mark">?</span>)
-<a href=#49 id=49 data-nosnippet>49</a>    }
-<a href=#50 id=50 data-nosnippet>50</a>}
-<a href=#51 id=51 data-nosnippet>51</a>
-<a href=#52 id=52 data-nosnippet>52</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
-<a href=#53 id=53 data-nosnippet>53</a>#[serde(deny_unknown_fields)]
-<a href=#54 id=54 data-nosnippet>54</a></span><span class="kw">struct </span>Initial {
-<a href=#55 id=55 data-nosnippet>55</a>    version: u32,
-<a href=#56 id=56 data-nosnippet>56</a>    generation: SessionId,
-<a href=#57 id=57 data-nosnippet>57</a>    length: u64,
-<a href=#58 id=58 data-nosnippet>58</a>    owners: Snapshot,
-<a href=#59 id=59 data-nosnippet>59</a>}
-<a href=#60 id=60 data-nosnippet>60</a>
-<a href=#61 id=61 data-nosnippet>61</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
-<a href=#62 id=62 data-nosnippet>62</a>#[serde(deny_unknown_fields)]
-<a href=#63 id=63 data-nosnippet>63</a></span><span class="kw">struct </span>Commit {
-<a href=#64 id=64 data-nosnippet>64</a>    previous: String,
-<a href=#65 id=65 data-nosnippet>65</a>    id: SessionId,
-<a href=#66 id=66 data-nosnippet>66</a>    length: u64,
-<a href=#67 id=67 data-nosnippet>67</a>    change: Change,
-<a href=#68 id=68 data-nosnippet>68</a>}
-<a href=#69 id=69 data-nosnippet>69</a>
-<a href=#70 id=70 data-nosnippet>70</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
-<a href=#71 id=71 data-nosnippet>71</a>#[serde(rename_all = <span class="string">"snake_case"</span>, deny_unknown_fields)]
-<a href=#72 id=72 data-nosnippet>72</a></span><span class="kw">enum </span>Change {
-<a href=#73 id=73 data-nosnippet>73</a>    Add { seq: u64, digests: Digests },
-<a href=#74 id=74 data-nosnippet>74</a>    Cut { through_seq: u64 },
-<a href=#75 id=75 data-nosnippet>75</a>}
-<a href=#76 id=76 data-nosnippet>76</a>
-<a href=#77 id=77 data-nosnippet>77</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
-<a href=#78 id=78 data-nosnippet>78</a>#[serde(deny_unknown_fields)]
-<a href=#79 id=79 data-nosnippet>79</a></span><span class="kw">struct </span>Intent {
-<a href=#80 id=80 data-nosnippet>80</a>    commit: Commit,
-<a href=#81 id=81 data-nosnippet>81</a>    before: u64,
-<a href=#82 id=82 data-nosnippet>82</a>    <span class="doccomment">/// Exact serialized record, including the newline, for an append.
-<a href=#83 id=83 data-nosnippet>83</a>    </span>record: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#84 id=84 data-nosnippet>84</a>}
-<a href=#85 id=85 data-nosnippet>85</a>
-<a href=#86 id=86 data-nosnippet>86</a><span class="doccomment">/// A live entry is identified by (log, seq, introduced). A cut removes the
-<a href=#87 id=87 data-nosnippet>87</a>/// ordered suffix; a later append at a reused seq has a different identity.
-<a href=#88 id=88 data-nosnippet>88</a></span><span class="attr">#[derive(Debug)]
-<a href=#89 id=89 data-nosnippet>89</a></span><span class="kw">struct </span>Owner {
-<a href=#90 id=90 data-nosnippet>90</a>    _introduced: SessionId,
-<a href=#91 id=91 data-nosnippet>91</a>    digests: Digests,
-<a href=#92 id=92 data-nosnippet>92</a>}
-<a href=#93 id=93 data-nosnippet>93</a>
-<a href=#94 id=94 data-nosnippet>94</a><span class="attr">#[derive(Debug)]
-<a href=#95 id=95 data-nosnippet>95</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Journal {
-<a href=#96 id=96 data-nosnippet>96</a>    head: String,
-<a href=#97 id=97 data-nosnippet>97</a>    last: SessionId,
-<a href=#98 id=98 data-nosnippet>98</a>    length: u64,
-<a href=#99 id=99 data-nosnippet>99</a>    owners: BTreeMap&lt;u64, Owner&gt;,
-<a href=#100 id=100 data-nosnippet>100</a>    <span class="doccomment">/// Local proof: these externalized files were synced by a successful
-<a href=#101 id=101 data-nosnippet>101</a>    /// append in this open. A cut may release any of those owners, so it
-<a href=#102 id=102 data-nosnippet>102</a>    /// invalidates the proof. Never infer it from a legacy owner record.
-<a href=#103 id=103 data-nosnippet>103</a>    </span>synced_values: Digests,
-<a href=#104 id=104 data-nosnippet>104</a>    <span class="doccomment">/// Once a durable step can have failed part-way through, a new owned
-<a href=#105 id=105 data-nosnippet>105</a>    /// open has to recover it before the in-memory log can write again.
-<a href=#106 id=106 data-nosnippet>106</a>    </span>uncertain: bool,
-<a href=#107 id=107 data-nosnippet>107</a>}
-<a href=#108 id=108 data-nosnippet>108</a>
-<a href=#109 id=109 data-nosnippet>109</a><span class="kw">impl </span>Journal {
-<a href=#110 id=110 data-nosnippet>110</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>open(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, EventLogError&gt; {
-<a href=#111 id=111 data-nosnippet>111</a>        <span class="self">Self</span>::load(log, <span class="bool-val">true</span>).map_err(|source| index_error(log, source))
-<a href=#112 id=112 data-nosnippet>112</a>    }
-<a href=#113 id=113 data-nosnippet>113</a>
-<a href=#114 id=114 data-nosnippet>114</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>open_without_recovery(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, EventLogError&gt; {
-<a href=#115 id=115 data-nosnippet>115</a>        <span class="self">Self</span>::load(log, <span class="bool-val">false</span>).map_err(|source| index_error(log, source))
-<a href=#116 id=116 data-nosnippet>116</a>    }
-<a href=#117 id=117 data-nosnippet>117</a>
-<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">fn </span>load(log: <span class="kw-2">&amp;</span>Path, recover: bool) -&gt; io::Result&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;&gt; {
-<a href=#119 id=119 data-nosnippet>119</a>        <span class="kw">let </span>index = log.with_file_name(INDEX);
-<a href=#120 id=120 data-nosnippet>120</a>        <span class="kw">let </span><span class="kw-2">mut </span>journal = <span class="kw">match </span>regular_file(<span class="kw-2">&amp;</span>index).and_then(|<span class="kw">_</span>| File::open(<span class="kw-2">&amp;</span>index)) {
-<a href=#121 id=121 data-nosnippet>121</a>            <span class="prelude-val">Ok</span>(file) =&gt; BufReader::new(file),
-<a href=#122 id=122 data-nosnippet>122</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {
-<a href=#123 id=123 data-nosnippet>123</a>                <span class="kw">return if </span>log.with_file_name(INTENT).try_exists()<span class="question-mark">? </span>{
-<a href=#124 id=124 data-nosnippet>124</a>                    <span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner intent without its journal"</span>))
-<a href=#125 id=125 data-nosnippet>125</a>                } <span class="kw">else </span>{
-<a href=#126 id=126 data-nosnippet>126</a>                    <span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>)
-<a href=#127 id=127 data-nosnippet>127</a>                };
-<a href=#128 id=128 data-nosnippet>128</a>            }
-<a href=#129 id=129 data-nosnippet>129</a>            <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(error),
-<a href=#130 id=130 data-nosnippet>130</a>        };
-<a href=#131 id=131 data-nosnippet>131</a>        <span class="kw">let </span><span class="kw-2">mut </span>line = Vec::new();
-<a href=#132 id=132 data-nosnippet>132</a>        journal.read_until(<span class="string">b'\n'</span>, <span class="kw-2">&amp;mut </span>line)<span class="question-mark">?</span>;
-<a href=#133 id=133 data-nosnippet>133</a>        <span class="kw">if </span>!line.ends_with(<span class="string">b"\n"</span>) {
-<a href=#134 id=134 data-nosnippet>134</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"incomplete artifact owner header"</span>));
-<a href=#135 id=135 data-nosnippet>135</a>        }
-<a href=#136 id=136 data-nosnippet>136</a>        <span class="kw">let </span>initial: Frame = serde_json::from_slice(<span class="kw-2">&amp;</span>line)<span class="question-mark">?</span>;
-<a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">let </span>Initial {
-<a href=#138 id=138 data-nosnippet>138</a>            version,
-<a href=#139 id=139 data-nosnippet>139</a>            generation,
-<a href=#140 id=140 data-nosnippet>140</a>            length,
-<a href=#141 id=141 data-nosnippet>141</a>            owners,
-<a href=#142 id=142 data-nosnippet>142</a>        } = initial.decode()<span class="question-mark">?</span>;
-<a href=#143 id=143 data-nosnippet>143</a>        <span class="kw">if </span>version != FORMAT
-<a href=#144 id=144 data-nosnippet>144</a>            || owners
-<a href=#145 id=145 data-nosnippet>145</a>                .iter()
-<a href=#146 id=146 data-nosnippet>146</a>                .any(|(seq, digests)| !valid_owner(<span class="kw-2">*</span>seq, digests))
-<a href=#147 id=147 data-nosnippet>147</a>        {
-<a href=#148 id=148 data-nosnippet>148</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner header"</span>));
-<a href=#149 id=149 data-nosnippet>149</a>        }
-<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw">let </span><span class="kw-2">mut </span>state = <span class="self">Self </span>{
-<a href=#151 id=151 data-nosnippet>151</a>            head: initial.hash,
-<a href=#152 id=152 data-nosnippet>152</a>            last: generation,
-<a href=#153 id=153 data-nosnippet>153</a>            length,
-<a href=#154 id=154 data-nosnippet>154</a>            owners: owners
-<a href=#155 id=155 data-nosnippet>155</a>                .into_iter()
-<a href=#156 id=156 data-nosnippet>156</a>                .map(|(seq, digests)| {
-<a href=#157 id=157 data-nosnippet>157</a>                    (
-<a href=#158 id=158 data-nosnippet>158</a>                        seq,
-<a href=#159 id=159 data-nosnippet>159</a>                        Owner {
-<a href=#160 id=160 data-nosnippet>160</a>                            _introduced: generation,
-<a href=#161 id=161 data-nosnippet>161</a>                            digests,
-<a href=#162 id=162 data-nosnippet>162</a>                        },
-<a href=#163 id=163 data-nosnippet>163</a>                    )
-<a href=#164 id=164 data-nosnippet>164</a>                })
-<a href=#165 id=165 data-nosnippet>165</a>                .collect(),
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>cookie_agent_protocol::SessionId;
+<a href=#24 id=24 data-nosnippet>24</a><span class="kw">use </span>serde::{Deserialize, Serialize, de::DeserializeOwned};
+<a href=#25 id=25 data-nosnippet>25</a>
+<a href=#26 id=26 data-nosnippet>26</a><span class="kw">use super</span>::{EventLogError, blobs, fsync_directory};
+<a href=#27 id=27 data-nosnippet>27</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">mod </span>stamp;
+<a href=#28 id=28 data-nosnippet>28</a>
+<a href=#29 id=29 data-nosnippet>29</a><span class="kw">const </span>INDEX: <span class="kw-2">&amp;</span>str = <span class="string">".artifact-owners"</span>;
+<a href=#30 id=30 data-nosnippet>30</a><span class="kw">const </span>INTENT: <span class="kw-2">&amp;</span>str = <span class="string">".artifact-owners.pending"</span>;
+<a href=#31 id=31 data-nosnippet>31</a><span class="kw">const </span>FORMAT: u32 = <span class="number">1</span>;
+<a href=#32 id=32 data-nosnippet>32</a>
+<a href=#33 id=33 data-nosnippet>33</a><span class="doccomment">/// A journal is compacted once it is longer than this and than
+<a href=#34 id=34 data-nosnippet>34</a>/// [`COMPACT_RATIO`] times what it would be compacted.
+<a href=#35 id=35 data-nosnippet>35</a></span><span class="kw">const </span>COMPACT_ABOVE: u64 = <span class="number">256 </span>* <span class="number">1024</span>;
+<a href=#36 id=36 data-nosnippet>36</a><span class="kw">const </span>COMPACT_RATIO: u64 = <span class="number">4</span>;
+<a href=#37 id=37 data-nosnippet>37</a>
+<a href=#38 id=38 data-nosnippet>38</a><span class="kw">type </span>Digests = BTreeSet&lt;String&gt;;
+<a href=#39 id=39 data-nosnippet>39</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">type </span>Snapshot = BTreeMap&lt;u64, Digests&gt;;
+<a href=#40 id=40 data-nosnippet>40</a>
+<a href=#41 id=41 data-nosnippet>41</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
+<a href=#42 id=42 data-nosnippet>42</a>#[serde(deny_unknown_fields)]
+<a href=#43 id=43 data-nosnippet>43</a></span><span class="kw">struct </span>Frame {
+<a href=#44 id=44 data-nosnippet>44</a>    data: String,
+<a href=#45 id=45 data-nosnippet>45</a>    hash: String,
+<a href=#46 id=46 data-nosnippet>46</a>}
+<a href=#47 id=47 data-nosnippet>47</a>
+<a href=#48 id=48 data-nosnippet>48</a><span class="kw">impl </span>Frame {
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="kw">fn </span>encode(data: <span class="kw-2">&amp;</span><span class="kw">impl </span>Serialize) -&gt; io::Result&lt;<span class="self">Self</span>&gt; {
+<a href=#50 id=50 data-nosnippet>50</a>        <span class="kw">let </span>data = serde_json::to_string(data)<span class="question-mark">?</span>;
+<a href=#51 id=51 data-nosnippet>51</a>        <span class="kw">let </span>hash = blobs::digest(data.as_bytes());
+<a href=#52 id=52 data-nosnippet>52</a>        <span class="prelude-val">Ok</span>(<span class="self">Self </span>{ data, hash })
+<a href=#53 id=53 data-nosnippet>53</a>    }
+<a href=#54 id=54 data-nosnippet>54</a>
+<a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">fn </span>decode&lt;T: DeserializeOwned&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; io::Result&lt;T&gt; {
+<a href=#56 id=56 data-nosnippet>56</a>        <span class="kw">if </span>blobs::digest(<span class="self">self</span>.data.as_bytes()) != <span class="self">self</span>.hash {
+<a href=#57 id=57 data-nosnippet>57</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner checksum mismatch"</span>));
+<a href=#58 id=58 data-nosnippet>58</a>        }
+<a href=#59 id=59 data-nosnippet>59</a>        <span class="prelude-val">Ok</span>(serde_json::from_str(<span class="kw-2">&amp;</span><span class="self">self</span>.data)<span class="question-mark">?</span>)
+<a href=#60 id=60 data-nosnippet>60</a>    }
+<a href=#61 id=61 data-nosnippet>61</a>}
+<a href=#62 id=62 data-nosnippet>62</a>
+<a href=#63 id=63 data-nosnippet>63</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
+<a href=#64 id=64 data-nosnippet>64</a>#[serde(deny_unknown_fields)]
+<a href=#65 id=65 data-nosnippet>65</a></span><span class="kw">struct </span>Initial {
+<a href=#66 id=66 data-nosnippet>66</a>    version: u32,
+<a href=#67 id=67 data-nosnippet>67</a>    generation: SessionId,
+<a href=#68 id=68 data-nosnippet>68</a>    length: u64,
+<a href=#69 id=69 data-nosnippet>69</a>    owners: Snapshot,
+<a href=#70 id=70 data-nosnippet>70</a>}
+<a href=#71 id=71 data-nosnippet>71</a>
+<a href=#72 id=72 data-nosnippet>72</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
+<a href=#73 id=73 data-nosnippet>73</a>#[serde(deny_unknown_fields)]
+<a href=#74 id=74 data-nosnippet>74</a></span><span class="kw">struct </span>Commit {
+<a href=#75 id=75 data-nosnippet>75</a>    previous: String,
+<a href=#76 id=76 data-nosnippet>76</a>    id: SessionId,
+<a href=#77 id=77 data-nosnippet>77</a>    length: u64,
+<a href=#78 id=78 data-nosnippet>78</a>    change: Change,
+<a href=#79 id=79 data-nosnippet>79</a>}
+<a href=#80 id=80 data-nosnippet>80</a>
+<a href=#81 id=81 data-nosnippet>81</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
+<a href=#82 id=82 data-nosnippet>82</a>#[serde(rename_all = <span class="string">"snake_case"</span>, deny_unknown_fields)]
+<a href=#83 id=83 data-nosnippet>83</a></span><span class="kw">enum </span>Change {
+<a href=#84 id=84 data-nosnippet>84</a>    Add { seq: u64, digests: Digests },
+<a href=#85 id=85 data-nosnippet>85</a>    Cut { through_seq: u64 },
+<a href=#86 id=86 data-nosnippet>86</a>}
+<a href=#87 id=87 data-nosnippet>87</a>
+<a href=#88 id=88 data-nosnippet>88</a><span class="attr">#[derive(Debug, Deserialize, Serialize)]
+<a href=#89 id=89 data-nosnippet>89</a>#[serde(deny_unknown_fields)]
+<a href=#90 id=90 data-nosnippet>90</a></span><span class="kw">struct </span>Intent {
+<a href=#91 id=91 data-nosnippet>91</a>    commit: Commit,
+<a href=#92 id=92 data-nosnippet>92</a>    before: u64,
+<a href=#93 id=93 data-nosnippet>93</a>    <span class="doccomment">/// Exact serialized record, including the newline, for an append.
+<a href=#94 id=94 data-nosnippet>94</a>    </span>record: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#95 id=95 data-nosnippet>95</a>}
+<a href=#96 id=96 data-nosnippet>96</a>
+<a href=#97 id=97 data-nosnippet>97</a><span class="doccomment">/// A live entry is identified by (log, seq, introduced). A cut removes the
+<a href=#98 id=98 data-nosnippet>98</a>/// ordered suffix; a later append at a reused seq has a different identity.
+<a href=#99 id=99 data-nosnippet>99</a></span><span class="attr">#[derive(Debug)]
+<a href=#100 id=100 data-nosnippet>100</a></span><span class="kw">struct </span>Owner {
+<a href=#101 id=101 data-nosnippet>101</a>    _introduced: SessionId,
+<a href=#102 id=102 data-nosnippet>102</a>    digests: Digests,
+<a href=#103 id=103 data-nosnippet>103</a>}
+<a href=#104 id=104 data-nosnippet>104</a>
+<a href=#105 id=105 data-nosnippet>105</a><span class="attr">#[derive(Debug)]
+<a href=#106 id=106 data-nosnippet>106</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Journal {
+<a href=#107 id=107 data-nosnippet>107</a>    head: String,
+<a href=#108 id=108 data-nosnippet>108</a>    last: SessionId,
+<a href=#109 id=109 data-nosnippet>109</a>    length: u64,
+<a href=#110 id=110 data-nosnippet>110</a>    owners: BTreeMap&lt;u64, Owner&gt;,
+<a href=#111 id=111 data-nosnippet>111</a>    <span class="doccomment">/// Local proof: these externalized files were synced by a successful
+<a href=#112 id=112 data-nosnippet>112</a>    /// append in this open. A cut may release any of those owners, so it
+<a href=#113 id=113 data-nosnippet>113</a>    /// invalidates the proof. Never infer it from a legacy owner record.
+<a href=#114 id=114 data-nosnippet>114</a>    </span>synced_values: Digests,
+<a href=#115 id=115 data-nosnippet>115</a>    <span class="doccomment">/// Once a durable step can have failed part-way through, a new owned
+<a href=#116 id=116 data-nosnippet>116</a>    /// open has to recover it before the in-memory log can write again.
+<a href=#117 id=117 data-nosnippet>117</a>    </span>uncertain: bool,
+<a href=#118 id=118 data-nosnippet>118</a>}
+<a href=#119 id=119 data-nosnippet>119</a>
+<a href=#120 id=120 data-nosnippet>120</a><span class="kw">impl </span>Journal {
+<a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>open(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, EventLogError&gt; {
+<a href=#122 id=122 data-nosnippet>122</a>        <span class="self">Self</span>::load(log, <span class="bool-val">true</span>).map_err(|source| index_error(log, source))
+<a href=#123 id=123 data-nosnippet>123</a>    }
+<a href=#124 id=124 data-nosnippet>124</a>
+<a href=#125 id=125 data-nosnippet>125</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>open_without_recovery(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;, EventLogError&gt; {
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="self">Self</span>::load(log, <span class="bool-val">false</span>).map_err(|source| index_error(log, source))
+<a href=#127 id=127 data-nosnippet>127</a>    }
+<a href=#128 id=128 data-nosnippet>128</a>
+<a href=#129 id=129 data-nosnippet>129</a>    <span class="kw">fn </span>load(log: <span class="kw-2">&amp;</span>Path, recover: bool) -&gt; io::Result&lt;<span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt;&gt; {
+<a href=#130 id=130 data-nosnippet>130</a>        <span class="kw">let </span>index = log.with_file_name(INDEX);
+<a href=#131 id=131 data-nosnippet>131</a>        <span class="kw">let </span><span class="kw-2">mut </span>journal = <span class="kw">match </span>regular_file(<span class="kw-2">&amp;</span>index).and_then(|<span class="kw">_</span>| File::open(<span class="kw-2">&amp;</span>index)) {
+<a href=#132 id=132 data-nosnippet>132</a>            <span class="prelude-val">Ok</span>(file) =&gt; BufReader::new(file),
+<a href=#133 id=133 data-nosnippet>133</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {
+<a href=#134 id=134 data-nosnippet>134</a>                <span class="kw">return if </span>log.with_file_name(INTENT).try_exists()<span class="question-mark">? </span>{
+<a href=#135 id=135 data-nosnippet>135</a>                    <span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner intent without its journal"</span>))
+<a href=#136 id=136 data-nosnippet>136</a>                } <span class="kw">else </span>{
+<a href=#137 id=137 data-nosnippet>137</a>                    <span class="prelude-val">Ok</span>(<span class="prelude-val">None</span>)
+<a href=#138 id=138 data-nosnippet>138</a>                };
+<a href=#139 id=139 data-nosnippet>139</a>            }
+<a href=#140 id=140 data-nosnippet>140</a>            <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(error),
+<a href=#141 id=141 data-nosnippet>141</a>        };
+<a href=#142 id=142 data-nosnippet>142</a>        <span class="kw">let </span><span class="kw-2">mut </span>line = Vec::new();
+<a href=#143 id=143 data-nosnippet>143</a>        journal.read_until(<span class="string">b'\n'</span>, <span class="kw-2">&amp;mut </span>line)<span class="question-mark">?</span>;
+<a href=#144 id=144 data-nosnippet>144</a>        <span class="kw">if </span>!line.ends_with(<span class="string">b"\n"</span>) {
+<a href=#145 id=145 data-nosnippet>145</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"incomplete artifact owner header"</span>));
+<a href=#146 id=146 data-nosnippet>146</a>        }
+<a href=#147 id=147 data-nosnippet>147</a>        <span class="kw">let </span>initial: Frame = serde_json::from_slice(<span class="kw-2">&amp;</span>line)<span class="question-mark">?</span>;
+<a href=#148 id=148 data-nosnippet>148</a>        <span class="kw">let </span>Initial {
+<a href=#149 id=149 data-nosnippet>149</a>            version,
+<a href=#150 id=150 data-nosnippet>150</a>            generation,
+<a href=#151 id=151 data-nosnippet>151</a>            length,
+<a href=#152 id=152 data-nosnippet>152</a>            owners,
+<a href=#153 id=153 data-nosnippet>153</a>        } = initial.decode()<span class="question-mark">?</span>;
+<a href=#154 id=154 data-nosnippet>154</a>        <span class="kw">if </span>version != FORMAT
+<a href=#155 id=155 data-nosnippet>155</a>            || owners
+<a href=#156 id=156 data-nosnippet>156</a>                .iter()
+<a href=#157 id=157 data-nosnippet>157</a>                .any(|(seq, digests)| !valid_owner(<span class="kw-2">*</span>seq, digests))
+<a href=#158 id=158 data-nosnippet>158</a>        {
+<a href=#159 id=159 data-nosnippet>159</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner header"</span>));
+<a href=#160 id=160 data-nosnippet>160</a>        }
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span><span class="kw-2">mut </span>state = <span class="self">Self </span>{
+<a href=#162 id=162 data-nosnippet>162</a>            head: initial.hash,
+<a href=#163 id=163 data-nosnippet>163</a>            last: generation,
+<a href=#164 id=164 data-nosnippet>164</a>            length,
+<a href=#165 id=165 data-nosnippet>165</a>            owners: initial_owners(generation, owners),
 <a href=#166 id=166 data-nosnippet>166</a>            synced_values: Digests::new(),
 <a href=#167 id=167 data-nosnippet>167</a>            uncertain: <span class="bool-val">false</span>,
 <a href=#168 id=168 data-nosnippet>168</a>        };
@@ -189,564 +189,794 @@
 <a href=#189 id=189 data-nosnippet>189</a>        <span class="kw">if </span>intent.is_none() &amp;&amp; state.last != generation {
 <a href=#190 id=190 data-nosnippet>190</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner commit is missing its intent"</span>));
 <a href=#191 id=191 data-nosnippet>191</a>        }
-<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(intent) = intent
-<a href=#193 id=193 data-nosnippet>193</a>            .as_ref()
-<a href=#194 id=194 data-nosnippet>194</a>            .filter(|intent| intent.commit.id == state.last)
-<a href=#195 id=195 data-nosnippet>195</a>            &amp;&amp; Frame::encode(<span class="kw-2">&amp;</span>intent.commit)<span class="question-mark">?</span>.hash != state.head
-<a href=#196 id=196 data-nosnippet>196</a>        {
-<a href=#197 id=197 data-nosnippet>197</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner intent disagrees with its commit"</span>));
-<a href=#198 id=198 data-nosnippet>198</a>        }
-<a href=#199 id=199 data-nosnippet>199</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(intent) = intent.filter(|intent| intent.commit.id != state.last) {
-<a href=#200 id=200 data-nosnippet>200</a>            state.validate_intent(<span class="kw-2">&amp;</span>intent)<span class="question-mark">?</span>;
-<a href=#201 id=201 data-nosnippet>201</a>            <span class="kw">if </span>!recover {
-<a href=#202 id=202 data-nosnippet>202</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"uncommitted artifact owner operation"</span>));
-<a href=#203 id=203 data-nosnippet>203</a>            }
-<a href=#204 id=204 data-nosnippet>204</a>            <span class="kw">if </span>torn {
-<a href=#205 id=205 data-nosnippet>205</a>                <span class="comment">// Only a pending operation could have written these bytes.
-<a href=#206 id=206 data-nosnippet>206</a>                </span><span class="kw">let </span>index = OpenOptions::new()
-<a href=#207 id=207 data-nosnippet>207</a>                    .write(<span class="bool-val">true</span>)
-<a href=#208 id=208 data-nosnippet>208</a>                    .open(log.with_file_name(INDEX))<span class="question-mark">?</span>;
-<a href=#209 id=209 data-nosnippet>209</a>                index.set_len(usable)<span class="question-mark">?</span>;
-<a href=#210 id=210 data-nosnippet>210</a>                index.sync_all()<span class="question-mark">?</span>;
-<a href=#211 id=211 data-nosnippet>211</a>            }
-<a href=#212 id=212 data-nosnippet>212</a>            intent.redo(log)<span class="question-mark">?</span>;
-<a href=#213 id=213 data-nosnippet>213</a>            state.finish(log, intent.commit)<span class="question-mark">?</span>;
-<a href=#214 id=214 data-nosnippet>214</a>        } <span class="kw">else if </span>torn {
-<a href=#215 id=215 data-nosnippet>215</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
-<a href=#216 id=216 data-nosnippet>216</a>                <span class="string">"torn artifact owner journal without a matching intent"</span>,
-<a href=#217 id=217 data-nosnippet>217</a>            ));
-<a href=#218 id=218 data-nosnippet>218</a>        }
-<a href=#219 id=219 data-nosnippet>219</a>        <span class="kw">if </span>regular_file(log)<span class="question-mark">?</span>.len() &lt; state.length {
-<a href=#220 id=220 data-nosnippet>220</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
-<a href=#221 id=221 data-nosnippet>221</a>                <span class="string">"event log is shorter than its committed artifact owners"</span>,
-<a href=#222 id=222 data-nosnippet>222</a>            ));
-<a href=#223 id=223 data-nosnippet>223</a>        }
-<a href=#224 id=224 data-nosnippet>224</a>        <span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(state))
-<a href=#225 id=225 data-nosnippet>225</a>    }
-<a href=#226 id=226 data-nosnippet>226</a>
-<a href=#227 id=227 data-nosnippet>227</a>    <span class="kw">fn </span>digests(<span class="self">self</span>) -&gt; Digests {
-<a href=#228 id=228 data-nosnippet>228</a>        <span class="self">self</span>.owners
-<a href=#229 id=229 data-nosnippet>229</a>            .into_values()
-<a href=#230 id=230 data-nosnippet>230</a>            .flat_map(|owner| owner.digests)
-<a href=#231 id=231 data-nosnippet>231</a>            .collect()
-<a href=#232 id=232 data-nosnippet>232</a>    }
-<a href=#233 id=233 data-nosnippet>233</a>
-<a href=#234 id=234 data-nosnippet>234</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>covered_length(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
-<a href=#235 id=235 data-nosnippet>235</a>        <span class="self">self</span>.length
-<a href=#236 id=236 data-nosnippet>236</a>    }
-<a href=#237 id=237 data-nosnippet>237</a>
-<a href=#238 id=238 data-nosnippet>238</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>previously_synced_value(<span class="kw-2">&amp;</span><span class="self">self</span>, digest: <span class="kw-2">&amp;</span>str) -&gt; bool {
-<a href=#239 id=239 data-nosnippet>239</a>        <span class="self">self</span>.synced_values.contains(digest)
-<a href=#240 id=240 data-nosnippet>240</a>    }
-<a href=#241 id=241 data-nosnippet>241</a>
-<a href=#242 id=242 data-nosnippet>242</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>remember_synced_values(<span class="kw-2">&amp;mut </span><span class="self">self</span>, values: blobs::Blobs) {
-<a href=#243 id=243 data-nosnippet>243</a>        <span class="self">self</span>.synced_values.extend(values.into_keys());
-<a href=#244 id=244 data-nosnippet>244</a>    }
-<a href=#245 id=245 data-nosnippet>245</a>
-<a href=#246 id=246 data-nosnippet>246</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>is_uncertain(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
-<a href=#247 id=247 data-nosnippet>247</a>        <span class="self">self</span>.uncertain
-<a href=#248 id=248 data-nosnippet>248</a>    }
-<a href=#249 id=249 data-nosnippet>249</a>
-<a href=#250 id=250 data-nosnippet>250</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>check_writable(<span class="kw-2">&amp;</span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#251 id=251 data-nosnippet>251</a>        <span class="kw">if </span><span class="self">self</span>.uncertain {
-<a href=#252 id=252 data-nosnippet>252</a>            <span class="prelude-val">Err</span>(index_error(
-<a href=#253 id=253 data-nosnippet>253</a>                log,
-<a href=#254 id=254 data-nosnippet>254</a>                invalid(<span class="string">"artifact owner update needs recovery"</span>),
-<a href=#255 id=255 data-nosnippet>255</a>            ))
-<a href=#256 id=256 data-nosnippet>256</a>        } <span class="kw">else </span>{
-<a href=#257 id=257 data-nosnippet>257</a>            <span class="prelude-val">Ok</span>(())
-<a href=#258 id=258 data-nosnippet>258</a>        }
-<a href=#259 id=259 data-nosnippet>259</a>    }
-<a href=#260 id=260 data-nosnippet>260</a>
-<a href=#261 id=261 data-nosnippet>261</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>append(
-<a href=#262 id=262 data-nosnippet>262</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#263 id=263 data-nosnippet>263</a>        log: <span class="kw-2">&amp;</span>Path,
-<a href=#264 id=264 data-nosnippet>264</a>        before: u64,
-<a href=#265 id=265 data-nosnippet>265</a>        seq: u64,
-<a href=#266 id=266 data-nosnippet>266</a>        digests: Digests,
-<a href=#267 id=267 data-nosnippet>267</a>        record: <span class="kw-2">&amp;</span>[u8],
-<a href=#268 id=268 data-nosnippet>268</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
-<a href=#269 id=269 data-nosnippet>269</a>        <span class="kw">let </span>record =
-<a href=#270 id=270 data-nosnippet>270</a>            std::str::from_utf8(record).map_err(|error| index_error(log, invalid(error)))<span class="question-mark">?</span>;
-<a href=#271 id=271 data-nosnippet>271</a>        <span class="kw">let </span>end = before
-<a href=#272 id=272 data-nosnippet>272</a>            .checked_add(record.len() <span class="kw">as </span>u64)
-<a href=#273 id=273 data-nosnippet>273</a>            .ok_or_else(|| index_error(log, invalid(<span class="string">"artifact owner offset overflow"</span>)))<span class="question-mark">?</span>;
-<a href=#274 id=274 data-nosnippet>274</a>        <span class="self">self</span>.prepare(
-<a href=#275 id=275 data-nosnippet>275</a>            log,
-<a href=#276 id=276 data-nosnippet>276</a>            before,
-<a href=#277 id=277 data-nosnippet>277</a>            end,
-<a href=#278 id=278 data-nosnippet>278</a>            Change::Add { seq, digests },
-<a href=#279 id=279 data-nosnippet>279</a>            <span class="prelude-val">Some</span>(record.to_owned()),
-<a href=#280 id=280 data-nosnippet>280</a>        )
-<a href=#281 id=281 data-nosnippet>281</a>    }
-<a href=#282 id=282 data-nosnippet>282</a>
-<a href=#283 id=283 data-nosnippet>283</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>cut(
-<a href=#284 id=284 data-nosnippet>284</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#285 id=285 data-nosnippet>285</a>        log: <span class="kw-2">&amp;</span>Path,
-<a href=#286 id=286 data-nosnippet>286</a>        through_seq: u64,
-<a href=#287 id=287 data-nosnippet>287</a>        after: u64,
-<a href=#288 id=288 data-nosnippet>288</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
-<a href=#289 id=289 data-nosnippet>289</a>        <span class="kw">let </span>before = fs::metadata(log)
-<a href=#290 id=290 data-nosnippet>290</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?
-<a href=#291 id=291 data-nosnippet>291</a>            </span>.len();
-<a href=#292 id=292 data-nosnippet>292</a>        <span class="self">self</span>.prepare(log, before, after, Change::Cut { through_seq }, <span class="prelude-val">None</span>)
-<a href=#293 id=293 data-nosnippet>293</a>    }
-<a href=#294 id=294 data-nosnippet>294</a>
-<a href=#295 id=295 data-nosnippet>295</a>    <span class="kw">fn </span>prepare(
-<a href=#296 id=296 data-nosnippet>296</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#297 id=297 data-nosnippet>297</a>        log: <span class="kw-2">&amp;</span>Path,
-<a href=#298 id=298 data-nosnippet>298</a>        before: u64,
-<a href=#299 id=299 data-nosnippet>299</a>        length: u64,
-<a href=#300 id=300 data-nosnippet>300</a>        change: Change,
-<a href=#301 id=301 data-nosnippet>301</a>        record: <span class="prelude-ty">Option</span>&lt;String&gt;,
-<a href=#302 id=302 data-nosnippet>302</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
-<a href=#303 id=303 data-nosnippet>303</a>        <span class="self">self</span>.check_writable(log)<span class="question-mark">?</span>;
-<a href=#304 id=304 data-nosnippet>304</a>        <span class="kw">let </span>intent = Intent {
-<a href=#305 id=305 data-nosnippet>305</a>            commit: Commit {
-<a href=#306 id=306 data-nosnippet>306</a>                previous: <span class="self">self</span>.head.clone(),
-<a href=#307 id=307 data-nosnippet>307</a>                id: SessionId::new_v7(),
-<a href=#308 id=308 data-nosnippet>308</a>                length,
-<a href=#309 id=309 data-nosnippet>309</a>                change,
-<a href=#310 id=310 data-nosnippet>310</a>            },
-<a href=#311 id=311 data-nosnippet>311</a>            before,
-<a href=#312 id=312 data-nosnippet>312</a>            record,
-<a href=#313 id=313 data-nosnippet>313</a>        };
-<a href=#314 id=314 data-nosnippet>314</a>        <span class="self">self</span>.validate_intent(<span class="kw-2">&amp;</span>intent)
-<a href=#315 id=315 data-nosnippet>315</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?</span>;
-<a href=#316 id=316 data-nosnippet>316</a>        <span class="self">self</span>.uncertain = <span class="bool-val">true</span>;
-<a href=#317 id=317 data-nosnippet>317</a>        atomic_write(
-<a href=#318 id=318 data-nosnippet>318</a>            log,
-<a href=#319 id=319 data-nosnippet>319</a>            INTENT,
-<a href=#320 id=320 data-nosnippet>320</a>            <span class="kw-2">&amp;</span>Frame::encode(<span class="kw-2">&amp;</span>intent).map_err(|source| index_error(log, source))<span class="question-mark">?</span>,
-<a href=#321 id=321 data-nosnippet>321</a>        )<span class="question-mark">?</span>;
-<a href=#322 id=322 data-nosnippet>322</a>        <span class="prelude-val">Ok</span>(Pending(intent.commit))
-<a href=#323 id=323 data-nosnippet>323</a>    }
-<a href=#324 id=324 data-nosnippet>324</a>
-<a href=#325 id=325 data-nosnippet>325</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>commit(<span class="kw-2">&amp;mut </span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path, pending: Pending) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#326 id=326 data-nosnippet>326</a>        <span class="self">self</span>.finish(log, pending.<span class="number">0</span>)
-<a href=#327 id=327 data-nosnippet>327</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?</span>;
-<a href=#328 id=328 data-nosnippet>328</a>        <span class="self">self</span>.uncertain = <span class="bool-val">false</span>;
-<a href=#329 id=329 data-nosnippet>329</a>        <span class="prelude-val">Ok</span>(())
-<a href=#330 id=330 data-nosnippet>330</a>    }
-<a href=#331 id=331 data-nosnippet>331</a>
-<a href=#332 id=332 data-nosnippet>332</a>    <span class="kw">fn </span>finish(<span class="kw-2">&amp;mut </span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path, commit: Commit) -&gt; io::Result&lt;()&gt; {
-<a href=#333 id=333 data-nosnippet>333</a>        <span class="kw">let </span>frame = Frame::encode(<span class="kw-2">&amp;</span>commit)<span class="question-mark">?</span>;
-<a href=#334 id=334 data-nosnippet>334</a>        <span class="kw">let </span><span class="kw-2">mut </span>bytes = serde_json::to_vec(<span class="kw-2">&amp;</span>frame)<span class="question-mark">?</span>;
-<a href=#335 id=335 data-nosnippet>335</a>        bytes.push(<span class="string">b'\n'</span>);
-<a href=#336 id=336 data-nosnippet>336</a>        <span class="kw">let </span><span class="kw-2">mut </span>journal = OpenOptions::new()
-<a href=#337 id=337 data-nosnippet>337</a>            .append(<span class="bool-val">true</span>)
-<a href=#338 id=338 data-nosnippet>338</a>            .open(log.with_file_name(INDEX))<span class="question-mark">?</span>;
-<a href=#339 id=339 data-nosnippet>339</a>        journal.write_all(<span class="kw-2">&amp;</span>bytes)<span class="question-mark">?</span>;
-<a href=#340 id=340 data-nosnippet>340</a>        journal.sync_all()<span class="question-mark">?</span>;
-<a href=#341 id=341 data-nosnippet>341</a>        <span class="self">self</span>.apply(commit, frame.hash)
-<a href=#342 id=342 data-nosnippet>342</a>    }
-<a href=#343 id=343 data-nosnippet>343</a>
-<a href=#344 id=344 data-nosnippet>344</a>    <span class="kw">fn </span>validate_change(<span class="kw-2">&amp;</span><span class="self">self</span>, commit: <span class="kw-2">&amp;</span>Commit) -&gt; io::Result&lt;()&gt; {
-<a href=#345 id=345 data-nosnippet>345</a>        <span class="kw">if </span>commit.previous != <span class="self">self</span>.head || commit.id == <span class="self">self</span>.last {
-<a href=#346 id=346 data-nosnippet>346</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"broken artifact owner journal chain"</span>));
-<a href=#347 id=347 data-nosnippet>347</a>        }
-<a href=#348 id=348 data-nosnippet>348</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>commit.change {
-<a href=#349 id=349 data-nosnippet>349</a>            Change::Add { seq, digests }
-<a href=#350 id=350 data-nosnippet>350</a>                <span class="kw">if </span>valid_owner(<span class="kw-2">*</span>seq, digests)
-<a href=#351 id=351 data-nosnippet>351</a>                    &amp;&amp; <span class="self">self
-<a href=#352 id=352 data-nosnippet>352</a>                        </span>.owners
-<a href=#353 id=353 data-nosnippet>353</a>                        .last_key_value()
-<a href=#354 id=354 data-nosnippet>354</a>                        .is_none_or(|(last, <span class="kw">_</span>)| last &lt; seq)
-<a href=#355 id=355 data-nosnippet>355</a>                    &amp;&amp; commit.length &gt; <span class="self">self</span>.length =&gt;
-<a href=#356 id=356 data-nosnippet>356</a>            {
-<a href=#357 id=357 data-nosnippet>357</a>                <span class="prelude-val">Ok</span>(())
-<a href=#358 id=358 data-nosnippet>358</a>            }
-<a href=#359 id=359 data-nosnippet>359</a>            Change::Cut { through_seq } <span class="kw">if </span><span class="kw-2">*</span>through_seq &gt; <span class="number">0 </span>&amp;&amp; commit.length &gt; <span class="number">0 </span>=&gt; <span class="prelude-val">Ok</span>(()),
-<a href=#360 id=360 data-nosnippet>360</a>            <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner change"</span>)),
-<a href=#361 id=361 data-nosnippet>361</a>        }
-<a href=#362 id=362 data-nosnippet>362</a>    }
-<a href=#363 id=363 data-nosnippet>363</a>
-<a href=#364 id=364 data-nosnippet>364</a>    <span class="kw">fn </span>validate_intent(<span class="kw-2">&amp;</span><span class="self">self</span>, intent: <span class="kw-2">&amp;</span>Intent) -&gt; io::Result&lt;()&gt; {
-<a href=#365 id=365 data-nosnippet>365</a>        <span class="self">self</span>.validate_change(<span class="kw-2">&amp;</span>intent.commit)<span class="question-mark">?</span>;
-<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw">if </span>intent.before &lt; <span class="self">self</span>.length {
-<a href=#367 id=367 data-nosnippet>367</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
-<a href=#368 id=368 data-nosnippet>368</a>                <span class="string">"artifact owner intent would overwrite a committed prefix"</span>,
-<a href=#369 id=369 data-nosnippet>369</a>            ));
-<a href=#370 id=370 data-nosnippet>370</a>        }
-<a href=#371 id=371 data-nosnippet>371</a>        <span class="kw">match </span>(<span class="kw-2">&amp;</span>intent.commit.change, <span class="kw-2">&amp;</span>intent.record) {
-<a href=#372 id=372 data-nosnippet>372</a>            (Change::Add { .. }, <span class="prelude-val">Some</span>(record))
-<a href=#373 id=373 data-nosnippet>373</a>                <span class="kw">if </span>record.ends_with(<span class="string">'\n'</span>)
-<a href=#374 id=374 data-nosnippet>374</a>                    &amp;&amp; intent.before.checked_add(record.len() <span class="kw">as </span>u64)
-<a href=#375 id=375 data-nosnippet>375</a>                        == <span class="prelude-val">Some</span>(intent.commit.length) =&gt;
-<a href=#376 id=376 data-nosnippet>376</a>            {
-<a href=#377 id=377 data-nosnippet>377</a>                <span class="prelude-val">Ok</span>(())
-<a href=#378 id=378 data-nosnippet>378</a>            }
-<a href=#379 id=379 data-nosnippet>379</a>            (Change::Cut { .. }, <span class="prelude-val">None</span>) <span class="kw">if </span>intent.commit.length &lt; intent.before =&gt; <span class="prelude-val">Ok</span>(()),
-<a href=#380 id=380 data-nosnippet>380</a>            <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner intent"</span>)),
-<a href=#381 id=381 data-nosnippet>381</a>        }
-<a href=#382 id=382 data-nosnippet>382</a>    }
-<a href=#383 id=383 data-nosnippet>383</a>
-<a href=#384 id=384 data-nosnippet>384</a>    <span class="kw">fn </span>apply(<span class="kw-2">&amp;mut </span><span class="self">self</span>, commit: Commit, hash: String) -&gt; io::Result&lt;()&gt; {
-<a href=#385 id=385 data-nosnippet>385</a>        <span class="self">self</span>.validate_change(<span class="kw-2">&amp;</span>commit)<span class="question-mark">?</span>;
-<a href=#386 id=386 data-nosnippet>386</a>        <span class="kw">match </span>commit.change {
-<a href=#387 id=387 data-nosnippet>387</a>            Change::Add { seq, digests } =&gt; {
-<a href=#388 id=388 data-nosnippet>388</a>                <span class="self">self</span>.owners.insert(
-<a href=#389 id=389 data-nosnippet>389</a>                    seq,
-<a href=#390 id=390 data-nosnippet>390</a>                    Owner {
-<a href=#391 id=391 data-nosnippet>391</a>                        _introduced: commit.id,
-<a href=#392 id=392 data-nosnippet>392</a>                        digests,
-<a href=#393 id=393 data-nosnippet>393</a>                    },
-<a href=#394 id=394 data-nosnippet>394</a>                );
-<a href=#395 id=395 data-nosnippet>395</a>            }
-<a href=#396 id=396 data-nosnippet>396</a>            Change::Cut { through_seq } =&gt; {
-<a href=#397 id=397 data-nosnippet>397</a>                <span class="self">self</span>.synced_values.clear();
-<a href=#398 id=398 data-nosnippet>398</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(first) = through_seq.checked_add(<span class="number">1</span>) {
-<a href=#399 id=399 data-nosnippet>399</a>                    drop(<span class="self">self</span>.owners.split_off(<span class="kw-2">&amp;</span>first));
-<a href=#400 id=400 data-nosnippet>400</a>                }
-<a href=#401 id=401 data-nosnippet>401</a>            }
-<a href=#402 id=402 data-nosnippet>402</a>        }
-<a href=#403 id=403 data-nosnippet>403</a>        <span class="self">self</span>.last = commit.id;
-<a href=#404 id=404 data-nosnippet>404</a>        <span class="self">self</span>.head = hash;
-<a href=#405 id=405 data-nosnippet>405</a>        <span class="self">self</span>.length = commit.length;
-<a href=#406 id=406 data-nosnippet>406</a>        <span class="prelude-val">Ok</span>(())
-<a href=#407 id=407 data-nosnippet>407</a>    }
-<a href=#408 id=408 data-nosnippet>408</a>}
-<a href=#409 id=409 data-nosnippet>409</a>
-<a href=#410 id=410 data-nosnippet>410</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Pending(Commit);
-<a href=#411 id=411 data-nosnippet>411</a>
-<a href=#412 id=412 data-nosnippet>412</a><span class="kw">impl </span>Intent {
-<a href=#413 id=413 data-nosnippet>413</a>    <span class="kw">fn </span>redo(<span class="kw-2">&amp;</span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path) -&gt; io::Result&lt;()&gt; {
-<a href=#414 id=414 data-nosnippet>414</a>        <span class="kw">let </span>length = regular_file(log)<span class="question-mark">?</span>.len();
-<a href=#415 id=415 data-nosnippet>415</a>        <span class="kw">let </span><span class="kw-2">mut </span>file = OpenOptions::new().write(<span class="bool-val">true</span>).open(log)<span class="question-mark">?</span>;
-<a href=#416 id=416 data-nosnippet>416</a>        <span class="kw">let </span>after = <span class="self">self</span>.commit.length;
-<a href=#417 id=417 data-nosnippet>417</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(record) = <span class="kw-2">&amp;</span><span class="self">self</span>.record {
-<a href=#418 id=418 data-nosnippet>418</a>            <span class="kw">if </span>!(<span class="self">self</span>.before..=after).contains(<span class="kw-2">&amp;</span>length) {
-<a href=#419 id=419 data-nosnippet>419</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
-<a href=#420 id=420 data-nosnippet>420</a>                    <span class="string">"event log length is incompatible with owner append intent"</span>,
-<a href=#421 id=421 data-nosnippet>421</a>                ));
+<a href=#192 id=192 data-nosnippet>192</a>        <span class="comment">// A compacted journal no longer holds the commit its intent is of.
+<a href=#193 id=193 data-nosnippet>193</a>        </span><span class="kw">if let </span><span class="prelude-val">Some</span>(intent) = intent
+<a href=#194 id=194 data-nosnippet>194</a>            .as_ref()
+<a href=#195 id=195 data-nosnippet>195</a>            .filter(|intent| intent.commit.id == state.last &amp;&amp; state.last != generation)
+<a href=#196 id=196 data-nosnippet>196</a>            &amp;&amp; Frame::encode(<span class="kw-2">&amp;</span>intent.commit)<span class="question-mark">?</span>.hash != state.head
+<a href=#197 id=197 data-nosnippet>197</a>        {
+<a href=#198 id=198 data-nosnippet>198</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"artifact owner intent disagrees with its commit"</span>));
+<a href=#199 id=199 data-nosnippet>199</a>        }
+<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(intent) = intent.filter(|intent| intent.commit.id != state.last) {
+<a href=#201 id=201 data-nosnippet>201</a>            state.validate_intent(<span class="kw-2">&amp;</span>intent)<span class="question-mark">?</span>;
+<a href=#202 id=202 data-nosnippet>202</a>            <span class="kw">if </span>!recover {
+<a href=#203 id=203 data-nosnippet>203</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"uncommitted artifact owner operation"</span>));
+<a href=#204 id=204 data-nosnippet>204</a>            }
+<a href=#205 id=205 data-nosnippet>205</a>            <span class="kw">if </span>torn {
+<a href=#206 id=206 data-nosnippet>206</a>                <span class="comment">// Only a pending operation could have written these bytes.
+<a href=#207 id=207 data-nosnippet>207</a>                </span><span class="kw">let </span>index = OpenOptions::new()
+<a href=#208 id=208 data-nosnippet>208</a>                    .write(<span class="bool-val">true</span>)
+<a href=#209 id=209 data-nosnippet>209</a>                    .open(log.with_file_name(INDEX))<span class="question-mark">?</span>;
+<a href=#210 id=210 data-nosnippet>210</a>                index.set_len(usable)<span class="question-mark">?</span>;
+<a href=#211 id=211 data-nosnippet>211</a>                index.sync_all()<span class="question-mark">?</span>;
+<a href=#212 id=212 data-nosnippet>212</a>            }
+<a href=#213 id=213 data-nosnippet>213</a>            intent.redo(log)<span class="question-mark">?</span>;
+<a href=#214 id=214 data-nosnippet>214</a>            state.finish(log, intent.commit)<span class="question-mark">?</span>;
+<a href=#215 id=215 data-nosnippet>215</a>        } <span class="kw">else if </span>torn {
+<a href=#216 id=216 data-nosnippet>216</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
+<a href=#217 id=217 data-nosnippet>217</a>                <span class="string">"torn artifact owner journal without a matching intent"</span>,
+<a href=#218 id=218 data-nosnippet>218</a>            ));
+<a href=#219 id=219 data-nosnippet>219</a>        }
+<a href=#220 id=220 data-nosnippet>220</a>        <span class="kw">if </span>regular_file(log)<span class="question-mark">?</span>.len() &lt; state.length {
+<a href=#221 id=221 data-nosnippet>221</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
+<a href=#222 id=222 data-nosnippet>222</a>                <span class="string">"event log is shorter than its committed artifact owners"</span>,
+<a href=#223 id=223 data-nosnippet>223</a>            ));
+<a href=#224 id=224 data-nosnippet>224</a>        }
+<a href=#225 id=225 data-nosnippet>225</a>        <span class="prelude-val">Ok</span>(<span class="prelude-val">Some</span>(state))
+<a href=#226 id=226 data-nosnippet>226</a>    }
+<a href=#227 id=227 data-nosnippet>227</a>
+<a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">fn </span>digests(<span class="self">self</span>) -&gt; Digests {
+<a href=#229 id=229 data-nosnippet>229</a>        <span class="self">self</span>.owners
+<a href=#230 id=230 data-nosnippet>230</a>            .into_values()
+<a href=#231 id=231 data-nosnippet>231</a>            .flat_map(|owner| owner.digests)
+<a href=#232 id=232 data-nosnippet>232</a>            .collect()
+<a href=#233 id=233 data-nosnippet>233</a>    }
+<a href=#234 id=234 data-nosnippet>234</a>
+<a href=#235 id=235 data-nosnippet>235</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>covered_length(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
+<a href=#236 id=236 data-nosnippet>236</a>        <span class="self">self</span>.length
+<a href=#237 id=237 data-nosnippet>237</a>    }
+<a href=#238 id=238 data-nosnippet>238</a>
+<a href=#239 id=239 data-nosnippet>239</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>previously_synced_value(<span class="kw-2">&amp;</span><span class="self">self</span>, digest: <span class="kw-2">&amp;</span>str) -&gt; bool {
+<a href=#240 id=240 data-nosnippet>240</a>        <span class="self">self</span>.synced_values.contains(digest)
+<a href=#241 id=241 data-nosnippet>241</a>    }
+<a href=#242 id=242 data-nosnippet>242</a>
+<a href=#243 id=243 data-nosnippet>243</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>remember_synced_values(<span class="kw-2">&amp;mut </span><span class="self">self</span>, values: blobs::Blobs) {
+<a href=#244 id=244 data-nosnippet>244</a>        <span class="self">self</span>.synced_values.extend(values.into_keys());
+<a href=#245 id=245 data-nosnippet>245</a>    }
+<a href=#246 id=246 data-nosnippet>246</a>
+<a href=#247 id=247 data-nosnippet>247</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>is_uncertain(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#248 id=248 data-nosnippet>248</a>        <span class="self">self</span>.uncertain
+<a href=#249 id=249 data-nosnippet>249</a>    }
+<a href=#250 id=250 data-nosnippet>250</a>
+<a href=#251 id=251 data-nosnippet>251</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>check_writable(<span class="kw-2">&amp;</span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#252 id=252 data-nosnippet>252</a>        <span class="kw">if </span><span class="self">self</span>.uncertain {
+<a href=#253 id=253 data-nosnippet>253</a>            <span class="prelude-val">Err</span>(index_error(
+<a href=#254 id=254 data-nosnippet>254</a>                log,
+<a href=#255 id=255 data-nosnippet>255</a>                invalid(<span class="string">"artifact owner update needs recovery"</span>),
+<a href=#256 id=256 data-nosnippet>256</a>            ))
+<a href=#257 id=257 data-nosnippet>257</a>        } <span class="kw">else </span>{
+<a href=#258 id=258 data-nosnippet>258</a>            <span class="prelude-val">Ok</span>(())
+<a href=#259 id=259 data-nosnippet>259</a>        }
+<a href=#260 id=260 data-nosnippet>260</a>    }
+<a href=#261 id=261 data-nosnippet>261</a>
+<a href=#262 id=262 data-nosnippet>262</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>append(
+<a href=#263 id=263 data-nosnippet>263</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#264 id=264 data-nosnippet>264</a>        log: <span class="kw-2">&amp;</span>Path,
+<a href=#265 id=265 data-nosnippet>265</a>        before: u64,
+<a href=#266 id=266 data-nosnippet>266</a>        seq: u64,
+<a href=#267 id=267 data-nosnippet>267</a>        digests: Digests,
+<a href=#268 id=268 data-nosnippet>268</a>        record: <span class="kw-2">&amp;</span>[u8],
+<a href=#269 id=269 data-nosnippet>269</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
+<a href=#270 id=270 data-nosnippet>270</a>        <span class="kw">let </span>record =
+<a href=#271 id=271 data-nosnippet>271</a>            std::str::from_utf8(record).map_err(|error| index_error(log, invalid(error)))<span class="question-mark">?</span>;
+<a href=#272 id=272 data-nosnippet>272</a>        <span class="kw">let </span>end = before
+<a href=#273 id=273 data-nosnippet>273</a>            .checked_add(record.len() <span class="kw">as </span>u64)
+<a href=#274 id=274 data-nosnippet>274</a>            .ok_or_else(|| index_error(log, invalid(<span class="string">"artifact owner offset overflow"</span>)))<span class="question-mark">?</span>;
+<a href=#275 id=275 data-nosnippet>275</a>        <span class="self">self</span>.prepare(
+<a href=#276 id=276 data-nosnippet>276</a>            log,
+<a href=#277 id=277 data-nosnippet>277</a>            before,
+<a href=#278 id=278 data-nosnippet>278</a>            end,
+<a href=#279 id=279 data-nosnippet>279</a>            Change::Add { seq, digests },
+<a href=#280 id=280 data-nosnippet>280</a>            <span class="prelude-val">Some</span>(record.to_owned()),
+<a href=#281 id=281 data-nosnippet>281</a>        )
+<a href=#282 id=282 data-nosnippet>282</a>    }
+<a href=#283 id=283 data-nosnippet>283</a>
+<a href=#284 id=284 data-nosnippet>284</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>cut(
+<a href=#285 id=285 data-nosnippet>285</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#286 id=286 data-nosnippet>286</a>        log: <span class="kw-2">&amp;</span>Path,
+<a href=#287 id=287 data-nosnippet>287</a>        through_seq: u64,
+<a href=#288 id=288 data-nosnippet>288</a>        after: u64,
+<a href=#289 id=289 data-nosnippet>289</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
+<a href=#290 id=290 data-nosnippet>290</a>        <span class="kw">let </span>before = fs::metadata(log)
+<a href=#291 id=291 data-nosnippet>291</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?
+<a href=#292 id=292 data-nosnippet>292</a>            </span>.len();
+<a href=#293 id=293 data-nosnippet>293</a>        <span class="self">self</span>.prepare(log, before, after, Change::Cut { through_seq }, <span class="prelude-val">None</span>)
+<a href=#294 id=294 data-nosnippet>294</a>    }
+<a href=#295 id=295 data-nosnippet>295</a>
+<a href=#296 id=296 data-nosnippet>296</a>    <span class="kw">fn </span>prepare(
+<a href=#297 id=297 data-nosnippet>297</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#298 id=298 data-nosnippet>298</a>        log: <span class="kw-2">&amp;</span>Path,
+<a href=#299 id=299 data-nosnippet>299</a>        before: u64,
+<a href=#300 id=300 data-nosnippet>300</a>        length: u64,
+<a href=#301 id=301 data-nosnippet>301</a>        change: Change,
+<a href=#302 id=302 data-nosnippet>302</a>        record: <span class="prelude-ty">Option</span>&lt;String&gt;,
+<a href=#303 id=303 data-nosnippet>303</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Pending, EventLogError&gt; {
+<a href=#304 id=304 data-nosnippet>304</a>        <span class="self">self</span>.check_writable(log)<span class="question-mark">?</span>;
+<a href=#305 id=305 data-nosnippet>305</a>        <span class="kw">let </span>intent = Intent {
+<a href=#306 id=306 data-nosnippet>306</a>            commit: Commit {
+<a href=#307 id=307 data-nosnippet>307</a>                previous: <span class="self">self</span>.head.clone(),
+<a href=#308 id=308 data-nosnippet>308</a>                id: SessionId::new_v7(),
+<a href=#309 id=309 data-nosnippet>309</a>                length,
+<a href=#310 id=310 data-nosnippet>310</a>                change,
+<a href=#311 id=311 data-nosnippet>311</a>            },
+<a href=#312 id=312 data-nosnippet>312</a>            before,
+<a href=#313 id=313 data-nosnippet>313</a>            record,
+<a href=#314 id=314 data-nosnippet>314</a>        };
+<a href=#315 id=315 data-nosnippet>315</a>        <span class="self">self</span>.validate_intent(<span class="kw-2">&amp;</span>intent)
+<a href=#316 id=316 data-nosnippet>316</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?</span>;
+<a href=#317 id=317 data-nosnippet>317</a>        <span class="self">self</span>.uncertain = <span class="bool-val">true</span>;
+<a href=#318 id=318 data-nosnippet>318</a>        atomic_write(
+<a href=#319 id=319 data-nosnippet>319</a>            log,
+<a href=#320 id=320 data-nosnippet>320</a>            INTENT,
+<a href=#321 id=321 data-nosnippet>321</a>            <span class="kw-2">&amp;</span>Frame::encode(<span class="kw-2">&amp;</span>intent).map_err(|source| index_error(log, source))<span class="question-mark">?</span>,
+<a href=#322 id=322 data-nosnippet>322</a>        )<span class="question-mark">?</span>;
+<a href=#323 id=323 data-nosnippet>323</a>        <span class="prelude-val">Ok</span>(Pending(intent.commit))
+<a href=#324 id=324 data-nosnippet>324</a>    }
+<a href=#325 id=325 data-nosnippet>325</a>
+<a href=#326 id=326 data-nosnippet>326</a>    <span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>commit(<span class="kw-2">&amp;mut </span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path, pending: Pending) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#327 id=327 data-nosnippet>327</a>        <span class="self">self</span>.finish(log, pending.<span class="number">0</span>)
+<a href=#328 id=328 data-nosnippet>328</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?</span>;
+<a href=#329 id=329 data-nosnippet>329</a>        <span class="self">self</span>.uncertain = <span class="bool-val">false</span>;
+<a href=#330 id=330 data-nosnippet>330</a>        <span class="prelude-val">Ok</span>(())
+<a href=#331 id=331 data-nosnippet>331</a>    }
+<a href=#332 id=332 data-nosnippet>332</a>
+<a href=#333 id=333 data-nosnippet>333</a>    <span class="kw">fn </span>finish(<span class="kw-2">&amp;mut </span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path, commit: Commit) -&gt; io::Result&lt;()&gt; {
+<a href=#334 id=334 data-nosnippet>334</a>        <span class="kw">let </span>frame = Frame::encode(<span class="kw-2">&amp;</span>commit)<span class="question-mark">?</span>;
+<a href=#335 id=335 data-nosnippet>335</a>        <span class="kw">let </span><span class="kw-2">mut </span>bytes = serde_json::to_vec(<span class="kw-2">&amp;</span>frame)<span class="question-mark">?</span>;
+<a href=#336 id=336 data-nosnippet>336</a>        bytes.push(<span class="string">b'\n'</span>);
+<a href=#337 id=337 data-nosnippet>337</a>        <span class="kw">let </span><span class="kw-2">mut </span>journal = OpenOptions::new()
+<a href=#338 id=338 data-nosnippet>338</a>            .append(<span class="bool-val">true</span>)
+<a href=#339 id=339 data-nosnippet>339</a>            .open(log.with_file_name(INDEX))<span class="question-mark">?</span>;
+<a href=#340 id=340 data-nosnippet>340</a>        journal.write_all(<span class="kw-2">&amp;</span>bytes)<span class="question-mark">?</span>;
+<a href=#341 id=341 data-nosnippet>341</a>        journal.sync_all()<span class="question-mark">?</span>;
+<a href=#342 id=342 data-nosnippet>342</a>        <span class="self">self</span>.apply(commit, frame.hash)
+<a href=#343 id=343 data-nosnippet>343</a>    }
+<a href=#344 id=344 data-nosnippet>344</a>
+<a href=#345 id=345 data-nosnippet>345</a>    <span class="doccomment">/// Compacts the journal when it far outgrew what it says. A crash leaves the
+<a href=#346 id=346 data-nosnippet>346</a>    /// old one or the new, which own the same through any later cut.
+<a href=#347 id=347 data-nosnippet>347</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>compact(<span class="kw-2">&amp;mut </span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#348 id=348 data-nosnippet>348</a>        <span class="kw">let </span>length = fs::metadata(log.with_file_name(INDEX))
+<a href=#349 id=349 data-nosnippet>349</a>            .map_err(|source| index_error(log, source))<span class="question-mark">?
+<a href=#350 id=350 data-nosnippet>350</a>            </span>.len();
+<a href=#351 id=351 data-nosnippet>351</a>        <span class="kw">if </span><span class="self">self</span>.uncertain || length &lt;= COMPACT_ABOVE {
+<a href=#352 id=352 data-nosnippet>352</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#353 id=353 data-nosnippet>353</a>        }
+<a href=#354 id=354 data-nosnippet>354</a>        <span class="kw">let </span><span class="kw-2">mut </span>named = Digests::new();
+<a href=#355 id=355 data-nosnippet>355</a>        <span class="kw">let </span><span class="kw-2">mut </span>owners = Snapshot::new();
+<a href=#356 id=356 data-nosnippet>356</a>        <span class="kw">for </span>(seq, owner) <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.owners {
+<a href=#357 id=357 data-nosnippet>357</a>            <span class="kw">let </span>first = owner
+<a href=#358 id=358 data-nosnippet>358</a>                .digests
+<a href=#359 id=359 data-nosnippet>359</a>                .iter()
+<a href=#360 id=360 data-nosnippet>360</a>                .filter(|digest| named.insert((<span class="kw-2">*</span>digest).clone()))
+<a href=#361 id=361 data-nosnippet>361</a>                .cloned()
+<a href=#362 id=362 data-nosnippet>362</a>                .collect::&lt;Digests&gt;();
+<a href=#363 id=363 data-nosnippet>363</a>            <span class="kw">if </span>!first.is_empty() {
+<a href=#364 id=364 data-nosnippet>364</a>                owners.insert(<span class="kw-2">*</span>seq, first);
+<a href=#365 id=365 data-nosnippet>365</a>            }
+<a href=#366 id=366 data-nosnippet>366</a>        }
+<a href=#367 id=367 data-nosnippet>367</a>        <span class="kw">let </span>initial = Initial {
+<a href=#368 id=368 data-nosnippet>368</a>            version: FORMAT,
+<a href=#369 id=369 data-nosnippet>369</a>            generation: <span class="self">self</span>.last,
+<a href=#370 id=370 data-nosnippet>370</a>            length: <span class="self">self</span>.length,
+<a href=#371 id=371 data-nosnippet>371</a>            owners,
+<a href=#372 id=372 data-nosnippet>372</a>        };
+<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">let </span>frame = Frame::encode(<span class="kw-2">&amp;</span>initial).map_err(|source| index_error(log, source))<span class="question-mark">?</span>;
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="kw">if </span>length / COMPACT_RATIO &lt;= frame.data.len() <span class="kw">as </span>u64 {
+<a href=#375 id=375 data-nosnippet>375</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#376 id=376 data-nosnippet>376</a>        }
+<a href=#377 id=377 data-nosnippet>377</a>        <span class="kw">if let </span><span class="prelude-val">Err</span>(error) = atomic_write(log, INDEX, <span class="kw-2">&amp;</span>frame) {
+<a href=#378 id=378 data-nosnippet>378</a>            <span class="comment">// Whether the rename landed decides what the next commit chains to.
+<a href=#379 id=379 data-nosnippet>379</a>            </span><span class="self">self</span>.uncertain = !<span class="self">Self</span>::load(log, <span class="bool-val">false</span>)
+<a href=#380 id=380 data-nosnippet>380</a>                .is_ok_and(|journal| journal.is_some_and(|journal| journal.head == <span class="self">self</span>.head));
+<a href=#381 id=381 data-nosnippet>381</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(error);
+<a href=#382 id=382 data-nosnippet>382</a>        }
+<a href=#383 id=383 data-nosnippet>383</a>        <span class="self">self</span>.head = frame.hash;
+<a href=#384 id=384 data-nosnippet>384</a>        <span class="self">self</span>.owners = initial_owners(initial.generation, initial.owners);
+<a href=#385 id=385 data-nosnippet>385</a>        <span class="prelude-val">Ok</span>(())
+<a href=#386 id=386 data-nosnippet>386</a>    }
+<a href=#387 id=387 data-nosnippet>387</a>
+<a href=#388 id=388 data-nosnippet>388</a>    <span class="kw">fn </span>validate_change(<span class="kw-2">&amp;</span><span class="self">self</span>, commit: <span class="kw-2">&amp;</span>Commit) -&gt; io::Result&lt;()&gt; {
+<a href=#389 id=389 data-nosnippet>389</a>        <span class="kw">if </span>commit.previous != <span class="self">self</span>.head || commit.id == <span class="self">self</span>.last {
+<a href=#390 id=390 data-nosnippet>390</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="string">"broken artifact owner journal chain"</span>));
+<a href=#391 id=391 data-nosnippet>391</a>        }
+<a href=#392 id=392 data-nosnippet>392</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>commit.change {
+<a href=#393 id=393 data-nosnippet>393</a>            Change::Add { seq, digests }
+<a href=#394 id=394 data-nosnippet>394</a>                <span class="kw">if </span>valid_owner(<span class="kw-2">*</span>seq, digests)
+<a href=#395 id=395 data-nosnippet>395</a>                    &amp;&amp; <span class="self">self
+<a href=#396 id=396 data-nosnippet>396</a>                        </span>.owners
+<a href=#397 id=397 data-nosnippet>397</a>                        .last_key_value()
+<a href=#398 id=398 data-nosnippet>398</a>                        .is_none_or(|(last, <span class="kw">_</span>)| last &lt; seq)
+<a href=#399 id=399 data-nosnippet>399</a>                    &amp;&amp; commit.length &gt; <span class="self">self</span>.length =&gt;
+<a href=#400 id=400 data-nosnippet>400</a>            {
+<a href=#401 id=401 data-nosnippet>401</a>                <span class="prelude-val">Ok</span>(())
+<a href=#402 id=402 data-nosnippet>402</a>            }
+<a href=#403 id=403 data-nosnippet>403</a>            Change::Cut { through_seq } <span class="kw">if </span><span class="kw-2">*</span>through_seq &gt; <span class="number">0 </span>&amp;&amp; commit.length &gt; <span class="number">0 </span>=&gt; <span class="prelude-val">Ok</span>(()),
+<a href=#404 id=404 data-nosnippet>404</a>            <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner change"</span>)),
+<a href=#405 id=405 data-nosnippet>405</a>        }
+<a href=#406 id=406 data-nosnippet>406</a>    }
+<a href=#407 id=407 data-nosnippet>407</a>
+<a href=#408 id=408 data-nosnippet>408</a>    <span class="kw">fn </span>validate_intent(<span class="kw-2">&amp;</span><span class="self">self</span>, intent: <span class="kw-2">&amp;</span>Intent) -&gt; io::Result&lt;()&gt; {
+<a href=#409 id=409 data-nosnippet>409</a>        <span class="self">self</span>.validate_change(<span class="kw-2">&amp;</span>intent.commit)<span class="question-mark">?</span>;
+<a href=#410 id=410 data-nosnippet>410</a>        <span class="kw">if </span>intent.before &lt; <span class="self">self</span>.length {
+<a href=#411 id=411 data-nosnippet>411</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
+<a href=#412 id=412 data-nosnippet>412</a>                <span class="string">"artifact owner intent would overwrite a committed prefix"</span>,
+<a href=#413 id=413 data-nosnippet>413</a>            ));
+<a href=#414 id=414 data-nosnippet>414</a>        }
+<a href=#415 id=415 data-nosnippet>415</a>        <span class="kw">match </span>(<span class="kw-2">&amp;</span>intent.commit.change, <span class="kw-2">&amp;</span>intent.record) {
+<a href=#416 id=416 data-nosnippet>416</a>            (Change::Add { .. }, <span class="prelude-val">Some</span>(record))
+<a href=#417 id=417 data-nosnippet>417</a>                <span class="kw">if </span>record.ends_with(<span class="string">'\n'</span>)
+<a href=#418 id=418 data-nosnippet>418</a>                    &amp;&amp; intent.before.checked_add(record.len() <span class="kw">as </span>u64)
+<a href=#419 id=419 data-nosnippet>419</a>                        == <span class="prelude-val">Some</span>(intent.commit.length) =&gt;
+<a href=#420 id=420 data-nosnippet>420</a>            {
+<a href=#421 id=421 data-nosnippet>421</a>                <span class="prelude-val">Ok</span>(())
 <a href=#422 id=422 data-nosnippet>422</a>            }
-<a href=#423 id=423 data-nosnippet>423</a>            file.seek(SeekFrom::Start(<span class="self">self</span>.before))<span class="question-mark">?</span>;
-<a href=#424 id=424 data-nosnippet>424</a>            file.write_all(record.as_bytes())<span class="question-mark">?</span>;
-<a href=#425 id=425 data-nosnippet>425</a>        } <span class="kw">else </span>{
-<a href=#426 id=426 data-nosnippet>426</a>            <span class="kw">if </span>length != <span class="self">self</span>.before &amp;&amp; length != after {
-<a href=#427 id=427 data-nosnippet>427</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
-<a href=#428 id=428 data-nosnippet>428</a>                    <span class="string">"event log length is incompatible with owner cut intent"</span>,
-<a href=#429 id=429 data-nosnippet>429</a>                ));
-<a href=#430 id=430 data-nosnippet>430</a>            }
-<a href=#431 id=431 data-nosnippet>431</a>            file.set_len(after)<span class="question-mark">?</span>;
-<a href=#432 id=432 data-nosnippet>432</a>        }
-<a href=#433 id=433 data-nosnippet>433</a>        file.sync_all()
-<a href=#434 id=434 data-nosnippet>434</a>    }
-<a href=#435 id=435 data-nosnippet>435</a>}
-<a href=#436 id=436 data-nosnippet>436</a>
-<a href=#437 id=437 data-nosnippet>437</a><span class="kw">fn </span>regular_file(path: <span class="kw-2">&amp;</span>Path) -&gt; io::Result&lt;fs::Metadata&gt; {
-<a href=#438 id=438 data-nosnippet>438</a>    <span class="kw">let </span>meta = fs::symlink_metadata(path)<span class="question-mark">?</span>;
-<a href=#439 id=439 data-nosnippet>439</a>    <span class="kw">if </span>!meta.is_file() {
-<a href=#440 id=440 data-nosnippet>440</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="macro">format!</span>(
-<a href=#441 id=441 data-nosnippet>441</a>            <span class="string">"{} is not a regular artifact ownership file"</span>,
-<a href=#442 id=442 data-nosnippet>442</a>            path.display()
-<a href=#443 id=443 data-nosnippet>443</a>        )));
-<a href=#444 id=444 data-nosnippet>444</a>    }
-<a href=#445 id=445 data-nosnippet>445</a>    <span class="prelude-val">Ok</span>(meta)
-<a href=#446 id=446 data-nosnippet>446</a>}
-<a href=#447 id=447 data-nosnippet>447</a>
-<a href=#448 id=448 data-nosnippet>448</a><span class="kw">fn </span>invalid(error: <span class="kw">impl </span>std::fmt::Display) -&gt; io::Error {
-<a href=#449 id=449 data-nosnippet>449</a>    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
-<a href=#450 id=450 data-nosnippet>450</a>}
-<a href=#451 id=451 data-nosnippet>451</a>
-<a href=#452 id=452 data-nosnippet>452</a><span class="kw">fn </span>index_error(log: <span class="kw-2">&amp;</span>Path, source: io::Error) -&gt; EventLogError {
-<a href=#453 id=453 data-nosnippet>453</a>    EventLogError::Io {
-<a href=#454 id=454 data-nosnippet>454</a>        path: log.with_file_name(INDEX),
-<a href=#455 id=455 data-nosnippet>455</a>        source,
-<a href=#456 id=456 data-nosnippet>456</a>    }
-<a href=#457 id=457 data-nosnippet>457</a>}
-<a href=#458 id=458 data-nosnippet>458</a>
-<a href=#459 id=459 data-nosnippet>459</a><span class="kw">fn </span>valid_owner(seq: u64, digests: <span class="kw-2">&amp;</span>Digests) -&gt; bool {
-<a href=#460 id=460 data-nosnippet>460</a>    seq &gt; <span class="number">0 </span>&amp;&amp; !digests.is_empty() &amp;&amp; digests.iter().all(|digest| blobs::is_digest(digest))
-<a href=#461 id=461 data-nosnippet>461</a>}
-<a href=#462 id=462 data-nosnippet>462</a>
-<a href=#463 id=463 data-nosnippet>463</a><span class="kw">fn </span>atomic_write(log: <span class="kw-2">&amp;</span>Path, name: <span class="kw-2">&amp;</span>str, frame: <span class="kw-2">&amp;</span>Frame) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#464 id=464 data-nosnippet>464</a>    <span class="kw">let </span>directory = log.parent().unwrap_or_else(|| Path::new(<span class="string">"."</span>));
-<a href=#465 id=465 data-nosnippet>465</a>    <span class="kw">let </span>destination = directory.join(name);
-<a href=#466 id=466 data-nosnippet>466</a>    <span class="kw">let </span>stage = directory.join(<span class="macro">format!</span>(<span class="string">"{name}.{}.tmp"</span>, SessionId::new_v7()));
-<a href=#467 id=467 data-nosnippet>467</a>    <span class="kw">let </span><span class="kw-2">mut </span>bytes = serde_json::to_vec(frame).map_err(|error| index_error(log, error.into()))<span class="question-mark">?</span>;
-<a href=#468 id=468 data-nosnippet>468</a>    bytes.push(<span class="string">b'\n'</span>);
-<a href=#469 id=469 data-nosnippet>469</a>    <span class="kw">let </span>result = (|| {
-<a href=#470 id=470 data-nosnippet>470</a>        <span class="kw">let </span><span class="kw-2">mut </span>options = OpenOptions::new();
-<a href=#471 id=471 data-nosnippet>471</a>        options.write(<span class="bool-val">true</span>).create_new(<span class="bool-val">true</span>);
-<a href=#472 id=472 data-nosnippet>472</a>        <span class="attr">#[cfg(unix)]
-<a href=#473 id=473 data-nosnippet>473</a>        </span>{
-<a href=#474 id=474 data-nosnippet>474</a>            <span class="kw">use </span>std::os::unix::fs::OpenOptionsExt <span class="kw">as _</span>;
-<a href=#475 id=475 data-nosnippet>475</a>            options.mode(<span class="number">0o600</span>);
-<a href=#476 id=476 data-nosnippet>476</a>        }
-<a href=#477 id=477 data-nosnippet>477</a>        <span class="kw">let </span><span class="kw-2">mut </span>file = options.open(<span class="kw-2">&amp;</span>stage)<span class="question-mark">?</span>;
-<a href=#478 id=478 data-nosnippet>478</a>        file.write_all(<span class="kw-2">&amp;</span>bytes)<span class="question-mark">?</span>;
-<a href=#479 id=479 data-nosnippet>479</a>        file.sync_all()<span class="question-mark">?</span>;
-<a href=#480 id=480 data-nosnippet>480</a>        drop(file);
-<a href=#481 id=481 data-nosnippet>481</a>        <span class="attr">#[cfg(unix)]
-<a href=#482 id=482 data-nosnippet>482</a>        </span>fs::rename(<span class="kw-2">&amp;</span>stage, <span class="kw-2">&amp;</span>destination)<span class="question-mark">?</span>;
-<a href=#483 id=483 data-nosnippet>483</a>        <span class="attr">#[cfg(windows)]
-<a href=#484 id=484 data-nosnippet>484</a>        </span><span class="kw">crate</span>::session::replace_windows_path_with_retry(<span class="kw-2">&amp;</span>stage, <span class="kw-2">&amp;</span>destination)<span class="question-mark">?</span>;
-<a href=#485 id=485 data-nosnippet>485</a>        <span class="prelude-val">Ok</span>::&lt;<span class="kw">_</span>, io::Error&gt;(())
-<a href=#486 id=486 data-nosnippet>486</a>    })();
-<a href=#487 id=487 data-nosnippet>487</a>    <span class="kw">if let </span><span class="prelude-val">Err</span>(source) = result {
-<a href=#488 id=488 data-nosnippet>488</a>        <span class="kw">let _ </span>= fs::remove_file(<span class="kw-2">&amp;</span>stage);
-<a href=#489 id=489 data-nosnippet>489</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(index_error(log, source));
-<a href=#490 id=490 data-nosnippet>490</a>    }
-<a href=#491 id=491 data-nosnippet>491</a>    fsync_directory(directory)
-<a href=#492 id=492 data-nosnippet>492</a>}
-<a href=#493 id=493 data-nosnippet>493</a>
-<a href=#494 id=494 data-nosnippet>494</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>initialize(log: <span class="kw-2">&amp;</span>Path, length: u64, owners: Snapshot) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#495 id=495 data-nosnippet>495</a>    <span class="kw">let </span>initial = Initial {
-<a href=#496 id=496 data-nosnippet>496</a>        version: FORMAT,
-<a href=#497 id=497 data-nosnippet>497</a>        generation: SessionId::new_v7(),
-<a href=#498 id=498 data-nosnippet>498</a>        length,
-<a href=#499 id=499 data-nosnippet>499</a>        owners,
-<a href=#500 id=500 data-nosnippet>500</a>    };
-<a href=#501 id=501 data-nosnippet>501</a>    atomic_write(
-<a href=#502 id=502 data-nosnippet>502</a>        log,
-<a href=#503 id=503 data-nosnippet>503</a>        INDEX,
-<a href=#504 id=504 data-nosnippet>504</a>        <span class="kw-2">&amp;</span>Frame::encode(<span class="kw-2">&amp;</span>initial).map_err(|source| index_error(log, source))<span class="question-mark">?</span>,
-<a href=#505 id=505 data-nosnippet>505</a>    )
-<a href=#506 id=506 data-nosnippet>506</a>}
-<a href=#507 id=507 data-nosnippet>507</a>
-<a href=#508 id=508 data-nosnippet>508</a><span class="doccomment">/// Installs a new journal generation for a rewritten log. The caller holds
-<a href=#509 id=509 data-nosnippet>509</a>/// the tree lock and a durable tree conversion intent; it performs recovery
-<a href=#510 id=510 data-nosnippet>510</a>/// on an already sealed tree before entering that conversion. The intent
-<a href=#511 id=511 data-nosnippet>511</a>/// still beside the old journal is its last commit's redo record, which
-<a href=#512 id=512 data-nosnippet>512</a>/// cannot validate against the new generation. If interrupted between
-<a href=#513 id=513 data-nosnippet>513</a>/// removing it and replacing the journal, tree conversion repeats this step
-<a href=#514 id=514 data-nosnippet>514</a>/// without opening the old journal.
-<a href=#515 id=515 data-nosnippet>515</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>rebuild_after_history_conversion(
-<a href=#516 id=516 data-nosnippet>516</a>    log: <span class="kw-2">&amp;</span>Path,
-<a href=#517 id=517 data-nosnippet>517</a>    length: u64,
-<a href=#518 id=518 data-nosnippet>518</a>    owners: Snapshot,
-<a href=#519 id=519 data-nosnippet>519</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#520 id=520 data-nosnippet>520</a>    <span class="kw">match </span>fs::remove_file(log.with_file_name(INTENT)) {
-<a href=#521 id=521 data-nosnippet>521</a>        <span class="prelude-val">Ok</span>(()) =&gt; {}
-<a href=#522 id=522 data-nosnippet>522</a>        <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {}
-<a href=#523 id=523 data-nosnippet>523</a>        <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(index_error(log, error)),
-<a href=#524 id=524 data-nosnippet>524</a>    }
-<a href=#525 id=525 data-nosnippet>525</a>    <span class="comment">// Persist retirement before installing the incompatible generation. A
-<a href=#526 id=526 data-nosnippet>526</a>    // retry after a crash may already see the removal but still need to sync it.
-<a href=#527 id=527 data-nosnippet>527</a>    </span>fsync_directory(log.parent().unwrap_or_else(|| Path::new(<span class="string">"."</span>)))<span class="question-mark">?</span>;
-<a href=#528 id=528 data-nosnippet>528</a>    initialize(log, length, owners)
-<a href=#529 id=529 data-nosnippet>529</a>}
-<a href=#530 id=530 data-nosnippet>530</a>
-<a href=#531 id=531 data-nosnippet>531</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>path(log: <span class="kw-2">&amp;</span>Path) -&gt; PathBuf {
-<a href=#532 id=532 data-nosnippet>532</a>    log.with_file_name(INDEX)
-<a href=#533 id=533 data-nosnippet>533</a>}
-<a href=#534 id=534 data-nosnippet>534</a>
-<a href=#535 id=535 data-nosnippet>535</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>recover_existing(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#536 id=536 data-nosnippet>536</a>    Journal::open(log)<span class="question-mark">?
-<a href=#537 id=537 data-nosnippet>537</a>        </span>.map(|<span class="kw">_</span>| ())
-<a href=#538 id=538 data-nosnippet>538</a>        .ok_or_else(|| index_error(log, invalid(<span class="string">"missing artifact owner journal"</span>)))
-<a href=#539 id=539 data-nosnippet>539</a>}
-<a href=#540 id=540 data-nosnippet>540</a>
-<a href=#541 id=541 data-nosnippet>541</a><span class="doccomment">/// Strict read-only accounting for the janitor. Never repairs a journal, even
-<a href=#542 id=542 data-nosnippet>542</a>/// when it can tell that only an uncompleted operation stands in the way.
-<a href=#543 id=543 data-nosnippet>543</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>committed_digests(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeSet&lt;String&gt;, EventLogError&gt; {
-<a href=#544 id=544 data-nosnippet>544</a>    Journal::load(log, <span class="bool-val">false</span>)
-<a href=#545 id=545 data-nosnippet>545</a>        .map_err(|source| index_error(log, source))<span class="question-mark">?
-<a href=#546 id=546 data-nosnippet>546</a>        </span>.map(Journal::digests)
-<a href=#547 id=547 data-nosnippet>547</a>        .ok_or_else(|| index_error(log, invalid(<span class="string">"missing artifact owner journal"</span>)))
-<a href=#548 id=548 data-nosnippet>548</a>}
-<a href=#549 id=549 data-nosnippet>549</a>
-<a href=#550 id=550 data-nosnippet>550</a><span class="doccomment">/// Recovery on an owned open, before taking a cached log fingerprint. Logs
-<a href=#551 id=551 data-nosnippet>551</a>/// without a pending file cannot require replay.
-<a href=#552 id=552 data-nosnippet>552</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>recover_if_pending(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
-<a href=#553 id=553 data-nosnippet>553</a>    <span class="kw">if </span>log
-<a href=#554 id=554 data-nosnippet>554</a>        .with_file_name(INTENT)
-<a href=#555 id=555 data-nosnippet>555</a>        .try_exists()
-<a href=#556 id=556 data-nosnippet>556</a>        .map_err(|source| index_error(log, source))<span class="question-mark">?
-<a href=#557 id=557 data-nosnippet>557</a>    </span>{
-<a href=#558 id=558 data-nosnippet>558</a>        recover_existing(log)<span class="question-mark">?</span>;
-<a href=#559 id=559 data-nosnippet>559</a>    }
-<a href=#560 id=560 data-nosnippet>560</a>    <span class="prelude-val">Ok</span>(())
-<a href=#561 id=561 data-nosnippet>561</a>}
-<a href=#562 id=562 data-nosnippet>562</a>
-<a href=#563 id=563 data-nosnippet>563</a><span class="attr">#[cfg(test)]
-<a href=#564 id=564 data-nosnippet>564</a></span><span class="kw">mod </span>tests {
-<a href=#565 id=565 data-nosnippet>565</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#423 id=423 data-nosnippet>423</a>            (Change::Cut { .. }, <span class="prelude-val">None</span>) <span class="kw">if </span>intent.commit.length &lt; intent.before =&gt; <span class="prelude-val">Ok</span>(()),
+<a href=#424 id=424 data-nosnippet>424</a>            <span class="kw">_ </span>=&gt; <span class="prelude-val">Err</span>(invalid(<span class="string">"invalid artifact owner intent"</span>)),
+<a href=#425 id=425 data-nosnippet>425</a>        }
+<a href=#426 id=426 data-nosnippet>426</a>    }
+<a href=#427 id=427 data-nosnippet>427</a>
+<a href=#428 id=428 data-nosnippet>428</a>    <span class="kw">fn </span>apply(<span class="kw-2">&amp;mut </span><span class="self">self</span>, commit: Commit, hash: String) -&gt; io::Result&lt;()&gt; {
+<a href=#429 id=429 data-nosnippet>429</a>        <span class="self">self</span>.validate_change(<span class="kw-2">&amp;</span>commit)<span class="question-mark">?</span>;
+<a href=#430 id=430 data-nosnippet>430</a>        <span class="kw">match </span>commit.change {
+<a href=#431 id=431 data-nosnippet>431</a>            Change::Add { seq, digests } =&gt; {
+<a href=#432 id=432 data-nosnippet>432</a>                <span class="self">self</span>.owners.insert(
+<a href=#433 id=433 data-nosnippet>433</a>                    seq,
+<a href=#434 id=434 data-nosnippet>434</a>                    Owner {
+<a href=#435 id=435 data-nosnippet>435</a>                        _introduced: commit.id,
+<a href=#436 id=436 data-nosnippet>436</a>                        digests,
+<a href=#437 id=437 data-nosnippet>437</a>                    },
+<a href=#438 id=438 data-nosnippet>438</a>                );
+<a href=#439 id=439 data-nosnippet>439</a>            }
+<a href=#440 id=440 data-nosnippet>440</a>            Change::Cut { through_seq } =&gt; {
+<a href=#441 id=441 data-nosnippet>441</a>                <span class="self">self</span>.synced_values.clear();
+<a href=#442 id=442 data-nosnippet>442</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(first) = through_seq.checked_add(<span class="number">1</span>) {
+<a href=#443 id=443 data-nosnippet>443</a>                    drop(<span class="self">self</span>.owners.split_off(<span class="kw-2">&amp;</span>first));
+<a href=#444 id=444 data-nosnippet>444</a>                }
+<a href=#445 id=445 data-nosnippet>445</a>            }
+<a href=#446 id=446 data-nosnippet>446</a>        }
+<a href=#447 id=447 data-nosnippet>447</a>        <span class="self">self</span>.last = commit.id;
+<a href=#448 id=448 data-nosnippet>448</a>        <span class="self">self</span>.head = hash;
+<a href=#449 id=449 data-nosnippet>449</a>        <span class="self">self</span>.length = commit.length;
+<a href=#450 id=450 data-nosnippet>450</a>        <span class="prelude-val">Ok</span>(())
+<a href=#451 id=451 data-nosnippet>451</a>    }
+<a href=#452 id=452 data-nosnippet>452</a>}
+<a href=#453 id=453 data-nosnippet>453</a>
+<a href=#454 id=454 data-nosnippet>454</a><span class="kw">fn </span>initial_owners(generation: SessionId, owners: Snapshot) -&gt; BTreeMap&lt;u64, Owner&gt; {
+<a href=#455 id=455 data-nosnippet>455</a>    owners
+<a href=#456 id=456 data-nosnippet>456</a>        .into_iter()
+<a href=#457 id=457 data-nosnippet>457</a>        .map(|(seq, digests)| {
+<a href=#458 id=458 data-nosnippet>458</a>            (
+<a href=#459 id=459 data-nosnippet>459</a>                seq,
+<a href=#460 id=460 data-nosnippet>460</a>                Owner {
+<a href=#461 id=461 data-nosnippet>461</a>                    _introduced: generation,
+<a href=#462 id=462 data-nosnippet>462</a>                    digests,
+<a href=#463 id=463 data-nosnippet>463</a>                },
+<a href=#464 id=464 data-nosnippet>464</a>            )
+<a href=#465 id=465 data-nosnippet>465</a>        })
+<a href=#466 id=466 data-nosnippet>466</a>        .collect()
+<a href=#467 id=467 data-nosnippet>467</a>}
+<a href=#468 id=468 data-nosnippet>468</a>
+<a href=#469 id=469 data-nosnippet>469</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>Pending(Commit);
+<a href=#470 id=470 data-nosnippet>470</a>
+<a href=#471 id=471 data-nosnippet>471</a><span class="kw">impl </span>Intent {
+<a href=#472 id=472 data-nosnippet>472</a>    <span class="kw">fn </span>redo(<span class="kw-2">&amp;</span><span class="self">self</span>, log: <span class="kw-2">&amp;</span>Path) -&gt; io::Result&lt;()&gt; {
+<a href=#473 id=473 data-nosnippet>473</a>        <span class="kw">let </span>length = regular_file(log)<span class="question-mark">?</span>.len();
+<a href=#474 id=474 data-nosnippet>474</a>        <span class="kw">let </span><span class="kw-2">mut </span>file = OpenOptions::new().write(<span class="bool-val">true</span>).open(log)<span class="question-mark">?</span>;
+<a href=#475 id=475 data-nosnippet>475</a>        <span class="kw">let </span>after = <span class="self">self</span>.commit.length;
+<a href=#476 id=476 data-nosnippet>476</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(record) = <span class="kw-2">&amp;</span><span class="self">self</span>.record {
+<a href=#477 id=477 data-nosnippet>477</a>            <span class="kw">if </span>!(<span class="self">self</span>.before..=after).contains(<span class="kw-2">&amp;</span>length) {
+<a href=#478 id=478 data-nosnippet>478</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
+<a href=#479 id=479 data-nosnippet>479</a>                    <span class="string">"event log length is incompatible with owner append intent"</span>,
+<a href=#480 id=480 data-nosnippet>480</a>                ));
+<a href=#481 id=481 data-nosnippet>481</a>            }
+<a href=#482 id=482 data-nosnippet>482</a>            file.seek(SeekFrom::Start(<span class="self">self</span>.before))<span class="question-mark">?</span>;
+<a href=#483 id=483 data-nosnippet>483</a>            file.write_all(record.as_bytes())<span class="question-mark">?</span>;
+<a href=#484 id=484 data-nosnippet>484</a>        } <span class="kw">else </span>{
+<a href=#485 id=485 data-nosnippet>485</a>            <span class="kw">if </span>length != <span class="self">self</span>.before &amp;&amp; length != after {
+<a href=#486 id=486 data-nosnippet>486</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(
+<a href=#487 id=487 data-nosnippet>487</a>                    <span class="string">"event log length is incompatible with owner cut intent"</span>,
+<a href=#488 id=488 data-nosnippet>488</a>                ));
+<a href=#489 id=489 data-nosnippet>489</a>            }
+<a href=#490 id=490 data-nosnippet>490</a>            file.set_len(after)<span class="question-mark">?</span>;
+<a href=#491 id=491 data-nosnippet>491</a>        }
+<a href=#492 id=492 data-nosnippet>492</a>        file.sync_all()
+<a href=#493 id=493 data-nosnippet>493</a>    }
+<a href=#494 id=494 data-nosnippet>494</a>}
+<a href=#495 id=495 data-nosnippet>495</a>
+<a href=#496 id=496 data-nosnippet>496</a><span class="kw">fn </span>regular_file(path: <span class="kw-2">&amp;</span>Path) -&gt; io::Result&lt;fs::Metadata&gt; {
+<a href=#497 id=497 data-nosnippet>497</a>    <span class="kw">let </span>meta = fs::symlink_metadata(path)<span class="question-mark">?</span>;
+<a href=#498 id=498 data-nosnippet>498</a>    <span class="kw">if </span>!meta.is_file() {
+<a href=#499 id=499 data-nosnippet>499</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(invalid(<span class="macro">format!</span>(
+<a href=#500 id=500 data-nosnippet>500</a>            <span class="string">"{} is not a regular artifact ownership file"</span>,
+<a href=#501 id=501 data-nosnippet>501</a>            path.display()
+<a href=#502 id=502 data-nosnippet>502</a>        )));
+<a href=#503 id=503 data-nosnippet>503</a>    }
+<a href=#504 id=504 data-nosnippet>504</a>    <span class="prelude-val">Ok</span>(meta)
+<a href=#505 id=505 data-nosnippet>505</a>}
+<a href=#506 id=506 data-nosnippet>506</a>
+<a href=#507 id=507 data-nosnippet>507</a><span class="kw">fn </span>invalid(error: <span class="kw">impl </span>std::fmt::Display) -&gt; io::Error {
+<a href=#508 id=508 data-nosnippet>508</a>    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+<a href=#509 id=509 data-nosnippet>509</a>}
+<a href=#510 id=510 data-nosnippet>510</a>
+<a href=#511 id=511 data-nosnippet>511</a><span class="kw">fn </span>index_error(log: <span class="kw-2">&amp;</span>Path, source: io::Error) -&gt; EventLogError {
+<a href=#512 id=512 data-nosnippet>512</a>    EventLogError::Io {
+<a href=#513 id=513 data-nosnippet>513</a>        path: log.with_file_name(INDEX),
+<a href=#514 id=514 data-nosnippet>514</a>        source,
+<a href=#515 id=515 data-nosnippet>515</a>    }
+<a href=#516 id=516 data-nosnippet>516</a>}
+<a href=#517 id=517 data-nosnippet>517</a>
+<a href=#518 id=518 data-nosnippet>518</a><span class="kw">fn </span>valid_owner(seq: u64, digests: <span class="kw-2">&amp;</span>Digests) -&gt; bool {
+<a href=#519 id=519 data-nosnippet>519</a>    seq &gt; <span class="number">0 </span>&amp;&amp; !digests.is_empty() &amp;&amp; digests.iter().all(|digest| blobs::is_digest(digest))
+<a href=#520 id=520 data-nosnippet>520</a>}
+<a href=#521 id=521 data-nosnippet>521</a>
+<a href=#522 id=522 data-nosnippet>522</a><span class="kw">fn </span>atomic_write(log: <span class="kw-2">&amp;</span>Path, name: <span class="kw-2">&amp;</span>str, frame: <span class="kw-2">&amp;</span>Frame) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#523 id=523 data-nosnippet>523</a>    <span class="kw">let </span>directory = log.parent().unwrap_or_else(|| Path::new(<span class="string">"."</span>));
+<a href=#524 id=524 data-nosnippet>524</a>    <span class="kw">let </span>destination = directory.join(name);
+<a href=#525 id=525 data-nosnippet>525</a>    <span class="kw">let </span>stage = directory.join(<span class="macro">format!</span>(<span class="string">"{name}.{}.tmp"</span>, SessionId::new_v7()));
+<a href=#526 id=526 data-nosnippet>526</a>    <span class="kw">let </span><span class="kw-2">mut </span>bytes = serde_json::to_vec(frame).map_err(|error| index_error(log, error.into()))<span class="question-mark">?</span>;
+<a href=#527 id=527 data-nosnippet>527</a>    bytes.push(<span class="string">b'\n'</span>);
+<a href=#528 id=528 data-nosnippet>528</a>    <span class="kw">let </span>result = (|| {
+<a href=#529 id=529 data-nosnippet>529</a>        <span class="kw">let </span><span class="kw-2">mut </span>options = OpenOptions::new();
+<a href=#530 id=530 data-nosnippet>530</a>        options.write(<span class="bool-val">true</span>).create_new(<span class="bool-val">true</span>);
+<a href=#531 id=531 data-nosnippet>531</a>        <span class="attr">#[cfg(unix)]
+<a href=#532 id=532 data-nosnippet>532</a>        </span>{
+<a href=#533 id=533 data-nosnippet>533</a>            <span class="kw">use </span>std::os::unix::fs::OpenOptionsExt <span class="kw">as _</span>;
+<a href=#534 id=534 data-nosnippet>534</a>            options.mode(<span class="number">0o600</span>);
+<a href=#535 id=535 data-nosnippet>535</a>        }
+<a href=#536 id=536 data-nosnippet>536</a>        <span class="kw">let </span><span class="kw-2">mut </span>file = options.open(<span class="kw-2">&amp;</span>stage)<span class="question-mark">?</span>;
+<a href=#537 id=537 data-nosnippet>537</a>        file.write_all(<span class="kw-2">&amp;</span>bytes)<span class="question-mark">?</span>;
+<a href=#538 id=538 data-nosnippet>538</a>        file.sync_all()<span class="question-mark">?</span>;
+<a href=#539 id=539 data-nosnippet>539</a>        drop(file);
+<a href=#540 id=540 data-nosnippet>540</a>        <span class="attr">#[cfg(unix)]
+<a href=#541 id=541 data-nosnippet>541</a>        </span>fs::rename(<span class="kw-2">&amp;</span>stage, <span class="kw-2">&amp;</span>destination)<span class="question-mark">?</span>;
+<a href=#542 id=542 data-nosnippet>542</a>        <span class="attr">#[cfg(windows)]
+<a href=#543 id=543 data-nosnippet>543</a>        </span><span class="kw">crate</span>::session::replace_windows_path_with_retry(<span class="kw-2">&amp;</span>stage, <span class="kw-2">&amp;</span>destination)<span class="question-mark">?</span>;
+<a href=#544 id=544 data-nosnippet>544</a>        <span class="prelude-val">Ok</span>::&lt;<span class="kw">_</span>, io::Error&gt;(())
+<a href=#545 id=545 data-nosnippet>545</a>    })();
+<a href=#546 id=546 data-nosnippet>546</a>    <span class="kw">if let </span><span class="prelude-val">Err</span>(source) = result {
+<a href=#547 id=547 data-nosnippet>547</a>        <span class="kw">let _ </span>= fs::remove_file(<span class="kw-2">&amp;</span>stage);
+<a href=#548 id=548 data-nosnippet>548</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(index_error(log, source));
+<a href=#549 id=549 data-nosnippet>549</a>    }
+<a href=#550 id=550 data-nosnippet>550</a>    fsync_directory(directory)
+<a href=#551 id=551 data-nosnippet>551</a>}
+<a href=#552 id=552 data-nosnippet>552</a>
+<a href=#553 id=553 data-nosnippet>553</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>initialize(log: <span class="kw-2">&amp;</span>Path, length: u64, owners: Snapshot) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#554 id=554 data-nosnippet>554</a>    <span class="kw">let </span>initial = Initial {
+<a href=#555 id=555 data-nosnippet>555</a>        version: FORMAT,
+<a href=#556 id=556 data-nosnippet>556</a>        generation: SessionId::new_v7(),
+<a href=#557 id=557 data-nosnippet>557</a>        length,
+<a href=#558 id=558 data-nosnippet>558</a>        owners,
+<a href=#559 id=559 data-nosnippet>559</a>    };
+<a href=#560 id=560 data-nosnippet>560</a>    atomic_write(
+<a href=#561 id=561 data-nosnippet>561</a>        log,
+<a href=#562 id=562 data-nosnippet>562</a>        INDEX,
+<a href=#563 id=563 data-nosnippet>563</a>        <span class="kw-2">&amp;</span>Frame::encode(<span class="kw-2">&amp;</span>initial).map_err(|source| index_error(log, source))<span class="question-mark">?</span>,
+<a href=#564 id=564 data-nosnippet>564</a>    )
+<a href=#565 id=565 data-nosnippet>565</a>}
 <a href=#566 id=566 data-nosnippet>566</a>
-<a href=#567 id=567 data-nosnippet>567</a>    <span class="kw">const </span>PREFIX: <span class="kw-2">&amp;</span>[u8] = <span class="string">b"this deliberately is not a parseable event record\n"</span>;
-<a href=#568 id=568 data-nosnippet>568</a>    <span class="kw">const </span>RECORD: <span class="kw-2">&amp;</span>[u8] = <span class="string">b"{\"seq\":2}\n"</span>;
-<a href=#569 id=569 data-nosnippet>569</a>
-<a href=#570 id=570 data-nosnippet>570</a>    <span class="kw">fn </span>contents(log: <span class="kw-2">&amp;</span>Path) -&gt; Journal {
-<a href=#571 id=571 data-nosnippet>571</a>        Journal::open(log)
-<a href=#572 id=572 data-nosnippet>572</a>            .expect(<span class="string">"owner recovery"</span>)
-<a href=#573 id=573 data-nosnippet>573</a>            .expect(<span class="string">"indexed log"</span>)
-<a href=#574 id=574 data-nosnippet>574</a>    }
-<a href=#575 id=575 data-nosnippet>575</a>
-<a href=#576 id=576 data-nosnippet>576</a>    <span class="attr">#[test]
-<a href=#577 id=577 data-nosnippet>577</a>    </span><span class="kw">fn </span>append_intent_repairs_a_partial_record_and_torn_commit() {
-<a href=#578 id=578 data-nosnippet>578</a>        <span class="kw">for </span>boundary <span class="kw">in </span>[<span class="string">"intent only"</span>, <span class="string">"partial event"</span>, <span class="string">"full event"</span>, <span class="string">"torn commit"</span>] {
-<a href=#579 id=579 data-nosnippet>579</a>            <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
-<a href=#580 id=580 data-nosnippet>580</a>            <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
-<a href=#581 id=581 data-nosnippet>581</a>            fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#582 id=582 data-nosnippet>582</a>            initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
-<a href=#583 id=583 data-nosnippet>583</a>            <span class="kw">let </span>wanted = Digests::from([blobs::digest(<span class="string">b"kept"</span>)]);
-<a href=#584 id=584 data-nosnippet>584</a>            <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
-<a href=#585 id=585 data-nosnippet>585</a>            <span class="kw">let </span>pending = index
-<a href=#586 id=586 data-nosnippet>586</a>                .append(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, <span class="number">2</span>, wanted.clone(), RECORD)
-<a href=#587 id=587 data-nosnippet>587</a>                .unwrap();
-<a href=#588 id=588 data-nosnippet>588</a>            <span class="kw">let </span>id = pending.<span class="number">0</span>.id;
-<a href=#589 id=589 data-nosnippet>589</a>            <span class="kw">let </span>bytes = <span class="kw">match </span>boundary {
-<a href=#590 id=590 data-nosnippet>590</a>                <span class="string">"intent only" </span>=&gt; <span class="kw-2">&amp;</span>[][..],
-<a href=#591 id=591 data-nosnippet>591</a>                <span class="string">"partial event" </span>=&gt; <span class="kw-2">&amp;</span>RECORD[..<span class="number">4</span>],
-<a href=#592 id=592 data-nosnippet>592</a>                <span class="kw">_ </span>=&gt; RECORD,
-<a href=#593 id=593 data-nosnippet>593</a>            };
-<a href=#594 id=594 data-nosnippet>594</a>            fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, bytes].concat()).unwrap();
-<a href=#595 id=595 data-nosnippet>595</a>            <span class="kw">if </span>boundary == <span class="string">"torn commit" </span>{
-<a href=#596 id=596 data-nosnippet>596</a>                <span class="kw">let </span><span class="kw-2">mut </span>index = OpenOptions::new().append(<span class="bool-val">true</span>).open(path(<span class="kw-2">&amp;</span>log)).unwrap();
-<a href=#597 id=597 data-nosnippet>597</a>                index.write_all(<span class="string">br#"{"data":"#</span>).unwrap();
-<a href=#598 id=598 data-nosnippet>598</a>                index.sync_all().unwrap();
-<a href=#599 id=599 data-nosnippet>599</a>            }
-<a href=#600 id=600 data-nosnippet>600</a>            <span class="macro">assert!</span>(
-<a href=#601 id=601 data-nosnippet>601</a>                committed_digests(<span class="kw-2">&amp;</span>log).is_err(),
-<a href=#602 id=602 data-nosnippet>602</a>                <span class="string">"uncommitted state is not a deletion proof"
-<a href=#603 id=603 data-nosnippet>603</a>            </span>);
-<a href=#604 id=604 data-nosnippet>604</a>            <span class="kw">let </span>repaired = contents(<span class="kw-2">&amp;</span>log);
-<a href=#605 id=605 data-nosnippet>605</a>            <span class="macro">assert_eq!</span>(repaired.owners.len(), <span class="number">1</span>);
-<a href=#606 id=606 data-nosnippet>606</a>            <span class="macro">assert_eq!</span>(repaired.owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, id);
-<a href=#607 id=607 data-nosnippet>607</a>            <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>log).unwrap(), [PREFIX, RECORD].concat());
-<a href=#608 id=608 data-nosnippet>608</a>            <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
-<a href=#609 id=609 data-nosnippet>609</a>            <span class="kw">let </span>len = fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len();
-<a href=#610 id=610 data-nosnippet>610</a>            <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, id);
-<a href=#611 id=611 data-nosnippet>611</a>            <span class="macro">assert_eq!</span>(fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len(), len);
-<a href=#612 id=612 data-nosnippet>612</a>        }
-<a href=#613 id=613 data-nosnippet>613</a>    }
-<a href=#614 id=614 data-nosnippet>614</a>
-<a href=#615 id=615 data-nosnippet>615</a>    <span class="attr">#[test]
-<a href=#616 id=616 data-nosnippet>616</a>    </span><span class="kw">fn </span>rebuilding_the_owner_journal_for_history_conversion_retires_the_old_intent() {
-<a href=#617 id=617 data-nosnippet>617</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
-<a href=#618 id=618 data-nosnippet>618</a>        <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
-<a href=#619 id=619 data-nosnippet>619</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#620 id=620 data-nosnippet>620</a>        initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
-<a href=#621 id=621 data-nosnippet>621</a>        <span class="kw">let </span>wanted = Digests::from([blobs::digest(<span class="string">b"kept"</span>)]);
-<a href=#622 id=622 data-nosnippet>622</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
-<a href=#623 id=623 data-nosnippet>623</a>        <span class="kw">let </span>pending = index
-<a href=#624 id=624 data-nosnippet>624</a>            .append(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, <span class="number">2</span>, wanted.clone(), RECORD)
-<a href=#625 id=625 data-nosnippet>625</a>            .unwrap();
-<a href=#626 id=626 data-nosnippet>626</a>        fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, RECORD].concat()).unwrap();
-<a href=#627 id=627 data-nosnippet>627</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
-<a href=#628 id=628 data-nosnippet>628</a>        <span class="macro">assert!</span>(log.with_file_name(INTENT).exists());
-<a href=#629 id=629 data-nosnippet>629</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
-<a href=#630 id=630 data-nosnippet>630</a>
-<a href=#631 id=631 data-nosnippet>631</a>        <span class="kw">let </span>converted = [PREFIX, <span class="string">b"{\"seq\":2,\"converted\":true}\n"</span>].concat();
-<a href=#632 id=632 data-nosnippet>632</a>        fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>converted).unwrap();
-<a href=#633 id=633 data-nosnippet>633</a>        rebuild_after_history_conversion(
-<a href=#634 id=634 data-nosnippet>634</a>            <span class="kw-2">&amp;</span>log,
-<a href=#635 id=635 data-nosnippet>635</a>            converted.len() <span class="kw">as </span>u64,
-<a href=#636 id=636 data-nosnippet>636</a>            Snapshot::from([(<span class="number">2</span>, wanted.clone())]),
-<a href=#637 id=637 data-nosnippet>637</a>        )
-<a href=#638 id=638 data-nosnippet>638</a>        .unwrap();
-<a href=#639 id=639 data-nosnippet>639</a>        <span class="macro">assert!</span>(!log.with_file_name(INTENT).exists());
-<a href=#640 id=640 data-nosnippet>640</a>        <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).covered_length(), converted.len() <span class="kw">as </span>u64);
-<a href=#641 id=641 data-nosnippet>641</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
-<a href=#642 id=642 data-nosnippet>642</a>    }
-<a href=#643 id=643 data-nosnippet>643</a>
-<a href=#644 id=644 data-nosnippet>644</a>    <span class="attr">#[test]
-<a href=#645 id=645 data-nosnippet>645</a>    </span><span class="kw">fn </span>cut_intent_drops_only_its_range_and_reuses_sequence_safely() {
-<a href=#646 id=646 data-nosnippet>646</a>        <span class="kw">for </span>already_cut <span class="kw">in </span>[<span class="bool-val">false</span>, <span class="bool-val">true</span>] {
-<a href=#647 id=647 data-nosnippet>647</a>            <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
-<a href=#648 id=648 data-nosnippet>648</a>            <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
-<a href=#649 id=649 data-nosnippet>649</a>            <span class="kw">let </span>before = [PREFIX, RECORD].concat();
-<a href=#650 id=650 data-nosnippet>650</a>            fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>before).unwrap();
-<a href=#651 id=651 data-nosnippet>651</a>            <span class="kw">let </span>shared = blobs::digest(<span class="string">b"shared"</span>);
-<a href=#652 id=652 data-nosnippet>652</a>            <span class="kw">let </span>removed = blobs::digest(<span class="string">b"only the old event owns this"</span>);
-<a href=#653 id=653 data-nosnippet>653</a>            initialize(
-<a href=#654 id=654 data-nosnippet>654</a>                <span class="kw-2">&amp;</span>log,
-<a href=#655 id=655 data-nosnippet>655</a>                before.len() <span class="kw">as </span>u64,
-<a href=#656 id=656 data-nosnippet>656</a>                Snapshot::from([
-<a href=#657 id=657 data-nosnippet>657</a>                    (<span class="number">1</span>, Digests::from([shared.clone()])),
-<a href=#658 id=658 data-nosnippet>658</a>                    (<span class="number">2</span>, Digests::from([shared.clone(), removed.clone()])),
-<a href=#659 id=659 data-nosnippet>659</a>                ]),
-<a href=#660 id=660 data-nosnippet>660</a>            )
-<a href=#661 id=661 data-nosnippet>661</a>            .unwrap();
-<a href=#662 id=662 data-nosnippet>662</a>            <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
-<a href=#663 id=663 data-nosnippet>663</a>            <span class="kw">let </span>old_identity = index.owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced;
-<a href=#664 id=664 data-nosnippet>664</a>            <span class="kw">let _ </span>= index.cut(<span class="kw-2">&amp;</span>log, <span class="number">1</span>, PREFIX.len() <span class="kw">as </span>u64).unwrap();
-<a href=#665 id=665 data-nosnippet>665</a>            <span class="kw">if </span>already_cut {
-<a href=#666 id=666 data-nosnippet>666</a>                fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#667 id=667 data-nosnippet>667</a>            }
-<a href=#668 id=668 data-nosnippet>668</a>            <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>log).is_err());
-<a href=#669 id=669 data-nosnippet>669</a>            <span class="kw">let </span><span class="kw-2">mut </span>repaired = contents(<span class="kw-2">&amp;</span>log);
-<a href=#670 id=670 data-nosnippet>670</a>            <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>log).unwrap(), PREFIX);
-<a href=#671 id=671 data-nosnippet>671</a>            <span class="macro">assert_eq!</span>(
-<a href=#672 id=672 data-nosnippet>672</a>                committed_digests(<span class="kw-2">&amp;</span>log).unwrap(),
-<a href=#673 id=673 data-nosnippet>673</a>                Digests::from([shared.clone()])
-<a href=#674 id=674 data-nosnippet>674</a>            );
-<a href=#675 id=675 data-nosnippet>675</a>            <span class="kw">let </span>new_grant = blobs::digest(<span class="string">b"new grant"</span>);
-<a href=#676 id=676 data-nosnippet>676</a>            <span class="kw">let </span>pending = repaired
-<a href=#677 id=677 data-nosnippet>677</a>                .append(
-<a href=#678 id=678 data-nosnippet>678</a>                    <span class="kw-2">&amp;</span>log,
-<a href=#679 id=679 data-nosnippet>679</a>                    PREFIX.len() <span class="kw">as </span>u64,
-<a href=#680 id=680 data-nosnippet>680</a>                    <span class="number">2</span>,
-<a href=#681 id=681 data-nosnippet>681</a>                    Digests::from([new_grant.clone()]),
-<a href=#682 id=682 data-nosnippet>682</a>                    RECORD,
-<a href=#683 id=683 data-nosnippet>683</a>                )
-<a href=#684 id=684 data-nosnippet>684</a>                .unwrap();
-<a href=#685 id=685 data-nosnippet>685</a>            fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>before).unwrap();
-<a href=#686 id=686 data-nosnippet>686</a>            repaired.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
-<a href=#687 id=687 data-nosnippet>687</a>            <span class="macro">assert_ne!</span>(contents(<span class="kw-2">&amp;</span>log).owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, old_identity);
-<a href=#688 id=688 data-nosnippet>688</a>            <span class="macro">assert_eq!</span>(
-<a href=#689 id=689 data-nosnippet>689</a>                committed_digests(<span class="kw-2">&amp;</span>log).unwrap(),
-<a href=#690 id=690 data-nosnippet>690</a>                Digests::from([shared, new_grant])
-<a href=#691 id=691 data-nosnippet>691</a>            );
-<a href=#692 id=692 data-nosnippet>692</a>        }
-<a href=#693 id=693 data-nosnippet>693</a>    }
-<a href=#694 id=694 data-nosnippet>694</a>
-<a href=#695 id=695 data-nosnippet>695</a>    <span class="attr">#[test]
-<a href=#696 id=696 data-nosnippet>696</a>    </span><span class="kw">fn </span>a_cut_invalidates_the_local_externalized_value_sync_proof() {
-<a href=#697 id=697 data-nosnippet>697</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
-<a href=#698 id=698 data-nosnippet>698</a>        <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
-<a href=#699 id=699 data-nosnippet>699</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#700 id=700 data-nosnippet>700</a>        initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
-<a href=#701 id=701 data-nosnippet>701</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
-<a href=#702 id=702 data-nosnippet>702</a>        <span class="kw">let </span>bytes = <span class="string">b"blob bytes"</span>.to_vec();
-<a href=#703 id=703 data-nosnippet>703</a>        <span class="kw">let </span>digest = blobs::digest(<span class="kw-2">&amp;</span>bytes);
-<a href=#704 id=704 data-nosnippet>704</a>        <span class="kw">let </span>pending = index
-<a href=#705 id=705 data-nosnippet>705</a>            .append(
-<a href=#706 id=706 data-nosnippet>706</a>                <span class="kw-2">&amp;</span>log,
-<a href=#707 id=707 data-nosnippet>707</a>                PREFIX.len() <span class="kw">as </span>u64,
-<a href=#708 id=708 data-nosnippet>708</a>                <span class="number">2</span>,
-<a href=#709 id=709 data-nosnippet>709</a>                Digests::from([digest.clone()]),
-<a href=#710 id=710 data-nosnippet>710</a>                RECORD,
-<a href=#711 id=711 data-nosnippet>711</a>            )
-<a href=#712 id=712 data-nosnippet>712</a>            .unwrap();
-<a href=#713 id=713 data-nosnippet>713</a>        fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, RECORD].concat()).unwrap();
-<a href=#714 id=714 data-nosnippet>714</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
-<a href=#715 id=715 data-nosnippet>715</a>        index.remember_synced_values(blobs::Blobs::from([(digest.clone(), bytes)]));
-<a href=#716 id=716 data-nosnippet>716</a>        <span class="macro">assert!</span>(index.previously_synced_value(<span class="kw-2">&amp;</span>digest));
-<a href=#717 id=717 data-nosnippet>717</a>        <span class="macro">assert!</span>(!contents(<span class="kw-2">&amp;</span>log).previously_synced_value(<span class="kw-2">&amp;</span>digest));
-<a href=#718 id=718 data-nosnippet>718</a>        <span class="kw">let </span>pending = index.cut(<span class="kw-2">&amp;</span>log, <span class="number">1</span>, PREFIX.len() <span class="kw">as </span>u64).unwrap();
-<a href=#719 id=719 data-nosnippet>719</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#720 id=720 data-nosnippet>720</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
-<a href=#721 id=721 data-nosnippet>721</a>        <span class="macro">assert!</span>(!index.previously_synced_value(<span class="kw-2">&amp;</span>digest));
-<a href=#722 id=722 data-nosnippet>722</a>    }
-<a href=#723 id=723 data-nosnippet>723</a>
-<a href=#724 id=724 data-nosnippet>724</a>    <span class="attr">#[test]
-<a href=#725 id=725 data-nosnippet>725</a>    </span><span class="kw">fn </span>damaged_owner_records_fail_closed_locally() {
-<a href=#726 id=726 data-nosnippet>726</a>        <span class="kw">let </span>temporary = tempfile::tempdir().unwrap();
-<a href=#727 id=727 data-nosnippet>727</a>        <span class="kw">let </span><span class="kw-2">mut </span>logs = Vec::new();
-<a href=#728 id=728 data-nosnippet>728</a>        <span class="kw">for </span>name <span class="kw">in </span>[<span class="string">"healthy"</span>, <span class="string">"damaged"</span>] {
-<a href=#729 id=729 data-nosnippet>729</a>            <span class="kw">let </span>dir = temporary.path().join(name);
-<a href=#730 id=730 data-nosnippet>730</a>            fs::create_dir(<span class="kw-2">&amp;</span>dir).unwrap();
-<a href=#731 id=731 data-nosnippet>731</a>            <span class="kw">let </span>log = dir.join(<span class="string">"events.jsonl"</span>);
-<a href=#732 id=732 data-nosnippet>732</a>            fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
-<a href=#733 id=733 data-nosnippet>733</a>            initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
-<a href=#734 id=734 data-nosnippet>734</a>            logs.push(log);
-<a href=#735 id=735 data-nosnippet>735</a>        }
-<a href=#736 id=736 data-nosnippet>736</a>        <span class="kw">let </span>journal = path(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]);
-<a href=#737 id=737 data-nosnippet>737</a>        <span class="kw">let </span><span class="kw-2">mut </span>bytes = fs::read(<span class="kw-2">&amp;</span>journal).unwrap();
-<a href=#738 id=738 data-nosnippet>738</a>        <span class="kw">let </span>byte = bytes
-<a href=#739 id=739 data-nosnippet>739</a>            .iter_mut()
-<a href=#740 id=740 data-nosnippet>740</a>            .rev()
-<a href=#741 id=741 data-nosnippet>741</a>            .find(|byte| byte.is_ascii_hexdigit())
-<a href=#742 id=742 data-nosnippet>742</a>            .unwrap();
-<a href=#743 id=743 data-nosnippet>743</a>        <span class="kw-2">*</span>byte = <span class="kw">if </span><span class="kw-2">*</span>byte == <span class="string">b'a' </span>{ <span class="string">b'b' </span>} <span class="kw">else </span>{ <span class="string">b'a' </span>};
-<a href=#744 id=744 data-nosnippet>744</a>        fs::write(<span class="kw-2">&amp;</span>journal, bytes).unwrap();
-<a href=#745 id=745 data-nosnippet>745</a>        <span class="macro">assert!</span>(recover_existing(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).is_err());
-<a href=#746 id=746 data-nosnippet>746</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).is_err());
-<a href=#747 id=747 data-nosnippet>747</a>        <span class="macro">assert!</span>(recover_existing(<span class="kw-2">&amp;</span>logs[<span class="number">0</span>]).is_ok());
-<a href=#748 id=748 data-nosnippet>748</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>logs[<span class="number">0</span>]).unwrap().is_empty());
-<a href=#749 id=749 data-nosnippet>749</a>        <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).unwrap(), PREFIX);
-<a href=#750 id=750 data-nosnippet>750</a>    }
-<a href=#751 id=751 data-nosnippet>751</a>}
+<a href=#567 id=567 data-nosnippet>567</a><span class="doccomment">/// Installs a new journal generation for a rewritten log. The caller holds
+<a href=#568 id=568 data-nosnippet>568</a>/// the tree lock and a durable tree conversion intent; it performs recovery
+<a href=#569 id=569 data-nosnippet>569</a>/// on an already sealed tree before entering that conversion. The intent
+<a href=#570 id=570 data-nosnippet>570</a>/// still beside the old journal is its last commit's redo record, which
+<a href=#571 id=571 data-nosnippet>571</a>/// cannot validate against the new generation. If interrupted between
+<a href=#572 id=572 data-nosnippet>572</a>/// removing it and replacing the journal, tree conversion repeats this step
+<a href=#573 id=573 data-nosnippet>573</a>/// without opening the old journal.
+<a href=#574 id=574 data-nosnippet>574</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>rebuild_after_history_conversion(
+<a href=#575 id=575 data-nosnippet>575</a>    log: <span class="kw-2">&amp;</span>Path,
+<a href=#576 id=576 data-nosnippet>576</a>    length: u64,
+<a href=#577 id=577 data-nosnippet>577</a>    owners: Snapshot,
+<a href=#578 id=578 data-nosnippet>578</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#579 id=579 data-nosnippet>579</a>    <span class="kw">match </span>fs::remove_file(log.with_file_name(INTENT)) {
+<a href=#580 id=580 data-nosnippet>580</a>        <span class="prelude-val">Ok</span>(()) =&gt; {}
+<a href=#581 id=581 data-nosnippet>581</a>        <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {}
+<a href=#582 id=582 data-nosnippet>582</a>        <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(index_error(log, error)),
+<a href=#583 id=583 data-nosnippet>583</a>    }
+<a href=#584 id=584 data-nosnippet>584</a>    <span class="comment">// Persist retirement before installing the incompatible generation. A
+<a href=#585 id=585 data-nosnippet>585</a>    // retry after a crash may already see the removal but still need to sync it.
+<a href=#586 id=586 data-nosnippet>586</a>    </span>fsync_directory(log.parent().unwrap_or_else(|| Path::new(<span class="string">"."</span>)))<span class="question-mark">?</span>;
+<a href=#587 id=587 data-nosnippet>587</a>    initialize(log, length, owners)
+<a href=#588 id=588 data-nosnippet>588</a>}
+<a href=#589 id=589 data-nosnippet>589</a>
+<a href=#590 id=590 data-nosnippet>590</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>path(log: <span class="kw-2">&amp;</span>Path) -&gt; PathBuf {
+<a href=#591 id=591 data-nosnippet>591</a>    log.with_file_name(INDEX)
+<a href=#592 id=592 data-nosnippet>592</a>}
+<a href=#593 id=593 data-nosnippet>593</a>
+<a href=#594 id=594 data-nosnippet>594</a><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>recover_existing(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#595 id=595 data-nosnippet>595</a>    Journal::open(log)<span class="question-mark">?
+<a href=#596 id=596 data-nosnippet>596</a>        </span>.map(|<span class="kw">_</span>| ())
+<a href=#597 id=597 data-nosnippet>597</a>        .ok_or_else(|| index_error(log, invalid(<span class="string">"missing artifact owner journal"</span>)))
+<a href=#598 id=598 data-nosnippet>598</a>}
+<a href=#599 id=599 data-nosnippet>599</a>
+<a href=#600 id=600 data-nosnippet>600</a><span class="doccomment">/// Strict read-only accounting for the janitor. Never repairs a journal, even
+<a href=#601 id=601 data-nosnippet>601</a>/// when it can tell that only an uncompleted operation stands in the way.
+<a href=#602 id=602 data-nosnippet>602</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>committed_digests(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;BTreeSet&lt;String&gt;, EventLogError&gt; {
+<a href=#603 id=603 data-nosnippet>603</a>    Journal::load(log, <span class="bool-val">false</span>)
+<a href=#604 id=604 data-nosnippet>604</a>        .map_err(|source| index_error(log, source))<span class="question-mark">?
+<a href=#605 id=605 data-nosnippet>605</a>        </span>.map(Journal::digests)
+<a href=#606 id=606 data-nosnippet>606</a>        .ok_or_else(|| index_error(log, invalid(<span class="string">"missing artifact owner journal"</span>)))
+<a href=#607 id=607 data-nosnippet>607</a>}
+<a href=#608 id=608 data-nosnippet>608</a>
+<a href=#609 id=609 data-nosnippet>609</a><span class="doccomment">/// Recovery on an owned open, before taking a cached log fingerprint. Logs
+<a href=#610 id=610 data-nosnippet>610</a>/// without a pending file cannot require replay.
+<a href=#611 id=611 data-nosnippet>611</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>recover_if_pending(log: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;(), EventLogError&gt; {
+<a href=#612 id=612 data-nosnippet>612</a>    <span class="kw">if </span>log
+<a href=#613 id=613 data-nosnippet>613</a>        .with_file_name(INTENT)
+<a href=#614 id=614 data-nosnippet>614</a>        .try_exists()
+<a href=#615 id=615 data-nosnippet>615</a>        .map_err(|source| index_error(log, source))<span class="question-mark">?
+<a href=#616 id=616 data-nosnippet>616</a>    </span>{
+<a href=#617 id=617 data-nosnippet>617</a>        recover_existing(log)<span class="question-mark">?</span>;
+<a href=#618 id=618 data-nosnippet>618</a>    }
+<a href=#619 id=619 data-nosnippet>619</a>    <span class="prelude-val">Ok</span>(())
+<a href=#620 id=620 data-nosnippet>620</a>}
+<a href=#621 id=621 data-nosnippet>621</a>
+<a href=#622 id=622 data-nosnippet>622</a><span class="attr">#[cfg(test)]
+<a href=#623 id=623 data-nosnippet>623</a></span><span class="kw">mod </span>tests {
+<a href=#624 id=624 data-nosnippet>624</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#625 id=625 data-nosnippet>625</a>
+<a href=#626 id=626 data-nosnippet>626</a>    <span class="kw">const </span>PREFIX: <span class="kw-2">&amp;</span>[u8] = <span class="string">b"this deliberately is not a parseable event record\n"</span>;
+<a href=#627 id=627 data-nosnippet>627</a>    <span class="kw">const </span>RECORD: <span class="kw-2">&amp;</span>[u8] = <span class="string">b"{\"seq\":2}\n"</span>;
+<a href=#628 id=628 data-nosnippet>628</a>
+<a href=#629 id=629 data-nosnippet>629</a>    <span class="kw">fn </span>contents(log: <span class="kw-2">&amp;</span>Path) -&gt; Journal {
+<a href=#630 id=630 data-nosnippet>630</a>        Journal::open(log)
+<a href=#631 id=631 data-nosnippet>631</a>            .expect(<span class="string">"owner recovery"</span>)
+<a href=#632 id=632 data-nosnippet>632</a>            .expect(<span class="string">"indexed log"</span>)
+<a href=#633 id=633 data-nosnippet>633</a>    }
+<a href=#634 id=634 data-nosnippet>634</a>
+<a href=#635 id=635 data-nosnippet>635</a>    <span class="attr">#[test]
+<a href=#636 id=636 data-nosnippet>636</a>    </span><span class="kw">fn </span>append_intent_repairs_a_partial_record_and_torn_commit() {
+<a href=#637 id=637 data-nosnippet>637</a>        <span class="kw">for </span>boundary <span class="kw">in </span>[<span class="string">"intent only"</span>, <span class="string">"partial event"</span>, <span class="string">"full event"</span>, <span class="string">"torn commit"</span>] {
+<a href=#638 id=638 data-nosnippet>638</a>            <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#639 id=639 data-nosnippet>639</a>            <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
+<a href=#640 id=640 data-nosnippet>640</a>            fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#641 id=641 data-nosnippet>641</a>            initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
+<a href=#642 id=642 data-nosnippet>642</a>            <span class="kw">let </span>wanted = Digests::from([blobs::digest(<span class="string">b"kept"</span>)]);
+<a href=#643 id=643 data-nosnippet>643</a>            <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
+<a href=#644 id=644 data-nosnippet>644</a>            <span class="kw">let </span>pending = index
+<a href=#645 id=645 data-nosnippet>645</a>                .append(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, <span class="number">2</span>, wanted.clone(), RECORD)
+<a href=#646 id=646 data-nosnippet>646</a>                .unwrap();
+<a href=#647 id=647 data-nosnippet>647</a>            <span class="kw">let </span>id = pending.<span class="number">0</span>.id;
+<a href=#648 id=648 data-nosnippet>648</a>            <span class="kw">let </span>bytes = <span class="kw">match </span>boundary {
+<a href=#649 id=649 data-nosnippet>649</a>                <span class="string">"intent only" </span>=&gt; <span class="kw-2">&amp;</span>[][..],
+<a href=#650 id=650 data-nosnippet>650</a>                <span class="string">"partial event" </span>=&gt; <span class="kw-2">&amp;</span>RECORD[..<span class="number">4</span>],
+<a href=#651 id=651 data-nosnippet>651</a>                <span class="kw">_ </span>=&gt; RECORD,
+<a href=#652 id=652 data-nosnippet>652</a>            };
+<a href=#653 id=653 data-nosnippet>653</a>            fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, bytes].concat()).unwrap();
+<a href=#654 id=654 data-nosnippet>654</a>            <span class="kw">if </span>boundary == <span class="string">"torn commit" </span>{
+<a href=#655 id=655 data-nosnippet>655</a>                <span class="kw">let </span><span class="kw-2">mut </span>index = OpenOptions::new().append(<span class="bool-val">true</span>).open(path(<span class="kw-2">&amp;</span>log)).unwrap();
+<a href=#656 id=656 data-nosnippet>656</a>                index.write_all(<span class="string">br#"{"data":"#</span>).unwrap();
+<a href=#657 id=657 data-nosnippet>657</a>                index.sync_all().unwrap();
+<a href=#658 id=658 data-nosnippet>658</a>            }
+<a href=#659 id=659 data-nosnippet>659</a>            <span class="macro">assert!</span>(
+<a href=#660 id=660 data-nosnippet>660</a>                committed_digests(<span class="kw-2">&amp;</span>log).is_err(),
+<a href=#661 id=661 data-nosnippet>661</a>                <span class="string">"uncommitted state is not a deletion proof"
+<a href=#662 id=662 data-nosnippet>662</a>            </span>);
+<a href=#663 id=663 data-nosnippet>663</a>            <span class="kw">let </span>repaired = contents(<span class="kw-2">&amp;</span>log);
+<a href=#664 id=664 data-nosnippet>664</a>            <span class="macro">assert_eq!</span>(repaired.owners.len(), <span class="number">1</span>);
+<a href=#665 id=665 data-nosnippet>665</a>            <span class="macro">assert_eq!</span>(repaired.owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, id);
+<a href=#666 id=666 data-nosnippet>666</a>            <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>log).unwrap(), [PREFIX, RECORD].concat());
+<a href=#667 id=667 data-nosnippet>667</a>            <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
+<a href=#668 id=668 data-nosnippet>668</a>            <span class="kw">let </span>len = fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len();
+<a href=#669 id=669 data-nosnippet>669</a>            <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, id);
+<a href=#670 id=670 data-nosnippet>670</a>            <span class="macro">assert_eq!</span>(fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len(), len);
+<a href=#671 id=671 data-nosnippet>671</a>        }
+<a href=#672 id=672 data-nosnippet>672</a>    }
+<a href=#673 id=673 data-nosnippet>673</a>
+<a href=#674 id=674 data-nosnippet>674</a>    <span class="attr">#[test]
+<a href=#675 id=675 data-nosnippet>675</a>    </span><span class="kw">fn </span>rebuilding_the_owner_journal_for_history_conversion_retires_the_old_intent() {
+<a href=#676 id=676 data-nosnippet>676</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#677 id=677 data-nosnippet>677</a>        <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
+<a href=#678 id=678 data-nosnippet>678</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#679 id=679 data-nosnippet>679</a>        initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
+<a href=#680 id=680 data-nosnippet>680</a>        <span class="kw">let </span>wanted = Digests::from([blobs::digest(<span class="string">b"kept"</span>)]);
+<a href=#681 id=681 data-nosnippet>681</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
+<a href=#682 id=682 data-nosnippet>682</a>        <span class="kw">let </span>pending = index
+<a href=#683 id=683 data-nosnippet>683</a>            .append(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, <span class="number">2</span>, wanted.clone(), RECORD)
+<a href=#684 id=684 data-nosnippet>684</a>            .unwrap();
+<a href=#685 id=685 data-nosnippet>685</a>        fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, RECORD].concat()).unwrap();
+<a href=#686 id=686 data-nosnippet>686</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
+<a href=#687 id=687 data-nosnippet>687</a>        <span class="macro">assert!</span>(log.with_file_name(INTENT).exists());
+<a href=#688 id=688 data-nosnippet>688</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
+<a href=#689 id=689 data-nosnippet>689</a>
+<a href=#690 id=690 data-nosnippet>690</a>        <span class="kw">let </span>converted = [PREFIX, <span class="string">b"{\"seq\":2,\"converted\":true}\n"</span>].concat();
+<a href=#691 id=691 data-nosnippet>691</a>        fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>converted).unwrap();
+<a href=#692 id=692 data-nosnippet>692</a>        rebuild_after_history_conversion(
+<a href=#693 id=693 data-nosnippet>693</a>            <span class="kw-2">&amp;</span>log,
+<a href=#694 id=694 data-nosnippet>694</a>            converted.len() <span class="kw">as </span>u64,
+<a href=#695 id=695 data-nosnippet>695</a>            Snapshot::from([(<span class="number">2</span>, wanted.clone())]),
+<a href=#696 id=696 data-nosnippet>696</a>        )
+<a href=#697 id=697 data-nosnippet>697</a>        .unwrap();
+<a href=#698 id=698 data-nosnippet>698</a>        <span class="macro">assert!</span>(!log.with_file_name(INTENT).exists());
+<a href=#699 id=699 data-nosnippet>699</a>        <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).covered_length(), converted.len() <span class="kw">as </span>u64);
+<a href=#700 id=700 data-nosnippet>700</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), wanted);
+<a href=#701 id=701 data-nosnippet>701</a>    }
+<a href=#702 id=702 data-nosnippet>702</a>
+<a href=#703 id=703 data-nosnippet>703</a>    <span class="attr">#[test]
+<a href=#704 id=704 data-nosnippet>704</a>    </span><span class="kw">fn </span>cut_intent_drops_only_its_range_and_reuses_sequence_safely() {
+<a href=#705 id=705 data-nosnippet>705</a>        <span class="kw">for </span>already_cut <span class="kw">in </span>[<span class="bool-val">false</span>, <span class="bool-val">true</span>] {
+<a href=#706 id=706 data-nosnippet>706</a>            <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#707 id=707 data-nosnippet>707</a>            <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
+<a href=#708 id=708 data-nosnippet>708</a>            <span class="kw">let </span>before = [PREFIX, RECORD].concat();
+<a href=#709 id=709 data-nosnippet>709</a>            fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>before).unwrap();
+<a href=#710 id=710 data-nosnippet>710</a>            <span class="kw">let </span>shared = blobs::digest(<span class="string">b"shared"</span>);
+<a href=#711 id=711 data-nosnippet>711</a>            <span class="kw">let </span>removed = blobs::digest(<span class="string">b"only the old event owns this"</span>);
+<a href=#712 id=712 data-nosnippet>712</a>            initialize(
+<a href=#713 id=713 data-nosnippet>713</a>                <span class="kw-2">&amp;</span>log,
+<a href=#714 id=714 data-nosnippet>714</a>                before.len() <span class="kw">as </span>u64,
+<a href=#715 id=715 data-nosnippet>715</a>                Snapshot::from([
+<a href=#716 id=716 data-nosnippet>716</a>                    (<span class="number">1</span>, Digests::from([shared.clone()])),
+<a href=#717 id=717 data-nosnippet>717</a>                    (<span class="number">2</span>, Digests::from([shared.clone(), removed.clone()])),
+<a href=#718 id=718 data-nosnippet>718</a>                ]),
+<a href=#719 id=719 data-nosnippet>719</a>            )
+<a href=#720 id=720 data-nosnippet>720</a>            .unwrap();
+<a href=#721 id=721 data-nosnippet>721</a>            <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
+<a href=#722 id=722 data-nosnippet>722</a>            <span class="kw">let </span>old_identity = index.owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced;
+<a href=#723 id=723 data-nosnippet>723</a>            <span class="kw">let _ </span>= index.cut(<span class="kw-2">&amp;</span>log, <span class="number">1</span>, PREFIX.len() <span class="kw">as </span>u64).unwrap();
+<a href=#724 id=724 data-nosnippet>724</a>            <span class="kw">if </span>already_cut {
+<a href=#725 id=725 data-nosnippet>725</a>                fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#726 id=726 data-nosnippet>726</a>            }
+<a href=#727 id=727 data-nosnippet>727</a>            <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>log).is_err());
+<a href=#728 id=728 data-nosnippet>728</a>            <span class="kw">let </span><span class="kw-2">mut </span>repaired = contents(<span class="kw-2">&amp;</span>log);
+<a href=#729 id=729 data-nosnippet>729</a>            <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>log).unwrap(), PREFIX);
+<a href=#730 id=730 data-nosnippet>730</a>            <span class="macro">assert_eq!</span>(
+<a href=#731 id=731 data-nosnippet>731</a>                committed_digests(<span class="kw-2">&amp;</span>log).unwrap(),
+<a href=#732 id=732 data-nosnippet>732</a>                Digests::from([shared.clone()])
+<a href=#733 id=733 data-nosnippet>733</a>            );
+<a href=#734 id=734 data-nosnippet>734</a>            <span class="kw">let </span>new_grant = blobs::digest(<span class="string">b"new grant"</span>);
+<a href=#735 id=735 data-nosnippet>735</a>            <span class="kw">let </span>pending = repaired
+<a href=#736 id=736 data-nosnippet>736</a>                .append(
+<a href=#737 id=737 data-nosnippet>737</a>                    <span class="kw-2">&amp;</span>log,
+<a href=#738 id=738 data-nosnippet>738</a>                    PREFIX.len() <span class="kw">as </span>u64,
+<a href=#739 id=739 data-nosnippet>739</a>                    <span class="number">2</span>,
+<a href=#740 id=740 data-nosnippet>740</a>                    Digests::from([new_grant.clone()]),
+<a href=#741 id=741 data-nosnippet>741</a>                    RECORD,
+<a href=#742 id=742 data-nosnippet>742</a>                )
+<a href=#743 id=743 data-nosnippet>743</a>                .unwrap();
+<a href=#744 id=744 data-nosnippet>744</a>            fs::write(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;</span>before).unwrap();
+<a href=#745 id=745 data-nosnippet>745</a>            repaired.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
+<a href=#746 id=746 data-nosnippet>746</a>            <span class="macro">assert_ne!</span>(contents(<span class="kw-2">&amp;</span>log).owners[<span class="kw-2">&amp;</span><span class="number">2</span>]._introduced, old_identity);
+<a href=#747 id=747 data-nosnippet>747</a>            <span class="macro">assert_eq!</span>(
+<a href=#748 id=748 data-nosnippet>748</a>                committed_digests(<span class="kw-2">&amp;</span>log).unwrap(),
+<a href=#749 id=749 data-nosnippet>749</a>                Digests::from([shared, new_grant])
+<a href=#750 id=750 data-nosnippet>750</a>            );
+<a href=#751 id=751 data-nosnippet>751</a>        }
+<a href=#752 id=752 data-nosnippet>752</a>    }
+<a href=#753 id=753 data-nosnippet>753</a>
+<a href=#754 id=754 data-nosnippet>754</a>    <span class="doccomment">/// A log of ten records of ten bytes, whose journal records at 2 to 9 the
+<a href=#755 id=755 data-nosnippet>755</a>    /// same thousand digests, at 5 one more, and at 9 another; its last commit's
+<a href=#756 id=756 data-nosnippet>756</a>    /// intent is beside it.
+<a href=#757 id=757 data-nosnippet>757</a>    </span><span class="kw">fn </span>repetitive(dir: <span class="kw-2">&amp;</span>Path) -&gt; (PathBuf, Journal, [String; <span class="number">3</span>]) {
+<a href=#758 id=758 data-nosnippet>758</a>        <span class="kw">let </span>log = dir.join(<span class="string">"events.jsonl"</span>);
+<a href=#759 id=759 data-nosnippet>759</a>        fs::write(<span class="kw-2">&amp;</span>log, <span class="string">"record  0\n"</span>).unwrap();
+<a href=#760 id=760 data-nosnippet>760</a>        initialize(<span class="kw-2">&amp;</span>log, <span class="number">10</span>, Snapshot::new()).unwrap();
+<a href=#761 id=761 data-nosnippet>761</a>        <span class="kw">let </span><span class="kw-2">mut </span>journal = contents(<span class="kw-2">&amp;</span>log);
+<a href=#762 id=762 data-nosnippet>762</a>        <span class="kw">let </span>shared = (<span class="number">0</span>..<span class="number">1000</span>)
+<a href=#763 id=763 data-nosnippet>763</a>            .map(|index| blobs::digest(<span class="macro">format!</span>(<span class="string">"shared {index}"</span>).as_bytes()))
+<a href=#764 id=764 data-nosnippet>764</a>            .collect::&lt;Digests&gt;();
+<a href=#765 id=765 data-nosnippet>765</a>        <span class="kw">let </span>[middle, last] = [<span class="string">"middle"</span>, <span class="string">"last"</span>].map(|name| blobs::digest(name.as_bytes()));
+<a href=#766 id=766 data-nosnippet>766</a>        <span class="kw">for </span>seq <span class="kw">in </span><span class="number">2</span>..=<span class="number">9 </span>{
+<a href=#767 id=767 data-nosnippet>767</a>            <span class="kw">let </span><span class="kw-2">mut </span>digests = shared.clone();
+<a href=#768 id=768 data-nosnippet>768</a>            digests.extend((seq == <span class="number">5</span>).then(|| middle.clone()));
+<a href=#769 id=769 data-nosnippet>769</a>            digests.extend((seq == <span class="number">9</span>).then(|| last.clone()));
+<a href=#770 id=770 data-nosnippet>770</a>            append(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;mut </span>journal, seq, digests);
+<a href=#771 id=771 data-nosnippet>771</a>        }
+<a href=#772 id=772 data-nosnippet>772</a>        <span class="kw">let </span>first = shared.first().unwrap().clone();
+<a href=#773 id=773 data-nosnippet>773</a>        (log, journal, [first, middle, last])
+<a href=#774 id=774 data-nosnippet>774</a>    }
+<a href=#775 id=775 data-nosnippet>775</a>
+<a href=#776 id=776 data-nosnippet>776</a>    <span class="kw">fn </span>append(log: <span class="kw-2">&amp;</span>Path, journal: <span class="kw-2">&amp;mut </span>Journal, seq: u64, digests: Digests) {
+<a href=#777 id=777 data-nosnippet>777</a>        <span class="kw">let </span>before = fs::metadata(log).unwrap().len();
+<a href=#778 id=778 data-nosnippet>778</a>        <span class="kw">let </span>record = <span class="macro">format!</span>(<span class="string">"record {seq:2}\n"</span>);
+<a href=#779 id=779 data-nosnippet>779</a>        <span class="kw">let </span>pending = journal
+<a href=#780 id=780 data-nosnippet>780</a>            .append(log, before, seq, digests, record.as_bytes())
+<a href=#781 id=781 data-nosnippet>781</a>            .unwrap();
+<a href=#782 id=782 data-nosnippet>782</a>        <span class="kw">let </span><span class="kw-2">mut </span>file = OpenOptions::new().append(<span class="bool-val">true</span>).open(log).unwrap();
+<a href=#783 id=783 data-nosnippet>783</a>        file.write_all(record.as_bytes()).unwrap();
+<a href=#784 id=784 data-nosnippet>784</a>        journal.commit(log, pending).unwrap();
+<a href=#785 id=785 data-nosnippet>785</a>    }
+<a href=#786 id=786 data-nosnippet>786</a>
+<a href=#787 id=787 data-nosnippet>787</a>    <span class="kw">fn </span>cut(log: <span class="kw-2">&amp;</span>Path, journal: <span class="kw-2">&amp;mut </span>Journal, through: u64) {
+<a href=#788 id=788 data-nosnippet>788</a>        <span class="kw">let </span>after = through * <span class="number">10</span>;
+<a href=#789 id=789 data-nosnippet>789</a>        <span class="kw">let </span>pending = journal.cut(log, through, after).unwrap();
+<a href=#790 id=790 data-nosnippet>790</a>        <span class="kw">let </span>file = OpenOptions::new().write(<span class="bool-val">true</span>).open(log).unwrap();
+<a href=#791 id=791 data-nosnippet>791</a>        file.set_len(after).unwrap();
+<a href=#792 id=792 data-nosnippet>792</a>        journal.commit(log, pending).unwrap();
+<a href=#793 id=793 data-nosnippet>793</a>    }
+<a href=#794 id=794 data-nosnippet>794</a>
+<a href=#795 id=795 data-nosnippet>795</a>    <span class="attr">#[test]
+<a href=#796 id=796 data-nosnippet>796</a>    </span><span class="kw">fn </span>a_compacted_journal_owns_the_same_after_any_cut() {
+<a href=#797 id=797 data-nosnippet>797</a>        <span class="kw">for </span>through <span class="kw">in </span>[<span class="number">1</span>, <span class="number">4</span>, <span class="number">5</span>, <span class="number">8</span>] {
+<a href=#798 id=798 data-nosnippet>798</a>            <span class="comment">// Compacted, reopened or not, against the same journal left alone.
+<a href=#799 id=799 data-nosnippet>799</a>            </span><span class="kw">let </span>[plain, live, reopened] = [<span class="number">0</span>, <span class="number">1</span>, <span class="number">2</span>].map(|kind| {
+<a href=#800 id=800 data-nosnippet>800</a>                <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#801 id=801 data-nosnippet>801</a>                <span class="kw">let </span>(log, <span class="kw-2">mut </span>journal, <span class="kw">_</span>) = repetitive(dir.path());
+<a href=#802 id=802 data-nosnippet>802</a>                <span class="kw">let </span>whole = committed_digests(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#803 id=803 data-nosnippet>803</a>                <span class="kw">let </span>length = fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len();
+<a href=#804 id=804 data-nosnippet>804</a>                <span class="kw">if </span>kind &gt; <span class="number">0 </span>{
+<a href=#805 id=805 data-nosnippet>805</a>                    journal.compact(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#806 id=806 data-nosnippet>806</a>                    <span class="macro">assert!</span>(fs::metadata(path(<span class="kw-2">&amp;</span>log)).unwrap().len() &lt; length / <span class="number">4</span>);
+<a href=#807 id=807 data-nosnippet>807</a>                    <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), whole);
+<a href=#808 id=808 data-nosnippet>808</a>                    <span class="kw">let </span>held = |journal: <span class="kw-2">&amp;</span>Journal| {
+<a href=#809 id=809 data-nosnippet>809</a>                        journal
+<a href=#810 id=810 data-nosnippet>810</a>                            .owners
+<a href=#811 id=811 data-nosnippet>811</a>                            .values()
+<a href=#812 id=812 data-nosnippet>812</a>                            .map(|owner| owner.digests.len())
+<a href=#813 id=813 data-nosnippet>813</a>                            .sum::&lt;usize&gt;()
+<a href=#814 id=814 data-nosnippet>814</a>                    };
+<a href=#815 id=815 data-nosnippet>815</a>                    <span class="macro">assert_eq!</span>(held(<span class="kw-2">&amp;</span>journal), <span class="number">1002</span>, <span class="string">"one mention of each"</span>);
+<a href=#816 id=816 data-nosnippet>816</a>                }
+<a href=#817 id=817 data-nosnippet>817</a>                <span class="kw">if </span>kind == <span class="number">2 </span>{
+<a href=#818 id=818 data-nosnippet>818</a>                    journal = contents(<span class="kw-2">&amp;</span>log);
+<a href=#819 id=819 data-nosnippet>819</a>                }
+<a href=#820 id=820 data-nosnippet>820</a>                cut(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;mut </span>journal, through);
+<a href=#821 id=821 data-nosnippet>821</a>                <span class="kw">let </span>cut_to = committed_digests(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#822 id=822 data-nosnippet>822</a>                <span class="comment">// The sequences the cut freed are used again.
+<a href=#823 id=823 data-nosnippet>823</a>                </span><span class="kw">let </span>again = blobs::digest(<span class="string">b"again"</span>);
+<a href=#824 id=824 data-nosnippet>824</a>                append(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;mut </span>journal, through + <span class="number">1</span>, Digests::from([again]));
+<a href=#825 id=825 data-nosnippet>825</a>                <span class="macro">assert_eq!</span>(
+<a href=#826 id=826 data-nosnippet>826</a>                    contents(<span class="kw-2">&amp;</span>log).digests(),
+<a href=#827 id=827 data-nosnippet>827</a>                    committed_digests(<span class="kw-2">&amp;</span>log).unwrap(),
+<a href=#828 id=828 data-nosnippet>828</a>                    <span class="string">"the journal reopens"
+<a href=#829 id=829 data-nosnippet>829</a>                </span>);
+<a href=#830 id=830 data-nosnippet>830</a>                (cut_to, committed_digests(<span class="kw-2">&amp;</span>log).unwrap())
+<a href=#831 id=831 data-nosnippet>831</a>            });
+<a href=#832 id=832 data-nosnippet>832</a>            <span class="macro">assert_eq!</span>(live, plain, <span class="string">"cut through {through}"</span>);
+<a href=#833 id=833 data-nosnippet>833</a>            <span class="macro">assert_eq!</span>(reopened, plain, <span class="string">"cut through {through}, reopened"</span>);
+<a href=#834 id=834 data-nosnippet>834</a>        }
+<a href=#835 id=835 data-nosnippet>835</a>    }
+<a href=#836 id=836 data-nosnippet>836</a>
+<a href=#837 id=837 data-nosnippet>837</a>    <span class="attr">#[test]
+<a href=#838 id=838 data-nosnippet>838</a>    </span><span class="kw">fn </span>a_crash_around_a_compaction_keeps_every_owner() {
+<a href=#839 id=839 data-nosnippet>839</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#840 id=840 data-nosnippet>840</a>        <span class="kw">let </span>(log, <span class="kw-2">mut </span>journal, [shared, middle, last]) = repetitive(dir.path());
+<a href=#841 id=841 data-nosnippet>841</a>        <span class="kw">let </span>whole = committed_digests(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#842 id=842 data-nosnippet>842</a>        <span class="macro">assert!</span>(
+<a href=#843 id=843 data-nosnippet>843</a>            [<span class="kw-2">&amp;</span>shared, <span class="kw-2">&amp;</span>middle, <span class="kw-2">&amp;</span>last]
+<a href=#844 id=844 data-nosnippet>844</a>                .iter()
+<a href=#845 id=845 data-nosnippet>845</a>                .all(|digest| whole.contains(<span class="kw-2">*</span>digest))
+<a href=#846 id=846 data-nosnippet>846</a>        );
+<a href=#847 id=847 data-nosnippet>847</a>        <span class="kw">let </span>old = fs::read(path(<span class="kw-2">&amp;</span>log)).unwrap();
+<a href=#848 id=848 data-nosnippet>848</a>        journal.compact(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#849 id=849 data-nosnippet>849</a>        <span class="kw">let </span>new = fs::read(path(<span class="kw-2">&amp;</span>log)).unwrap();
+<a href=#850 id=850 data-nosnippet>850</a>
+<a href=#851 id=851 data-nosnippet>851</a>        <span class="comment">// Before the rename: the old journal, and a temporary perhaps torn.
+<a href=#852 id=852 data-nosnippet>852</a>        </span>fs::write(path(<span class="kw-2">&amp;</span>log), <span class="kw-2">&amp;</span>old).unwrap();
+<a href=#853 id=853 data-nosnippet>853</a>        <span class="kw">let </span>stage = log.with_file_name(<span class="macro">format!</span>(<span class="string">"{INDEX}.{}.tmp"</span>, SessionId::new_v7()));
+<a href=#854 id=854 data-nosnippet>854</a>        fs::write(<span class="kw-2">&amp;</span>stage, <span class="kw-2">&amp;</span>new[..new.len() / <span class="number">2</span>]).unwrap();
+<a href=#855 id=855 data-nosnippet>855</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), whole);
+<a href=#856 id=856 data-nosnippet>856</a>        <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).digests(), whole);
+<a href=#857 id=857 data-nosnippet>857</a>
+<a href=#858 id=858 data-nosnippet>858</a>        <span class="comment">// After it: the new one, beside the intent of a commit it folded in.
+<a href=#859 id=859 data-nosnippet>859</a>        </span>fs::write(path(<span class="kw-2">&amp;</span>log), <span class="kw-2">&amp;</span>new).unwrap();
+<a href=#860 id=860 data-nosnippet>860</a>        <span class="macro">assert!</span>(log.with_file_name(INTENT).exists());
+<a href=#861 id=861 data-nosnippet>861</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), whole);
+<a href=#862 id=862 data-nosnippet>862</a>        <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).digests(), whole);
+<a href=#863 id=863 data-nosnippet>863</a>
+<a href=#864 id=864 data-nosnippet>864</a>        <span class="comment">// Then amid the first append after it, which the next open finishes.
+<a href=#865 id=865 data-nosnippet>865</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>journal = contents(<span class="kw-2">&amp;</span>log);
+<a href=#866 id=866 data-nosnippet>866</a>        <span class="kw">let </span>added = blobs::digest(<span class="string">b"added"</span>);
+<a href=#867 id=867 data-nosnippet>867</a>        <span class="kw">let </span>before = fs::metadata(<span class="kw-2">&amp;</span>log).unwrap().len();
+<a href=#868 id=868 data-nosnippet>868</a>        <span class="kw">let </span>pending = journal
+<a href=#869 id=869 data-nosnippet>869</a>            .append(
+<a href=#870 id=870 data-nosnippet>870</a>                <span class="kw-2">&amp;</span>log,
+<a href=#871 id=871 data-nosnippet>871</a>                before,
+<a href=#872 id=872 data-nosnippet>872</a>                <span class="number">10</span>,
+<a href=#873 id=873 data-nosnippet>873</a>                Digests::from([added.clone()]),
+<a href=#874 id=874 data-nosnippet>874</a>                <span class="string">b"record 10\n"</span>,
+<a href=#875 id=875 data-nosnippet>875</a>            )
+<a href=#876 id=876 data-nosnippet>876</a>            .unwrap();
+<a href=#877 id=877 data-nosnippet>877</a>        drop((journal, pending));
+<a href=#878 id=878 data-nosnippet>878</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>log).is_err(), <span class="string">"not a deletion proof"</span>);
+<a href=#879 id=879 data-nosnippet>879</a>        <span class="kw">let </span><span class="kw-2">mut </span>finished = whole.clone();
+<a href=#880 id=880 data-nosnippet>880</a>        finished.insert(added);
+<a href=#881 id=881 data-nosnippet>881</a>        <span class="macro">assert_eq!</span>(contents(<span class="kw-2">&amp;</span>log).digests(), finished);
+<a href=#882 id=882 data-nosnippet>882</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), finished);
+<a href=#883 id=883 data-nosnippet>883</a>
+<a href=#884 id=884 data-nosnippet>884</a>        <span class="comment">// A commit lost after it is still found out.
+<a href=#885 id=885 data-nosnippet>885</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>journal = contents(<span class="kw-2">&amp;</span>log);
+<a href=#886 id=886 data-nosnippet>886</a>        append(<span class="kw-2">&amp;</span>log, <span class="kw-2">&amp;mut </span>journal, <span class="number">11</span>, Digests::from([shared]));
+<a href=#887 id=887 data-nosnippet>887</a>        fs::write(path(<span class="kw-2">&amp;</span>log), <span class="kw-2">&amp;</span>new).unwrap();
+<a href=#888 id=888 data-nosnippet>888</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>log).is_err());
+<a href=#889 id=889 data-nosnippet>889</a>    }
+<a href=#890 id=890 data-nosnippet>890</a>
+<a href=#891 id=891 data-nosnippet>891</a>    <span class="attr">#[test]
+<a href=#892 id=892 data-nosnippet>892</a>    </span><span class="kw">fn </span>a_compaction_that_fails_leaves_the_journal_writable() {
+<a href=#893 id=893 data-nosnippet>893</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#894 id=894 data-nosnippet>894</a>        <span class="kw">let </span>(log, <span class="kw-2">mut </span>journal, <span class="kw">_</span>) = repetitive(dir.path());
+<a href=#895 id=895 data-nosnippet>895</a>        <span class="kw">let </span>whole = committed_digests(<span class="kw-2">&amp;</span>log).unwrap();
+<a href=#896 id=896 data-nosnippet>896</a>        <span class="kw">let </span>small = tempfile::tempdir().unwrap();
+<a href=#897 id=897 data-nosnippet>897</a>        <span class="kw">let </span>other = small.path().join(<span class="string">"events.jsonl"</span>);
+<a href=#898 id=898 data-nosnippet>898</a>        fs::write(<span class="kw-2">&amp;</span>other, PREFIX).unwrap();
+<a href=#899 id=899 data-nosnippet>899</a>        initialize(<span class="kw-2">&amp;</span>other, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
+<a href=#900 id=900 data-nosnippet>900</a>        <span class="kw">let </span>before = fs::read(path(<span class="kw-2">&amp;</span>other)).unwrap();
+<a href=#901 id=901 data-nosnippet>901</a>        contents(<span class="kw-2">&amp;</span>other).compact(<span class="kw-2">&amp;</span>other).unwrap();
+<a href=#902 id=902 data-nosnippet>902</a>        <span class="macro">assert_eq!</span>(fs::read(path(<span class="kw-2">&amp;</span>other)).unwrap(), before, <span class="string">"too short to gain"</span>);
+<a href=#903 id=903 data-nosnippet>903</a>
+<a href=#904 id=904 data-nosnippet>904</a>        <span class="attr">#[cfg(unix)]
+<a href=#905 id=905 data-nosnippet>905</a>        </span>{
+<a href=#906 id=906 data-nosnippet>906</a>            <span class="kw">use </span>std::os::unix::fs::PermissionsExt <span class="kw">as _</span>;
+<a href=#907 id=907 data-nosnippet>907</a>            <span class="kw">let </span>mode = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode));
+<a href=#908 id=908 data-nosnippet>908</a>            mode(<span class="number">0o500</span>).unwrap();
+<a href=#909 id=909 data-nosnippet>909</a>            <span class="kw">let </span>failed = journal.compact(<span class="kw-2">&amp;</span>log);
+<a href=#910 id=910 data-nosnippet>910</a>            mode(<span class="number">0o700</span>).unwrap();
+<a href=#911 id=911 data-nosnippet>911</a>            <span class="kw">if </span>failed.is_ok() {
+<a href=#912 id=912 data-nosnippet>912</a>                <span class="kw">return</span>; <span class="comment">// Root writes anywhere.
+<a href=#913 id=913 data-nosnippet>913</a>            </span>}
+<a href=#914 id=914 data-nosnippet>914</a>        }
+<a href=#915 id=915 data-nosnippet>915</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap(), whole);
+<a href=#916 id=916 data-nosnippet>916</a>        append(
+<a href=#917 id=917 data-nosnippet>917</a>            <span class="kw-2">&amp;</span>log,
+<a href=#918 id=918 data-nosnippet>918</a>            <span class="kw-2">&amp;mut </span>journal,
+<a href=#919 id=919 data-nosnippet>919</a>            <span class="number">10</span>,
+<a href=#920 id=920 data-nosnippet>920</a>            Digests::from([blobs::digest(<span class="string">b"after"</span>)]),
+<a href=#921 id=921 data-nosnippet>921</a>        );
+<a href=#922 id=922 data-nosnippet>922</a>        <span class="macro">assert_eq!</span>(committed_digests(<span class="kw-2">&amp;</span>log).unwrap().len(), whole.len() + <span class="number">1</span>);
+<a href=#923 id=923 data-nosnippet>923</a>    }
+<a href=#924 id=924 data-nosnippet>924</a>
+<a href=#925 id=925 data-nosnippet>925</a>    <span class="attr">#[test]
+<a href=#926 id=926 data-nosnippet>926</a>    </span><span class="kw">fn </span>a_cut_invalidates_the_local_externalized_value_sync_proof() {
+<a href=#927 id=927 data-nosnippet>927</a>        <span class="kw">let </span>dir = tempfile::tempdir().unwrap();
+<a href=#928 id=928 data-nosnippet>928</a>        <span class="kw">let </span>log = dir.path().join(<span class="string">"events.jsonl"</span>);
+<a href=#929 id=929 data-nosnippet>929</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#930 id=930 data-nosnippet>930</a>        initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
+<a href=#931 id=931 data-nosnippet>931</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = contents(<span class="kw-2">&amp;</span>log);
+<a href=#932 id=932 data-nosnippet>932</a>        <span class="kw">let </span>bytes = <span class="string">b"blob bytes"</span>.to_vec();
+<a href=#933 id=933 data-nosnippet>933</a>        <span class="kw">let </span>digest = blobs::digest(<span class="kw-2">&amp;</span>bytes);
+<a href=#934 id=934 data-nosnippet>934</a>        <span class="kw">let </span>pending = index
+<a href=#935 id=935 data-nosnippet>935</a>            .append(
+<a href=#936 id=936 data-nosnippet>936</a>                <span class="kw-2">&amp;</span>log,
+<a href=#937 id=937 data-nosnippet>937</a>                PREFIX.len() <span class="kw">as </span>u64,
+<a href=#938 id=938 data-nosnippet>938</a>                <span class="number">2</span>,
+<a href=#939 id=939 data-nosnippet>939</a>                Digests::from([digest.clone()]),
+<a href=#940 id=940 data-nosnippet>940</a>                RECORD,
+<a href=#941 id=941 data-nosnippet>941</a>            )
+<a href=#942 id=942 data-nosnippet>942</a>            .unwrap();
+<a href=#943 id=943 data-nosnippet>943</a>        fs::write(<span class="kw-2">&amp;</span>log, [PREFIX, RECORD].concat()).unwrap();
+<a href=#944 id=944 data-nosnippet>944</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
+<a href=#945 id=945 data-nosnippet>945</a>        index.remember_synced_values(blobs::Blobs::from([(digest.clone(), bytes)]));
+<a href=#946 id=946 data-nosnippet>946</a>        <span class="macro">assert!</span>(index.previously_synced_value(<span class="kw-2">&amp;</span>digest));
+<a href=#947 id=947 data-nosnippet>947</a>        <span class="macro">assert!</span>(!contents(<span class="kw-2">&amp;</span>log).previously_synced_value(<span class="kw-2">&amp;</span>digest));
+<a href=#948 id=948 data-nosnippet>948</a>        <span class="kw">let </span>pending = index.cut(<span class="kw-2">&amp;</span>log, <span class="number">1</span>, PREFIX.len() <span class="kw">as </span>u64).unwrap();
+<a href=#949 id=949 data-nosnippet>949</a>        fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#950 id=950 data-nosnippet>950</a>        index.commit(<span class="kw-2">&amp;</span>log, pending).unwrap();
+<a href=#951 id=951 data-nosnippet>951</a>        <span class="macro">assert!</span>(!index.previously_synced_value(<span class="kw-2">&amp;</span>digest));
+<a href=#952 id=952 data-nosnippet>952</a>    }
+<a href=#953 id=953 data-nosnippet>953</a>
+<a href=#954 id=954 data-nosnippet>954</a>    <span class="attr">#[test]
+<a href=#955 id=955 data-nosnippet>955</a>    </span><span class="kw">fn </span>damaged_owner_records_fail_closed_locally() {
+<a href=#956 id=956 data-nosnippet>956</a>        <span class="kw">let </span>temporary = tempfile::tempdir().unwrap();
+<a href=#957 id=957 data-nosnippet>957</a>        <span class="kw">let </span><span class="kw-2">mut </span>logs = Vec::new();
+<a href=#958 id=958 data-nosnippet>958</a>        <span class="kw">for </span>name <span class="kw">in </span>[<span class="string">"healthy"</span>, <span class="string">"damaged"</span>] {
+<a href=#959 id=959 data-nosnippet>959</a>            <span class="kw">let </span>dir = temporary.path().join(name);
+<a href=#960 id=960 data-nosnippet>960</a>            fs::create_dir(<span class="kw-2">&amp;</span>dir).unwrap();
+<a href=#961 id=961 data-nosnippet>961</a>            <span class="kw">let </span>log = dir.join(<span class="string">"events.jsonl"</span>);
+<a href=#962 id=962 data-nosnippet>962</a>            fs::write(<span class="kw-2">&amp;</span>log, PREFIX).unwrap();
+<a href=#963 id=963 data-nosnippet>963</a>            initialize(<span class="kw-2">&amp;</span>log, PREFIX.len() <span class="kw">as </span>u64, Snapshot::new()).unwrap();
+<a href=#964 id=964 data-nosnippet>964</a>            logs.push(log);
+<a href=#965 id=965 data-nosnippet>965</a>        }
+<a href=#966 id=966 data-nosnippet>966</a>        <span class="kw">let </span>journal = path(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]);
+<a href=#967 id=967 data-nosnippet>967</a>        <span class="kw">let </span><span class="kw-2">mut </span>bytes = fs::read(<span class="kw-2">&amp;</span>journal).unwrap();
+<a href=#968 id=968 data-nosnippet>968</a>        <span class="kw">let </span>byte = bytes
+<a href=#969 id=969 data-nosnippet>969</a>            .iter_mut()
+<a href=#970 id=970 data-nosnippet>970</a>            .rev()
+<a href=#971 id=971 data-nosnippet>971</a>            .find(|byte| byte.is_ascii_hexdigit())
+<a href=#972 id=972 data-nosnippet>972</a>            .unwrap();
+<a href=#973 id=973 data-nosnippet>973</a>        <span class="kw-2">*</span>byte = <span class="kw">if </span><span class="kw-2">*</span>byte == <span class="string">b'a' </span>{ <span class="string">b'b' </span>} <span class="kw">else </span>{ <span class="string">b'a' </span>};
+<a href=#974 id=974 data-nosnippet>974</a>        fs::write(<span class="kw-2">&amp;</span>journal, bytes).unwrap();
+<a href=#975 id=975 data-nosnippet>975</a>        <span class="macro">assert!</span>(recover_existing(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).is_err());
+<a href=#976 id=976 data-nosnippet>976</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).is_err());
+<a href=#977 id=977 data-nosnippet>977</a>        <span class="macro">assert!</span>(recover_existing(<span class="kw-2">&amp;</span>logs[<span class="number">0</span>]).is_ok());
+<a href=#978 id=978 data-nosnippet>978</a>        <span class="macro">assert!</span>(committed_digests(<span class="kw-2">&amp;</span>logs[<span class="number">0</span>]).unwrap().is_empty());
+<a href=#979 id=979 data-nosnippet>979</a>        <span class="macro">assert_eq!</span>(fs::read(<span class="kw-2">&amp;</span>logs[<span class="number">1</span>]).unwrap(), PREFIX);
+<a href=#980 id=980 data-nosnippet>980</a>    }
+<a href=#981 id=981 data-nosnippet>981</a>}
 </code></pre></div></section></main></body></html>

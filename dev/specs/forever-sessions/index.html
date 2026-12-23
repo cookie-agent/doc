@@ -3309,7 +3309,8 @@ stands outside the compatibility rules.</p>
 <h3 id="42-writing-it">4.2 Writing it<a class="headerlink" href="#42-writing-it" title="Permanent link">&para;</a></h3>
 <p>After a committed turn, when over 1 MiB of log came since the last write, so a long run
 is covered and a turn does not pay for a write, and when a session leaves memory, which the
-store's release counts as. Only the process that owns the log writes it, and only a log with a
+store's release counts as. The process that owns the log writes it, or one that
+read it whole while no process owned it (section 4.5), and only a log with a
 window has one, a native log once a checkpoint moved its window (section 5.6). The session's slot and the log's locks are
 held to copy what it holds; serializing and writing take no lock. A crash loses nothing: the log
 stays the only source of truth. <strong>A log shorter than 1 MiB has none</strong> (<code>STATE_MIN_LOG_BYTES</code>, the user's choice of
@@ -3356,10 +3357,12 @@ why the golden ACP scenario is built to reach every fold (section 7).</p>
   load for viewing is no longer needed for ACP trees.</li>
 <li><strong>Damage in old records is found later</strong> (section 11): an open no longer
   validates records before the offset. A damaged one shows when <code>history()</code> reads it.</li>
-<li><strong>A read-only open</strong> uses the file too, and writes none, unless this process holds the session's
-  tree and the session is not in memory: nothing appends to the file then, so it writes the file a
-  parse of it gave, and a session that is only read does not fold its whole log at every open
-  (2026-12-23). It holds only its window, through
+<li><strong>A read-only open</strong> uses the file too. It writes the file a parse gave when the session is not in
+  memory and no other process holds its tree, as nothing appends to the log then, so a session that
+  is only read, or that nobody has taken over since a restart, does not fold its whole log at every
+  open (2026-12-23). It looks at the tree's lock without keeping it, so a process taking the tree over
+  meanwhile is not turned away; what it writes then is a state of fewer records, or, after a revert,
+  one that does not match and is dropped. It holds only its window, through
   the file or through the fallback, so a pass of it checks at its end that the owner has not cut
   the file under it.</li>
 </ul>
@@ -3646,7 +3649,7 @@ holds them, so they cost twice: in memory, and in writing the file.</p>
 <tr>
 <td>Producer fold</td>
 <td>Message</td>
-<td>Unsettled messages, and the latest 16 that settled; of the rest, an 8-byte digest of each key with its message's ID, kept for as long as the log</td>
+<td>Unsettled messages, and the latest 16 that settled; of the rest, an 8-byte digest of the key with the message's ID: the newest 1,024, and every one of a plugin's or a runtime's and of the restart notices</td>
 </tr>
 <tr>
 <td><code>LineIndex</code>, raw lines</td>
@@ -4877,8 +4880,11 @@ windowed (<code>windowed_after</code>, the window's own rule), and only of a log
 <li><strong>Producer messages:</strong> a message stays while anything can change it: until it is consumed and recorded, or
   discarded, with no claim on it, and its run ended. The latest 16 settled stay, as a cron job reads where
   its message landed once that run ended. After that, only a producer's retry of its key names it, as an
-  exactly-once delivery, and that is kept for as long as the log, as an 8-byte digest of owner and key with
-  the message's ID. A retry of a settled message is answered with its ID without its payload compared.
+  exactly-once delivery, and that is kept as an 8-byte digest of owner and key with the message's ID: the
+  newest 1,024 (since 2026-12-23; before, every one), as the engine's own senders (reports, background
+  results, agent mail, cron, webhooks) retry only until they succeed, or once more after a restart that cut
+  them off. A plugin or a runtime picks its own keys and when to retry them, and each load asks for the
+  restart notice of the latest run, so those owners' keys all stay. A retry of a settled message is answered with its ID without its payload compared.
   Whether a goal's reminder was consumed is kept too. Ended runs go, but for the latest 16 and those a held
   message names: an admission names the run that starts.</li>
 <li><strong>Projection runs:</strong> readers ask of the run they are in, a delegate's child run, or a client's retry.

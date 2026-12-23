@@ -2378,8 +2378,8 @@
 <a href=#2378 id=2378 data-nosnippet>2378</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
 <a href=#2379 id=2379 data-nosnippet>2379</a>        <span class="kw">let </span>log = <span class="self">self</span>.inner.store.log(session)<span class="question-mark">?</span>;
 <a href=#2380 id=2380 data-nosnippet>2380</a>        <span class="kw">let </span><span class="kw-2">mut </span>surviving = HashSet::new();
-<a href=#2381 id=2381 data-nosnippet>2381</a>        <span class="kw">for </span>event <span class="kw">in </span>log.history()<span class="question-mark">? </span>{
-<a href=#2382 id=2382 data-nosnippet>2382</a>            <span class="kw">if let </span>Event::DelegationReserved { reservation, .. } = <span class="kw-2">&amp;</span>event<span class="question-mark">?</span>.payload {
+<a href=#2381 id=2381 data-nosnippet>2381</a>        <span class="kw">for </span>record <span class="kw">in </span>log.state().harvest().delegations() {
+<a href=#2382 id=2382 data-nosnippet>2382</a>            <span class="kw">if let </span>Event::DelegationReserved { reservation, .. } = <span class="kw-2">&amp;</span>record.payload {
 <a href=#2383 id=2383 data-nosnippet>2383</a>                surviving.insert(reservation.invocation_id);
 <a href=#2384 id=2384 data-nosnippet>2384</a>            }
 <a href=#2385 id=2385 data-nosnippet>2385</a>        }
@@ -2435,457 +2435,456 @@
 <a href=#2435 id=2435 data-nosnippet>2435</a>                });
 <a href=#2436 id=2436 data-nosnippet>2436</a>        }
 <a href=#2437 id=2437 data-nosnippet>2437</a>        <span class="self">self</span>.refresh_live_waiting(session);
-<a href=#2438 id=2438 data-nosnippet>2438</a>        <span class="self">self</span>.kill_reverted_background_jobs(session)<span class="question-mark">?</span>;
-<a href=#2439 id=2439 data-nosnippet>2439</a>        <span class="self">self</span>.reconcile_goal_registration(session, <span class="prelude-val">None</span>)
-<a href=#2440 id=2440 data-nosnippet>2440</a>    }
-<a href=#2441 id=2441 data-nosnippet>2441</a>}
-<a href=#2442 id=2442 data-nosnippet>2442</a>
-<a href=#2443 id=2443 data-nosnippet>2443</a><span class="kw">fn </span>validate_requirements(items: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>[GoalItem]&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#2444 id=2444 data-nosnippet>2444</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(items) = items <span class="kw">else </span>{ <span class="kw">return </span><span class="prelude-val">Ok</span>(()) };
-<a href=#2445 id=2445 data-nosnippet>2445</a>    <span class="kw">if </span>items.is_empty() {
-<a href=#2446 id=2446 data-nosnippet>2446</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(
-<a href=#2447 id=2447 data-nosnippet>2447</a>            <span class="string">"Supply a nonempty requirements list or omit requirements."</span>.into(),
-<a href=#2448 id=2448 data-nosnippet>2448</a>        ));
-<a href=#2449 id=2449 data-nosnippet>2449</a>    }
-<a href=#2450 id=2450 data-nosnippet>2450</a>    <span class="kw">if </span>items.iter().any(|item| {
-<a href=#2451 id=2451 data-nosnippet>2451</a>        item.description.trim().is_empty() || item.status == GoalRequirementStatus::Unknown
-<a href=#2452 id=2452 data-nosnippet>2452</a>    }) {
-<a href=#2453 id=2453 data-nosnippet>2453</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(<span class="string">"Every requirement needs a nonblank description and status pending, in_progress or completed."</span>.into()));
-<a href=#2454 id=2454 data-nosnippet>2454</a>    }
-<a href=#2455 id=2455 data-nosnippet>2455</a>    <span class="prelude-val">Ok</span>(())
-<a href=#2456 id=2456 data-nosnippet>2456</a>}
-<a href=#2457 id=2457 data-nosnippet>2457</a>
-<a href=#2458 id=2458 data-nosnippet>2458</a><span class="kw">fn </span>goal_rejection(message: <span class="kw-2">&amp;</span>str, requirements: <span class="kw-2">&amp;</span>[GoalItem]) -&gt; EngineError {
-<a href=#2459 id=2459 data-nosnippet>2459</a>    <span class="kw">let </span>unmet: Vec&lt;<span class="kw">_</span>&gt; = requirements
-<a href=#2460 id=2460 data-nosnippet>2460</a>        .iter()
-<a href=#2461 id=2461 data-nosnippet>2461</a>        .filter(|item| item.status != GoalRequirementStatus::Completed)
-<a href=#2462 id=2462 data-nosnippet>2462</a>        .collect();
-<a href=#2463 id=2463 data-nosnippet>2463</a>    <span class="kw">if </span>unmet.is_empty() {
-<a href=#2464 id=2464 data-nosnippet>2464</a>        <span class="kw">return </span>EngineError::Goal(message.into());
-<a href=#2465 id=2465 data-nosnippet>2465</a>    }
-<a href=#2466 id=2466 data-nosnippet>2466</a>    EngineError::Goal(<span class="macro">format!</span>(
-<a href=#2467 id=2467 data-nosnippet>2467</a>        <span class="string">"{message}\nUnmet requirements (data):\n{}"</span>,
-<a href=#2468 id=2468 data-nosnippet>2468</a>        <span class="kw">crate</span>::base_tools::goal_prompt_json(<span class="kw-2">&amp;</span>unmet)
-<a href=#2469 id=2469 data-nosnippet>2469</a>    ))
-<a href=#2470 id=2470 data-nosnippet>2470</a>}
-<a href=#2471 id=2471 data-nosnippet>2471</a>
-<a href=#2472 id=2472 data-nosnippet>2472</a><span class="doccomment">/// Validate the entire proposed state before committing a single revision.
-<a href=#2473 id=2473 data-nosnippet>2473</a></span><span class="kw">fn </span>goal_update_event(goal: <span class="kw-2">&amp;</span>GoalState, params: GoalUpdateParams) -&gt; <span class="prelude-ty">Result</span>&lt;Event, EngineError&gt; {
-<a href=#2474 id=2474 data-nosnippet>2474</a>    <span class="kw">let </span>inactive = <span class="kw">match </span>goal.status {
-<a href=#2475 id=2475 data-nosnippet>2475</a>        GoalStatus::Active =&gt; <span class="prelude-val">None</span>,
-<a href=#2476 id=2476 data-nosnippet>2476</a>        GoalStatus::Paused =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is paused. Stop goal work until the user resumes it."</span>),
-<a href=#2477 id=2477 data-nosnippet>2477</a>        GoalStatus::Blocked =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is blocked. Only the user can resume it."</span>),
-<a href=#2478 id=2478 data-nosnippet>2478</a>        GoalStatus::Cancelled =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal was cancelled. Do not update or recreate it."</span>),
-<a href=#2479 id=2479 data-nosnippet>2479</a>        GoalStatus::Completed =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is already completed. Stop goal work."</span>),
-<a href=#2480 id=2480 data-nosnippet>2480</a>    };
-<a href=#2481 id=2481 data-nosnippet>2481</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(message) = inactive {
-<a href=#2482 id=2482 data-nosnippet>2482</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(message, <span class="kw-2">&amp;</span>goal.requirements));
-<a href=#2483 id=2483 data-nosnippet>2483</a>    }
-<a href=#2484 id=2484 data-nosnippet>2484</a>    validate_requirements(params.requirements.as_deref())<span class="question-mark">?</span>;
-<a href=#2485 id=2485 data-nosnippet>2485</a>    <span class="kw">let </span>goal_id = goal.goal_id;
-<a href=#2486 id=2486 data-nosnippet>2486</a>    <span class="kw">let </span>revision = next_revision(goal.revision)<span class="question-mark">?</span>;
-<a href=#2487 id=2487 data-nosnippet>2487</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(status) = params.status <span class="kw">else </span>{
-<a href=#2488 id=2488 data-nosnippet>2488</a>        <span class="kw">if </span>params.reason.is_some() {
-<a href=#2489 id=2489 data-nosnippet>2489</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(
-<a href=#2490 id=2490 data-nosnippet>2490</a>                <span class="string">"Omit reason unless reporting status completed or blocked."</span>.into(),
-<a href=#2491 id=2491 data-nosnippet>2491</a>            ));
-<a href=#2492 id=2492 data-nosnippet>2492</a>        }
-<a href=#2493 id=2493 data-nosnippet>2493</a>        <span class="kw">let </span>requirements = params.requirements.ok_or_else(|| {
-<a href=#2494 id=2494 data-nosnippet>2494</a>            EngineError::Goal(<span class="string">"Supply requirements or a status with its reason."</span>.into())
-<a href=#2495 id=2495 data-nosnippet>2495</a>        })<span class="question-mark">?</span>;
-<a href=#2496 id=2496 data-nosnippet>2496</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(Event::GoalChecklistRevised {
-<a href=#2497 id=2497 data-nosnippet>2497</a>            goal_id,
-<a href=#2498 id=2498 data-nosnippet>2498</a>            requirements,
-<a href=#2499 id=2499 data-nosnippet>2499</a>            revision,
-<a href=#2500 id=2500 data-nosnippet>2500</a>        });
-<a href=#2501 id=2501 data-nosnippet>2501</a>    };
-<a href=#2502 id=2502 data-nosnippet>2502</a>    <span class="kw">let </span>items = params.requirements.as_deref().unwrap_or(<span class="kw-2">&amp;</span>goal.requirements);
-<a href=#2503 id=2503 data-nosnippet>2503</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(reason) = params.reason.filter(|reason| !reason.trim().is_empty()) <span class="kw">else </span>{
-<a href=#2504 id=2504 data-nosnippet>2504</a>        <span class="kw">let </span>message = <span class="kw">match </span>status {
-<a href=#2505 id=2505 data-nosnippet>2505</a>            GoalUpdateStatus::Completed =&gt; <span class="string">"Give a nonblank reason citing evidence for completion."</span>,
-<a href=#2506 id=2506 data-nosnippet>2506</a>            GoalUpdateStatus::Blocked =&gt; {
-<a href=#2507 id=2507 data-nosnippet>2507</a>                <span class="string">"Give a nonblank reason explaining the blocker and what would unblock the work."
-<a href=#2508 id=2508 data-nosnippet>2508</a>            </span>}
-<a href=#2509 id=2509 data-nosnippet>2509</a>        };
-<a href=#2510 id=2510 data-nosnippet>2510</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(message, items));
-<a href=#2511 id=2511 data-nosnippet>2511</a>    };
-<a href=#2512 id=2512 data-nosnippet>2512</a>    <span class="kw">let </span>status = <span class="kw">match </span>status {
-<a href=#2513 id=2513 data-nosnippet>2513</a>        GoalUpdateStatus::Completed =&gt; {
-<a href=#2514 id=2514 data-nosnippet>2514</a>            <span class="kw">if </span>items.is_empty() {
-<a href=#2515 id=2515 data-nosnippet>2515</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(<span class="string">"Cannot complete a goal with no requirements. Establish and verify the requirements first."</span>.into()));
-<a href=#2516 id=2516 data-nosnippet>2516</a>            }
-<a href=#2517 id=2517 data-nosnippet>2517</a>            <span class="kw">if </span>items
-<a href=#2518 id=2518 data-nosnippet>2518</a>                .iter()
-<a href=#2519 id=2519 data-nosnippet>2519</a>                .any(|item| item.status != GoalRequirementStatus::Completed)
-<a href=#2520 id=2520 data-nosnippet>2520</a>            {
-<a href=#2521 id=2521 data-nosnippet>2521</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(
-<a href=#2522 id=2522 data-nosnippet>2522</a>                    <span class="string">"Cannot complete the goal. Verify and complete every requirement first. No changes were saved."</span>,
-<a href=#2523 id=2523 data-nosnippet>2523</a>                    items,
-<a href=#2524 id=2524 data-nosnippet>2524</a>                ));
-<a href=#2525 id=2525 data-nosnippet>2525</a>            }
-<a href=#2526 id=2526 data-nosnippet>2526</a>            GoalStatus::Completed
-<a href=#2527 id=2527 data-nosnippet>2527</a>        }
-<a href=#2528 id=2528 data-nosnippet>2528</a>        GoalUpdateStatus::Blocked =&gt; GoalStatus::Blocked,
-<a href=#2529 id=2529 data-nosnippet>2529</a>    };
-<a href=#2530 id=2530 data-nosnippet>2530</a>    <span class="prelude-val">Ok</span>(Event::GoalLifecycleChanged {
-<a href=#2531 id=2531 data-nosnippet>2531</a>        goal_id,
-<a href=#2532 id=2532 data-nosnippet>2532</a>        revision,
-<a href=#2533 id=2533 data-nosnippet>2533</a>        status,
-<a href=#2534 id=2534 data-nosnippet>2534</a>        selection: <span class="prelude-val">None</span>,
-<a href=#2535 id=2535 data-nosnippet>2535</a>        requirements: params.requirements,
-<a href=#2536 id=2536 data-nosnippet>2536</a>        reason: <span class="prelude-val">Some</span>(reason),
-<a href=#2537 id=2537 data-nosnippet>2537</a>    })
-<a href=#2538 id=2538 data-nosnippet>2538</a>}
-<a href=#2539 id=2539 data-nosnippet>2539</a>
-<a href=#2540 id=2540 data-nosnippet>2540</a><span class="kw">fn </span>next_revision(revision: u64) -&gt; <span class="prelude-ty">Result</span>&lt;u64, EngineError&gt; {
-<a href=#2541 id=2541 data-nosnippet>2541</a>    revision
-<a href=#2542 id=2542 data-nosnippet>2542</a>        .checked_add(<span class="number">1</span>)
-<a href=#2543 id=2543 data-nosnippet>2543</a>        .ok_or_else(|| EngineError::Goal(<span class="string">"revision exhausted"</span>.into()))
-<a href=#2544 id=2544 data-nosnippet>2544</a>}
-<a href=#2545 id=2545 data-nosnippet>2545</a>
-<a href=#2546 id=2546 data-nosnippet>2546</a><span class="doccomment">/// What the session's last runs say about starting one on its own
-<a href=#2547 id=2547 data-nosnippet>2547</a>/// (`docs/site/specs/held-sessions.md` section 2), read back to the last
-<a href=#2548 id=2548 data-nosnippet>2548</a>/// run that completed, the user's last input, or the last resume.
-<a href=#2549 id=2549 data-nosnippet>2549</a></span><span class="kw">enum </span>AfterRuns {
-<a href=#2550 id=2550 data-nosnippet>2550</a>    <span class="doccomment">/// No run failed or was stopped since.
-<a href=#2551 id=2551 data-nosnippet>2551</a>    </span>Wake,
-<a href=#2552 id=2552 data-nosnippet>2552</a>    <span class="doccomment">/// The last runs failed, and `[model_retry] standard_retries` allows
-<a href=#2553 id=2553 data-nosnippet>2553</a>    /// another: the retry of this ordinal, after its backoff.
-<a href=#2554 id=2554 data-nosnippet>2554</a>    </span>Retry(u32),
-<a href=#2555 id=2555 data-nosnippet>2555</a>    <span class="doccomment">/// The session becomes held: the user stopped its run, or its failures
-<a href=#2556 id=2556 data-nosnippet>2556</a>    /// used up the retries.
-<a href=#2557 id=2557 data-nosnippet>2557</a>    </span>Hold(HeldReason),
-<a href=#2558 id=2558 data-nosnippet>2558</a>    <span class="doccomment">/// The session is held already.
-<a href=#2559 id=2559 data-nosnippet>2559</a>    </span>Held,
-<a href=#2560 id=2560 data-nosnippet>2560</a>}
-<a href=#2561 id=2561 data-nosnippet>2561</a>
-<a href=#2562 id=2562 data-nosnippet>2562</a><span class="kw">fn </span>after_runs(streak: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::state::RunStreak, standard_retries: i64) -&gt; AfterRuns {
-<a href=#2563 id=2563 data-nosnippet>2563</a>    <span class="kw">if </span>streak.stopped {
-<a href=#2564 id=2564 data-nosnippet>2564</a>        <span class="kw">return </span>AfterRuns::Hold(HeldReason::Stopped {});
-<a href=#2565 id=2565 data-nosnippet>2565</a>    }
-<a href=#2566 id=2566 data-nosnippet>2566</a>    <span class="kw">if </span>streak.held {
-<a href=#2567 id=2567 data-nosnippet>2567</a>        <span class="kw">return </span>AfterRuns::Held;
-<a href=#2568 id=2568 data-nosnippet>2568</a>    }
-<a href=#2569 id=2569 data-nosnippet>2569</a>    <span class="kw">let </span>(failures, last_error) = (streak.failures, streak.last_error.clone());
-<a href=#2570 id=2570 data-nosnippet>2570</a>    <span class="kw">match </span>failures.checked_sub(<span class="number">1</span>) {
-<a href=#2571 id=2571 data-nosnippet>2571</a>        <span class="prelude-val">None </span>=&gt; AfterRuns::Wake,
-<a href=#2572 id=2572 data-nosnippet>2572</a>        <span class="prelude-val">Some</span>(retries)
-<a href=#2573 id=2573 data-nosnippet>2573</a>            <span class="kw">if </span><span class="kw">crate</span>::runtime::model_loop::retry_budget_allows(standard_retries, retries) =&gt;
-<a href=#2574 id=2574 data-nosnippet>2574</a>        {
-<a href=#2575 id=2575 data-nosnippet>2575</a>            AfterRuns::Retry(retries)
-<a href=#2576 id=2576 data-nosnippet>2576</a>        }
-<a href=#2577 id=2577 data-nosnippet>2577</a>        <span class="prelude-val">Some</span>(<span class="kw">_</span>) =&gt; AfterRuns::Hold(HeldReason::Failing {
-<a href=#2578 id=2578 data-nosnippet>2578</a>            failures,
-<a href=#2579 id=2579 data-nosnippet>2579</a>            error: last_error,
-<a href=#2580 id=2580 data-nosnippet>2580</a>        }),
-<a href=#2581 id=2581 data-nosnippet>2581</a>    }
-<a href=#2582 id=2582 data-nosnippet>2582</a>}
-<a href=#2583 id=2583 data-nosnippet>2583</a>
-<a href=#2584 id=2584 data-nosnippet>2584</a><span class="doccomment">/// What a held session's reason reads as in a refusal.
-<a href=#2585 id=2585 data-nosnippet>2585</a></span><span class="kw">fn </span>held_text(reason: <span class="kw-2">&amp;</span>Open&lt;HeldReason&gt;) -&gt; String {
-<a href=#2586 id=2586 data-nosnippet>2586</a>    <span class="kw">match </span>reason {
-<a href=#2587 id=2587 data-nosnippet>2587</a>        Open::Known(HeldReason::Stopped {}) =&gt; <span class="string">"stopped by the user"</span>.to_owned(),
-<a href=#2588 id=2588 data-nosnippet>2588</a>        Open::Known(HeldReason::Failing { failures, .. }) =&gt; {
-<a href=#2589 id=2589 data-nosnippet>2589</a>            <span class="macro">format!</span>(<span class="string">"its runs failed {failures} times in a row"</span>)
-<a href=#2590 id=2590 data-nosnippet>2590</a>        }
-<a href=#2591 id=2591 data-nosnippet>2591</a>        Open::Known(HeldReason::Restarted { .. }) =&gt; <span class="string">"interrupted by a daemon restart"</span>.to_owned(),
-<a href=#2592 id=2592 data-nosnippet>2592</a>        Open::Known(HeldReason::AgentMissing { agent }) =&gt; {
-<a href=#2593 id=2593 data-nosnippet>2593</a>            <span class="macro">format!</span>(<span class="string">"its agent `{agent}` no longer exists"</span>)
-<a href=#2594 id=2594 data-nosnippet>2594</a>        }
-<a href=#2595 id=2595 data-nosnippet>2595</a>        <span class="kw">_ </span>=&gt; <span class="string">"held"</span>.to_owned(),
-<a href=#2596 id=2596 data-nosnippet>2596</a>    }
-<a href=#2597 id=2597 data-nosnippet>2597</a>}
-<a href=#2598 id=2598 data-nosnippet>2598</a>
-<a href=#2599 id=2599 data-nosnippet>2599</a><span class="kw">impl </span>Engine {
-<a href=#2600 id=2600 data-nosnippet>2600</a>    <span class="doccomment">/// Why `session`'s automatic runs are held, while they are, as its log
-<a href=#2601 id=2601 data-nosnippet>2601</a>    /// records it.
-<a href=#2602 id=2602 data-nosnippet>2602</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>held_reason(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;Open&lt;HeldReason&gt;&gt; {
-<a href=#2603 id=2603 data-nosnippet>2603</a>        <span class="self">self</span>.inner.store.get(session).ok()<span class="question-mark">?</span>.meta.held.clone()
-<a href=#2604 id=2604 data-nosnippet>2604</a>    }
-<a href=#2605 id=2605 data-nosnippet>2605</a>
-<a href=#2606 id=2606 data-nosnippet>2606</a>    <span class="doccomment">/// `agent_missing`, while `session`'s agent is gone (setup spec,
-<a href=#2607 id=2607 data-nosnippet>2607</a>    /// section 7).
-<a href=#2608 id=2608 data-nosnippet>2608</a>    </span><span class="kw">fn </span>agent_missing_reason(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;Open&lt;HeldReason&gt;&gt; {
-<a href=#2609 id=2609 data-nosnippet>2609</a>        <span class="self">self</span>.inner
-<a href=#2610 id=2610 data-nosnippet>2610</a>            .store
-<a href=#2611 id=2611 data-nosnippet>2611</a>            .agent_missing(session)
-<a href=#2612 id=2612 data-nosnippet>2612</a>            .map(|agent| Open::Known(HeldReason::AgentMissing { agent }))
-<a href=#2613 id=2613 data-nosnippet>2613</a>    }
-<a href=#2614 id=2614 data-nosnippet>2614</a>
-<a href=#2615 id=2615 data-nosnippet>2615</a>    <span class="doccomment">/// Whether something could start a run of `session` on its own: a
-<a href=#2616 id=2616 data-nosnippet>2616</a>    /// pending producer message, an active goal, or a live producer
-<a href=#2617 id=2617 data-nosnippet>2617</a>    /// registration (a background call, a subagent, a plugin or runtime).
-<a href=#2618 id=2618 data-nosnippet>2618</a>    </span><span class="kw">fn </span>could_wake(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;bool, EngineError&gt; {
-<a href=#2619 id=2619 data-nosnippet>2619</a>        <span class="kw">let </span>projection = <span class="self">self</span>.goal_producer_projection(session)<span class="question-mark">?</span>;
-<a href=#2620 id=2620 data-nosnippet>2620</a>        <span class="prelude-val">Ok</span>(projection.messages.iter().any(pending)
-<a href=#2621 id=2621 data-nosnippet>2621</a>            || projection
-<a href=#2622 id=2622 data-nosnippet>2622</a>                .goal
-<a href=#2623 id=2623 data-nosnippet>2623</a>                .as_ref()
-<a href=#2624 id=2624 data-nosnippet>2624</a>                .is_some_and(|goal| goal.status == GoalStatus::Active)
-<a href=#2625 id=2625 data-nosnippet>2625</a>            || <span class="self">self
-<a href=#2626 id=2626 data-nosnippet>2626</a>                </span>.inner
-<a href=#2627 id=2627 data-nosnippet>2627</a>                .sessions
-<a href=#2628 id=2628 data-nosnippet>2628</a>                .producers
-<a href=#2629 id=2629 data-nosnippet>2629</a>                .lock()
-<a href=#2630 id=2630 data-nosnippet>2630</a>                .unwrap_or_else(|e| e.into_inner())
-<a href=#2631 id=2631 data-nosnippet>2631</a>                .get(<span class="kw-2">&amp;</span>session)
-<a href=#2632 id=2632 data-nosnippet>2632</a>                .is_some_and(|state| !state.registrations.is_empty()))
-<a href=#2633 id=2633 data-nosnippet>2633</a>    }
-<a href=#2634 id=2634 data-nosnippet>2634</a>
-<a href=#2635 id=2635 data-nosnippet>2635</a>    <span class="doccomment">/// After a revert, producer messages still waiting from before the cut
-<a href=#2636 id=2636 data-nosnippet>2636</a>    /// are held, as a stop holds them, so the next run is the user's
-<a href=#2637 id=2637 data-nosnippet>2637</a>    /// (`docs/site/specs/held-sessions.md`, implementation notes). What
-<a href=#2638 id=2638 data-nosnippet>2638</a>    /// arrives later, such as a surviving background call's result, wakes
-<a href=#2639 id=2639 data-nosnippet>2639</a>    /// the session as before.
-<a href=#2640 id=2640 data-nosnippet>2640</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>hold_after_revert(
-<a href=#2641 id=2641 data-nosnippet>2641</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#2642 id=2642 data-nosnippet>2642</a>        session: SessionId,
-<a href=#2643 id=2643 data-nosnippet>2643</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#2644 id=2644 data-nosnippet>2644</a>        <span class="kw">if </span><span class="self">self</span>.held_reason(session).is_some()
-<a href=#2645 id=2645 data-nosnippet>2645</a>            || !<span class="self">self
-<a href=#2646 id=2646 data-nosnippet>2646</a>                </span>.goal_producer_projection(session)<span class="question-mark">?
-<a href=#2647 id=2647 data-nosnippet>2647</a>                </span>.messages
-<a href=#2648 id=2648 data-nosnippet>2648</a>                .iter()
-<a href=#2649 id=2649 data-nosnippet>2649</a>                .any(pending)
-<a href=#2650 id=2650 data-nosnippet>2650</a>        {
-<a href=#2651 id=2651 data-nosnippet>2651</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#2652 id=2652 data-nosnippet>2652</a>        }
-<a href=#2653 id=2653 data-nosnippet>2653</a>        <span class="self">self</span>.append_direct(
-<a href=#2654 id=2654 data-nosnippet>2654</a>            session,
-<a href=#2655 id=2655 data-nosnippet>2655</a>            <span class="prelude-val">None</span>,
-<a href=#2656 id=2656 data-nosnippet>2656</a>            event_origin(<span class="string">"engine:revert"</span>),
-<a href=#2657 id=2657 data-nosnippet>2657</a>            Event::AutomaticRunsHeld {
-<a href=#2658 id=2658 data-nosnippet>2658</a>                reason: Open::Known(HeldReason::Stopped {}),
-<a href=#2659 id=2659 data-nosnippet>2659</a>            },
-<a href=#2660 id=2660 data-nosnippet>2660</a>        )<span class="question-mark">?</span>;
-<a href=#2661 id=2661 data-nosnippet>2661</a>        <span class="self">self</span>.inner.store.persist_buffered_session(session)<span class="question-mark">?</span>;
-<a href=#2662 id=2662 data-nosnippet>2662</a>        <span class="prelude-val">Ok</span>(())
-<a href=#2663 id=2663 data-nosnippet>2663</a>    }
-<a href=#2664 id=2664 data-nosnippet>2664</a>
-<a href=#2665 id=2665 data-nosnippet>2665</a>    <span class="doccomment">/// `session.held.resume` (`docs/site/specs/held-sessions.md` section 4):
-<a href=#2666 id=2666 data-nosnippet>2666</a>    /// clears `session`'s hold, which lets its pending producer messages
-<a href=#2667 id=2667 data-nosnippet>2667</a>    /// start a run, the failure count starting over. Whether it was held; a
-<a href=#2668 id=2668 data-nosnippet>2668</a>    /// session that is not is left as it is.
-<a href=#2669 id=2669 data-nosnippet>2669</a>    ///
-<a href=#2670 id=2670 data-nosnippet>2670</a>    /// # Errors
-<a href=#2671 id=2671 data-nosnippet>2671</a>    ///
-<a href=#2672 id=2672 data-nosnippet>2672</a>    /// When the session is unknown or cannot take an append.
-<a href=#2673 id=2673 data-nosnippet>2673</a>    </span><span class="kw">pub async fn </span>resume_held_session(
-<a href=#2674 id=2674 data-nosnippet>2674</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#2675 id=2675 data-nosnippet>2675</a>        session: SessionId,
-<a href=#2676 id=2676 data-nosnippet>2676</a>        origin: EventOrigin,
-<a href=#2677 id=2677 data-nosnippet>2677</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;bool, EngineError&gt; {
-<a href=#2678 id=2678 data-nosnippet>2678</a>        <span class="self">self</span>.ensure_appendable(session)<span class="question-mark">?</span>;
-<a href=#2679 id=2679 data-nosnippet>2679</a>        <span class="self">self</span>.on_actor(session, <span class="kw">move </span>|engine| {
-<a href=#2680 id=2680 data-nosnippet>2680</a>            <span class="kw">if </span>engine.held_reason(session).is_none() {
-<a href=#2681 id=2681 data-nosnippet>2681</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">false</span>);
-<a href=#2682 id=2682 data-nosnippet>2682</a>            }
-<a href=#2683 id=2683 data-nosnippet>2683</a>            engine.append_direct(session, <span class="prelude-val">None</span>, origin, Event::AutomaticRunsResumed {})<span class="question-mark">?</span>;
-<a href=#2684 id=2684 data-nosnippet>2684</a>            engine.inner.store.persist_buffered_session(session)<span class="question-mark">?</span>;
-<a href=#2685 id=2685 data-nosnippet>2685</a>            <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>)
-<a href=#2686 id=2686 data-nosnippet>2686</a>        })
-<a href=#2687 id=2687 data-nosnippet>2687</a>        .<span class="kw">await
-<a href=#2688 id=2688 data-nosnippet>2688</a>    </span>}
-<a href=#2689 id=2689 data-nosnippet>2689</a>}
-<a href=#2690 id=2690 data-nosnippet>2690</a>
-<a href=#2691 id=2691 data-nosnippet>2691</a><span class="doccomment">/// Whether a cancellation recorded under `origin` was the user's: a client's
-<a href=#2692 id=2692 data-nosnippet>2692</a>/// `run.cancel`.
-<a href=#2693 id=2693 data-nosnippet>2693</a>/// Acceptance guards for one agent-mail send, evaluated against the recipient's
-<a href=#2694 id=2694 data-nosnippet>2694</a>/// projected inbox *after* the idempotency replay check.
-<a href=#2695 id=2695 data-nosnippet>2695</a>///
-<a href=#2696 id=2696 data-nosnippet>2696</a>/// Pure (projection plus configuration only) so the chain-depth and window
-<a href=#2697 id=2697 data-nosnippet>2697</a>/// arithmetic is testable without an actor, a log, or a model server. Order and
-<a href=#2698 id=2698 data-nosnippet>2698</a>/// the `0` disable rules are the production contract: depth first, then the
-<a href=#2699 id=2699 data-nosnippet>2699</a>/// recipient-wide inbox cap, then the directed sender window.
-<a href=#2700 id=2700 data-nosnippet>2700</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_message_guard(
-<a href=#2701 id=2701 data-nosnippet>2701</a>    projection: <span class="kw-2">&amp;</span>GoalProducerProjection,
-<a href=#2702 id=2702 data-nosnippet>2702</a>    owner: <span class="kw-2">&amp;</span>ProducerOwner,
-<a href=#2703 id=2703 data-nosnippet>2703</a>    hop: u32,
-<a href=#2704 id=2704 data-nosnippet>2704</a>    messaging: <span class="kw-2">&amp;</span>cookie_agent_config::MessagingConfig,
-<a href=#2705 id=2705 data-nosnippet>2705</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), GuardRefusal&gt; {
-<a href=#2706 id=2706 data-nosnippet>2706</a>    <span class="kw">let </span>max_hops = messaging.max_hops;
-<a href=#2707 id=2707 data-nosnippet>2707</a>    <span class="kw">if </span>max_hops &gt; <span class="number">0 </span>&amp;&amp; i64::from(hop) &gt; i64::from(max_hops) {
-<a href=#2708 id=2708 data-nosnippet>2708</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::MaxHops { max: max_hops });
-<a href=#2709 id=2709 data-nosnippet>2709</a>    }
-<a href=#2710 id=2710 data-nosnippet>2710</a>    <span class="kw">let </span>limit = messaging.max_pending_per_session;
-<a href=#2711 id=2711 data-nosnippet>2711</a>    <span class="kw">let </span>pending_agent = projection
-<a href=#2712 id=2712 data-nosnippet>2712</a>        .messages
-<a href=#2713 id=2713 data-nosnippet>2713</a>        .iter()
-<a href=#2714 id=2714 data-nosnippet>2714</a>        .filter(|message| {
-<a href=#2715 id=2715 data-nosnippet>2715</a>            pending(message) &amp;&amp; <span class="macro">matches!</span>(message.producer_owner, ProducerOwner::Agent { .. })
-<a href=#2716 id=2716 data-nosnippet>2716</a>        })
-<a href=#2717 id=2717 data-nosnippet>2717</a>        .count();
-<a href=#2718 id=2718 data-nosnippet>2718</a>    <span class="kw">if </span>pending_agent &gt;= limit {
-<a href=#2719 id=2719 data-nosnippet>2719</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::InboxFull { limit });
-<a href=#2720 id=2720 data-nosnippet>2720</a>    }
-<a href=#2721 id=2721 data-nosnippet>2721</a>    <span class="comment">// The pair window counts this sender's unacknowledged mail only: a
-<a href=#2722 id=2722 data-nosnippet>2722</a>    // busy third party must not be able to starve one conversation.
-<a href=#2723 id=2723 data-nosnippet>2723</a>    </span><span class="kw">let </span>pair_limit = messaging.max_inflight_per_pair;
-<a href=#2724 id=2724 data-nosnippet>2724</a>    <span class="kw">if </span>pair_limit &gt; <span class="number">0 </span>{
-<a href=#2725 id=2725 data-nosnippet>2725</a>        <span class="kw">let </span>inflight = projection
-<a href=#2726 id=2726 data-nosnippet>2726</a>            .messages
-<a href=#2727 id=2727 data-nosnippet>2727</a>            .iter()
-<a href=#2728 id=2728 data-nosnippet>2728</a>            .filter(|message| pending(message) &amp;&amp; message.producer_owner == <span class="kw-2">*</span>owner)
-<a href=#2729 id=2729 data-nosnippet>2729</a>            .count();
-<a href=#2730 id=2730 data-nosnippet>2730</a>        <span class="kw">if </span>inflight &gt;= usize::try_from(pair_limit).unwrap_or(usize::MAX) {
-<a href=#2731 id=2731 data-nosnippet>2731</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::InflightFull { limit: inflight });
-<a href=#2732 id=2732 data-nosnippet>2732</a>        }
-<a href=#2733 id=2733 data-nosnippet>2733</a>    }
-<a href=#2734 id=2734 data-nosnippet>2734</a>    <span class="prelude-val">Ok</span>(())
-<a href=#2735 id=2735 data-nosnippet>2735</a>}
-<a href=#2736 id=2736 data-nosnippet>2736</a>
-<a href=#2737 id=2737 data-nosnippet>2737</a><span class="doccomment">/// Which acceptance guard refused an agent message, with the limit it hit.
-<a href=#2738 id=2738 data-nosnippet>2738</a></span><span class="attr">#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-<a href=#2739 id=2739 data-nosnippet>2739</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>GuardRefusal {
-<a href=#2740 id=2740 data-nosnippet>2740</a>    MaxHops { max: i32 },
-<a href=#2741 id=2741 data-nosnippet>2741</a>    InboxFull { limit: usize },
-<a href=#2742 id=2742 data-nosnippet>2742</a>    InflightFull { limit: usize },
-<a href=#2743 id=2743 data-nosnippet>2743</a>}
-<a href=#2744 id=2744 data-nosnippet>2744</a>
-<a href=#2745 id=2745 data-nosnippet>2745</a><span class="kw">impl </span>GuardRefusal {
-<a href=#2746 id=2746 data-nosnippet>2746</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const fn </span>code(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
-<a href=#2747 id=2747 data-nosnippet>2747</a>        <span class="kw">match </span><span class="self">self </span>{
-<a href=#2748 id=2748 data-nosnippet>2748</a>            <span class="self">Self</span>::MaxHops { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_MAX_HOPS_EXCEEDED,
-<a href=#2749 id=2749 data-nosnippet>2749</a>            <span class="self">Self</span>::InboxFull { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_INBOX_FULL,
-<a href=#2750 id=2750 data-nosnippet>2750</a>            <span class="self">Self</span>::InflightFull { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_INFLIGHT_FULL,
-<a href=#2751 id=2751 data-nosnippet>2751</a>        }
-<a href=#2752 id=2752 data-nosnippet>2752</a>    }
-<a href=#2753 id=2753 data-nosnippet>2753</a>
-<a href=#2754 id=2754 data-nosnippet>2754</a>    <span class="doccomment">/// The refusal of a message to `recipient`, named as the sender knows it.
-<a href=#2755 id=2755 data-nosnippet>2755</a>    </span><span class="kw">fn </span>error(<span class="self">self</span>, recipient: <span class="kw-2">&amp;</span>str) -&gt; EngineError {
-<a href=#2756 id=2756 data-nosnippet>2756</a>        <span class="kw">let </span>detail = <span class="kw">match </span><span class="self">self </span>{
-<a href=#2757 id=2757 data-nosnippet>2757</a>            <span class="self">Self</span>::MaxHops { max } =&gt; <span class="macro">format!</span>(
-<a href=#2758 id=2758 data-nosnippet>2758</a>                <span class="string">"this chain of agent messages has passed its limit of {max} hops \
-<a href=#2759 id=2759 data-nosnippet>2759</a>                 (`[messaging] max_hops`), so nothing was sent. Put what you wanted to say in \
-<a href=#2760 id=2760 data-nosnippet>2760</a>                 your final answer instead."
-<a href=#2761 id=2761 data-nosnippet>2761</a>            </span>),
-<a href=#2762 id=2762 data-nosnippet>2762</a>            <span class="self">Self</span>::InboxFull { limit } =&gt; <span class="macro">format!</span>(
-<a href=#2763 id=2763 data-nosnippet>2763</a>                <span class="string">"`{recipient}` already holds {limit} unread agent messages, the most it takes, \
-<a href=#2764 id=2764 data-nosnippet>2764</a>                 so nothing was sent. Wait until it has read them, then send again."
-<a href=#2765 id=2765 data-nosnippet>2765</a>            </span>),
-<a href=#2766 id=2766 data-nosnippet>2766</a>            <span class="self">Self</span>::InflightFull { limit } =&gt; <span class="macro">format!</span>(
-<a href=#2767 id=2767 data-nosnippet>2767</a>                <span class="string">"`{recipient}` has not read the last {limit} messages you sent it, the most \
-<a href=#2768 id=2768 data-nosnippet>2768</a>                 you may have waiting, so nothing was sent. Wait until it has read them, then \
-<a href=#2769 id=2769 data-nosnippet>2769</a>                 send again."
-<a href=#2770 id=2770 data-nosnippet>2770</a>            </span>),
-<a href=#2771 id=2771 data-nosnippet>2771</a>        };
-<a href=#2772 id=2772 data-nosnippet>2772</a>        <span class="kw">super</span>::api::messaging_error(<span class="self">self</span>.code(), detail)
-<a href=#2773 id=2773 data-nosnippet>2773</a>    }
-<a href=#2774 id=2774 data-nosnippet>2774</a>}
-<a href=#2775 id=2775 data-nosnippet>2775</a>
-<a href=#2776 id=2776 data-nosnippet>2776</a><span class="doccomment">/// A producer operation an external sender requests.
-<a href=#2777 id=2777 data-nosnippet>2777</a></span><span class="attr">#[derive(Clone, Debug)]
-<a href=#2778 id=2778 data-nosnippet>2778</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>ExternalProducerOperation {
-<a href=#2779 id=2779 data-nosnippet>2779</a>    Register(ProducerRegisterParams),
-<a href=#2780 id=2780 data-nosnippet>2780</a>    Send(ProducerSendParams),
-<a href=#2781 id=2781 data-nosnippet>2781</a>    Unregister(ProducerUnregisterParams),
-<a href=#2782 id=2782 data-nosnippet>2782</a>    Discard(ProducerDiscardParams),
-<a href=#2783 id=2783 data-nosnippet>2783</a>}
-<a href=#2784 id=2784 data-nosnippet>2784</a>
-<a href=#2785 id=2785 data-nosnippet>2785</a><span class="doccomment">/// The answer to an [`ExternalProducerOperation`].
-<a href=#2786 id=2786 data-nosnippet>2786</a></span><span class="attr">#[derive(Clone, Debug)]
-<a href=#2787 id=2787 data-nosnippet>2787</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>ExternalProducerResult {
-<a href=#2788 id=2788 data-nosnippet>2788</a>    Register(ProducerRegisterResult),
-<a href=#2789 id=2789 data-nosnippet>2789</a>    Send(ProducerSendResult),
-<a href=#2790 id=2790 data-nosnippet>2790</a>    Unregister(ProducerUnregisterResult),
-<a href=#2791 id=2791 data-nosnippet>2791</a>    Discard(ProducerDiscardResult),
-<a href=#2792 id=2792 data-nosnippet>2792</a>}
-<a href=#2793 id=2793 data-nosnippet>2793</a>
-<a href=#2794 id=2794 data-nosnippet>2794</a><span class="doccomment">/// Records whether `session` counts for its parent in `children` (child to
-<a href=#2795 id=2795 data-nosnippet>2795</a>/// parent), and returns the parent when that changed: the one to refresh.
-<a href=#2796 id=2796 data-nosnippet>2796</a></span><span class="kw">fn </span>count_for_parent(
-<a href=#2797 id=2797 data-nosnippet>2797</a>    children: <span class="kw-2">&amp;mut </span>HashMap&lt;SessionId, SessionId&gt;,
-<a href=#2798 id=2798 data-nosnippet>2798</a>    session: SessionId,
-<a href=#2799 id=2799 data-nosnippet>2799</a>    counts: bool,
-<a href=#2800 id=2800 data-nosnippet>2800</a>    parent_of: <span class="kw-2">&amp;mut </span><span class="kw">dyn </span>FnMut() -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt;,
-<a href=#2801 id=2801 data-nosnippet>2801</a>) -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt; {
-<a href=#2802 id=2802 data-nosnippet>2802</a>    <span class="kw">if </span>!counts {
-<a href=#2803 id=2803 data-nosnippet>2803</a>        <span class="kw">return </span>children.remove(<span class="kw-2">&amp;</span>session);
-<a href=#2804 id=2804 data-nosnippet>2804</a>    }
-<a href=#2805 id=2805 data-nosnippet>2805</a>    <span class="kw">if let </span>Entry::Vacant(entry) = children.entry(session) {
-<a href=#2806 id=2806 data-nosnippet>2806</a>        <span class="kw">let </span>parent = parent_of();
-<a href=#2807 id=2807 data-nosnippet>2807</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(parent) = parent {
-<a href=#2808 id=2808 data-nosnippet>2808</a>            entry.insert(parent);
-<a href=#2809 id=2809 data-nosnippet>2809</a>        }
-<a href=#2810 id=2810 data-nosnippet>2810</a>        <span class="kw">return </span>parent;
-<a href=#2811 id=2811 data-nosnippet>2811</a>    }
-<a href=#2812 id=2812 data-nosnippet>2812</a>    <span class="prelude-val">None
-<a href=#2813 id=2813 data-nosnippet>2813</a></span>}
-<a href=#2814 id=2814 data-nosnippet>2814</a>
-<a href=#2815 id=2815 data-nosnippet>2815</a><span class="doccomment">/// Whether `owner` is a webhook's.
-<a href=#2816 id=2816 data-nosnippet>2816</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_webhook_owner(owner: <span class="kw-2">&amp;</span>ProducerOwner) -&gt; bool {
-<a href=#2817 id=2817 data-nosnippet>2817</a>    owner
-<a href=#2818 id=2818 data-nosnippet>2818</a>        .source()
-<a href=#2819 id=2819 data-nosnippet>2819</a>        .is_some_and(|source| source.webhook_id().is_some())
-<a href=#2820 id=2820 data-nosnippet>2820</a>}
-<a href=#2821 id=2821 data-nosnippet>2821</a>
-<a href=#2822 id=2822 data-nosnippet>2822</a><span class="doccomment">/// Whether `message` is the engine's restart notice, which goes first in the
-<a href=#2823 id=2823 data-nosnippet>2823</a>/// run that takes it.
-<a href=#2824 id=2824 data-nosnippet>2824</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_restart_notice(message: <span class="kw-2">&amp;</span><span class="kw">crate</span>::goal_projection::ProducerMessageRecord) -&gt; bool {
-<a href=#2825 id=2825 data-nosnippet>2825</a>    <span class="macro">matches!</span>(message.producer_owner, ProducerOwner::Restart {})
-<a href=#2826 id=2826 data-nosnippet>2826</a>}
-<a href=#2827 id=2827 data-nosnippet>2827</a>
-<a href=#2828 id=2828 data-nosnippet>2828</a><span class="doccomment">/// One input a daemon restart carried over to the next run: a queued input,
-<a href=#2829 id=2829 data-nosnippet>2829</a>/// or a steered one the run never reached (`docs/site/specs/restart-recovery.md`
-<a href=#2830 id=2830 data-nosnippet>2830</a>/// section 5).
-<a href=#2831 id=2831 data-nosnippet>2831</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
-<a href=#2832 id=2832 data-nosnippet>2832</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>CarriedInput {
-<a href=#2833 id=2833 data-nosnippet>2833</a>    <span class="doccomment">/// The seq of its `user_input_queued` or `user_input_admitted`.
-<a href=#2834 id=2834 data-nosnippet>2834</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) seq: u64,
-<a href=#2835 id=2835 data-nosnippet>2835</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) origin: EventOrigin,
-<a href=#2836 id=2836 data-nosnippet>2836</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) content: UserContent,
-<a href=#2837 id=2837 data-nosnippet>2837</a>}
-<a href=#2838 id=2838 data-nosnippet>2838</a>
-<a href=#2839 id=2839 data-nosnippet>2839</a><span class="doccomment">/// What the next run of a session takes because a restart ended its last
-<a href=#2840 id=2840 data-nosnippet>2840</a>/// run: its carried queue and the steered inputs that run never reached, in
-<a href=#2841 id=2841 data-nosnippet>2841</a>/// submission order.
-<a href=#2842 id=2842 data-nosnippet>2842</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>carried_inputs(state: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::LogState) -&gt; Vec&lt;CarriedInput&gt; {
-<a href=#2843 id=2843 data-nosnippet>2843</a>    <span class="kw">let </span><span class="kw-2">mut </span>carried = Vec::new();
-<a href=#2844 id=2844 data-nosnippet>2844</a>    <span class="kw">if </span>state.queue().carried() {
-<a href=#2845 id=2845 data-nosnippet>2845</a>        carried.extend(state.queue().entries().iter().map(|entry| CarriedInput {
-<a href=#2846 id=2846 data-nosnippet>2846</a>            seq: entry.queued_seq,
-<a href=#2847 id=2847 data-nosnippet>2847</a>            origin: entry.origin.clone().unwrap_or_else(|| event_origin(<span class="string">"user"</span>)),
-<a href=#2848 id=2848 data-nosnippet>2848</a>            content: entry.content.clone(),
-<a href=#2849 id=2849 data-nosnippet>2849</a>        }));
-<a href=#2850 id=2850 data-nosnippet>2850</a>    }
-<a href=#2851 id=2851 data-nosnippet>2851</a>    carried.extend(
-<a href=#2852 id=2852 data-nosnippet>2852</a>        state
-<a href=#2853 id=2853 data-nosnippet>2853</a>            .carried_inputs()
-<a href=#2854 id=2854 data-nosnippet>2854</a>            .iter()
-<a href=#2855 id=2855 data-nosnippet>2855</a>            .filter_map(|event| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
-<a href=#2856 id=2856 data-nosnippet>2856</a>                Event::UserInputAdmitted { content, .. } =&gt; <span class="prelude-val">Some</span>(CarriedInput {
-<a href=#2857 id=2857 data-nosnippet>2857</a>                    seq: event.seq,
-<a href=#2858 id=2858 data-nosnippet>2858</a>                    origin: event.origin.clone().unwrap_or_else(|| event_origin(<span class="string">"user"</span>)),
-<a href=#2859 id=2859 data-nosnippet>2859</a>                    content: content.clone(),
-<a href=#2860 id=2860 data-nosnippet>2860</a>                }),
-<a href=#2861 id=2861 data-nosnippet>2861</a>                <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
-<a href=#2862 id=2862 data-nosnippet>2862</a>            }),
-<a href=#2863 id=2863 data-nosnippet>2863</a>    );
-<a href=#2864 id=2864 data-nosnippet>2864</a>    carried.sort_by_key(|input| input.seq);
-<a href=#2865 id=2865 data-nosnippet>2865</a>    carried
-<a href=#2866 id=2866 data-nosnippet>2866</a>}
-<a href=#2867 id=2867 data-nosnippet>2867</a>
-<a href=#2868 id=2868 data-nosnippet>2868</a><span class="kw">impl </span>Engine {
-<a href=#2869 id=2869 data-nosnippet>2869</a>    <span class="doccomment">/// Submits `carried`, the input a restart carried over, to `run`, each
-<a href=#2870 id=2870 data-nosnippet>2870</a>    /// under the origin of the client that sent it.
-<a href=#2871 id=2871 data-nosnippet>2871</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>submit_carried_inputs_direct(
-<a href=#2872 id=2872 data-nosnippet>2872</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#2873 id=2873 data-nosnippet>2873</a>        session: SessionId,
-<a href=#2874 id=2874 data-nosnippet>2874</a>        run: RunId,
-<a href=#2875 id=2875 data-nosnippet>2875</a>        carried: Vec&lt;CarriedInput&gt;,
-<a href=#2876 id=2876 data-nosnippet>2876</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
-<a href=#2877 id=2877 data-nosnippet>2877</a>        <span class="kw">for </span>input <span class="kw">in </span>carried {
-<a href=#2878 id=2878 data-nosnippet>2878</a>            <span class="self">self</span>.append_direct(
-<a href=#2879 id=2879 data-nosnippet>2879</a>                session,
-<a href=#2880 id=2880 data-nosnippet>2880</a>                <span class="prelude-val">Some</span>(run),
-<a href=#2881 id=2881 data-nosnippet>2881</a>                input.origin,
-<a href=#2882 id=2882 data-nosnippet>2882</a>                Event::UserInputSubmitted {
-<a href=#2883 id=2883 data-nosnippet>2883</a>                    content: input.content,
-<a href=#2884 id=2884 data-nosnippet>2884</a>                    client_input_id: <span class="prelude-val">None</span>,
-<a href=#2885 id=2885 data-nosnippet>2885</a>                },
-<a href=#2886 id=2886 data-nosnippet>2886</a>            )<span class="question-mark">?</span>;
-<a href=#2887 id=2887 data-nosnippet>2887</a>        }
-<a href=#2888 id=2888 data-nosnippet>2888</a>        <span class="prelude-val">Ok</span>(())
-<a href=#2889 id=2889 data-nosnippet>2889</a>    }
-<a href=#2890 id=2890 data-nosnippet>2890</a>}
+<a href=#2438 id=2438 data-nosnippet>2438</a>        <span class="self">self</span>.reconcile_goal_registration(session, <span class="prelude-val">None</span>)
+<a href=#2439 id=2439 data-nosnippet>2439</a>    }
+<a href=#2440 id=2440 data-nosnippet>2440</a>}
+<a href=#2441 id=2441 data-nosnippet>2441</a>
+<a href=#2442 id=2442 data-nosnippet>2442</a><span class="kw">fn </span>validate_requirements(items: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>[GoalItem]&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#2443 id=2443 data-nosnippet>2443</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(items) = items <span class="kw">else </span>{ <span class="kw">return </span><span class="prelude-val">Ok</span>(()) };
+<a href=#2444 id=2444 data-nosnippet>2444</a>    <span class="kw">if </span>items.is_empty() {
+<a href=#2445 id=2445 data-nosnippet>2445</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(
+<a href=#2446 id=2446 data-nosnippet>2446</a>            <span class="string">"Supply a nonempty requirements list or omit requirements."</span>.into(),
+<a href=#2447 id=2447 data-nosnippet>2447</a>        ));
+<a href=#2448 id=2448 data-nosnippet>2448</a>    }
+<a href=#2449 id=2449 data-nosnippet>2449</a>    <span class="kw">if </span>items.iter().any(|item| {
+<a href=#2450 id=2450 data-nosnippet>2450</a>        item.description.trim().is_empty() || item.status == GoalRequirementStatus::Unknown
+<a href=#2451 id=2451 data-nosnippet>2451</a>    }) {
+<a href=#2452 id=2452 data-nosnippet>2452</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(<span class="string">"Every requirement needs a nonblank description and status pending, in_progress or completed."</span>.into()));
+<a href=#2453 id=2453 data-nosnippet>2453</a>    }
+<a href=#2454 id=2454 data-nosnippet>2454</a>    <span class="prelude-val">Ok</span>(())
+<a href=#2455 id=2455 data-nosnippet>2455</a>}
+<a href=#2456 id=2456 data-nosnippet>2456</a>
+<a href=#2457 id=2457 data-nosnippet>2457</a><span class="kw">fn </span>goal_rejection(message: <span class="kw-2">&amp;</span>str, requirements: <span class="kw-2">&amp;</span>[GoalItem]) -&gt; EngineError {
+<a href=#2458 id=2458 data-nosnippet>2458</a>    <span class="kw">let </span>unmet: Vec&lt;<span class="kw">_</span>&gt; = requirements
+<a href=#2459 id=2459 data-nosnippet>2459</a>        .iter()
+<a href=#2460 id=2460 data-nosnippet>2460</a>        .filter(|item| item.status != GoalRequirementStatus::Completed)
+<a href=#2461 id=2461 data-nosnippet>2461</a>        .collect();
+<a href=#2462 id=2462 data-nosnippet>2462</a>    <span class="kw">if </span>unmet.is_empty() {
+<a href=#2463 id=2463 data-nosnippet>2463</a>        <span class="kw">return </span>EngineError::Goal(message.into());
+<a href=#2464 id=2464 data-nosnippet>2464</a>    }
+<a href=#2465 id=2465 data-nosnippet>2465</a>    EngineError::Goal(<span class="macro">format!</span>(
+<a href=#2466 id=2466 data-nosnippet>2466</a>        <span class="string">"{message}\nUnmet requirements (data):\n{}"</span>,
+<a href=#2467 id=2467 data-nosnippet>2467</a>        <span class="kw">crate</span>::base_tools::goal_prompt_json(<span class="kw-2">&amp;</span>unmet)
+<a href=#2468 id=2468 data-nosnippet>2468</a>    ))
+<a href=#2469 id=2469 data-nosnippet>2469</a>}
+<a href=#2470 id=2470 data-nosnippet>2470</a>
+<a href=#2471 id=2471 data-nosnippet>2471</a><span class="doccomment">/// Validate the entire proposed state before committing a single revision.
+<a href=#2472 id=2472 data-nosnippet>2472</a></span><span class="kw">fn </span>goal_update_event(goal: <span class="kw-2">&amp;</span>GoalState, params: GoalUpdateParams) -&gt; <span class="prelude-ty">Result</span>&lt;Event, EngineError&gt; {
+<a href=#2473 id=2473 data-nosnippet>2473</a>    <span class="kw">let </span>inactive = <span class="kw">match </span>goal.status {
+<a href=#2474 id=2474 data-nosnippet>2474</a>        GoalStatus::Active =&gt; <span class="prelude-val">None</span>,
+<a href=#2475 id=2475 data-nosnippet>2475</a>        GoalStatus::Paused =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is paused. Stop goal work until the user resumes it."</span>),
+<a href=#2476 id=2476 data-nosnippet>2476</a>        GoalStatus::Blocked =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is blocked. Only the user can resume it."</span>),
+<a href=#2477 id=2477 data-nosnippet>2477</a>        GoalStatus::Cancelled =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal was cancelled. Do not update or recreate it."</span>),
+<a href=#2478 id=2478 data-nosnippet>2478</a>        GoalStatus::Completed =&gt; <span class="prelude-val">Some</span>(<span class="string">"The goal is already completed. Stop goal work."</span>),
+<a href=#2479 id=2479 data-nosnippet>2479</a>    };
+<a href=#2480 id=2480 data-nosnippet>2480</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(message) = inactive {
+<a href=#2481 id=2481 data-nosnippet>2481</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(message, <span class="kw-2">&amp;</span>goal.requirements));
+<a href=#2482 id=2482 data-nosnippet>2482</a>    }
+<a href=#2483 id=2483 data-nosnippet>2483</a>    validate_requirements(params.requirements.as_deref())<span class="question-mark">?</span>;
+<a href=#2484 id=2484 data-nosnippet>2484</a>    <span class="kw">let </span>goal_id = goal.goal_id;
+<a href=#2485 id=2485 data-nosnippet>2485</a>    <span class="kw">let </span>revision = next_revision(goal.revision)<span class="question-mark">?</span>;
+<a href=#2486 id=2486 data-nosnippet>2486</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(status) = params.status <span class="kw">else </span>{
+<a href=#2487 id=2487 data-nosnippet>2487</a>        <span class="kw">if </span>params.reason.is_some() {
+<a href=#2488 id=2488 data-nosnippet>2488</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(
+<a href=#2489 id=2489 data-nosnippet>2489</a>                <span class="string">"Omit reason unless reporting status completed or blocked."</span>.into(),
+<a href=#2490 id=2490 data-nosnippet>2490</a>            ));
+<a href=#2491 id=2491 data-nosnippet>2491</a>        }
+<a href=#2492 id=2492 data-nosnippet>2492</a>        <span class="kw">let </span>requirements = params.requirements.ok_or_else(|| {
+<a href=#2493 id=2493 data-nosnippet>2493</a>            EngineError::Goal(<span class="string">"Supply requirements or a status with its reason."</span>.into())
+<a href=#2494 id=2494 data-nosnippet>2494</a>        })<span class="question-mark">?</span>;
+<a href=#2495 id=2495 data-nosnippet>2495</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(Event::GoalChecklistRevised {
+<a href=#2496 id=2496 data-nosnippet>2496</a>            goal_id,
+<a href=#2497 id=2497 data-nosnippet>2497</a>            requirements,
+<a href=#2498 id=2498 data-nosnippet>2498</a>            revision,
+<a href=#2499 id=2499 data-nosnippet>2499</a>        });
+<a href=#2500 id=2500 data-nosnippet>2500</a>    };
+<a href=#2501 id=2501 data-nosnippet>2501</a>    <span class="kw">let </span>items = params.requirements.as_deref().unwrap_or(<span class="kw-2">&amp;</span>goal.requirements);
+<a href=#2502 id=2502 data-nosnippet>2502</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(reason) = params.reason.filter(|reason| !reason.trim().is_empty()) <span class="kw">else </span>{
+<a href=#2503 id=2503 data-nosnippet>2503</a>        <span class="kw">let </span>message = <span class="kw">match </span>status {
+<a href=#2504 id=2504 data-nosnippet>2504</a>            GoalUpdateStatus::Completed =&gt; <span class="string">"Give a nonblank reason citing evidence for completion."</span>,
+<a href=#2505 id=2505 data-nosnippet>2505</a>            GoalUpdateStatus::Blocked =&gt; {
+<a href=#2506 id=2506 data-nosnippet>2506</a>                <span class="string">"Give a nonblank reason explaining the blocker and what would unblock the work."
+<a href=#2507 id=2507 data-nosnippet>2507</a>            </span>}
+<a href=#2508 id=2508 data-nosnippet>2508</a>        };
+<a href=#2509 id=2509 data-nosnippet>2509</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(message, items));
+<a href=#2510 id=2510 data-nosnippet>2510</a>    };
+<a href=#2511 id=2511 data-nosnippet>2511</a>    <span class="kw">let </span>status = <span class="kw">match </span>status {
+<a href=#2512 id=2512 data-nosnippet>2512</a>        GoalUpdateStatus::Completed =&gt; {
+<a href=#2513 id=2513 data-nosnippet>2513</a>            <span class="kw">if </span>items.is_empty() {
+<a href=#2514 id=2514 data-nosnippet>2514</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(EngineError::Goal(<span class="string">"Cannot complete a goal with no requirements. Establish and verify the requirements first."</span>.into()));
+<a href=#2515 id=2515 data-nosnippet>2515</a>            }
+<a href=#2516 id=2516 data-nosnippet>2516</a>            <span class="kw">if </span>items
+<a href=#2517 id=2517 data-nosnippet>2517</a>                .iter()
+<a href=#2518 id=2518 data-nosnippet>2518</a>                .any(|item| item.status != GoalRequirementStatus::Completed)
+<a href=#2519 id=2519 data-nosnippet>2519</a>            {
+<a href=#2520 id=2520 data-nosnippet>2520</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(goal_rejection(
+<a href=#2521 id=2521 data-nosnippet>2521</a>                    <span class="string">"Cannot complete the goal. Verify and complete every requirement first. No changes were saved."</span>,
+<a href=#2522 id=2522 data-nosnippet>2522</a>                    items,
+<a href=#2523 id=2523 data-nosnippet>2523</a>                ));
+<a href=#2524 id=2524 data-nosnippet>2524</a>            }
+<a href=#2525 id=2525 data-nosnippet>2525</a>            GoalStatus::Completed
+<a href=#2526 id=2526 data-nosnippet>2526</a>        }
+<a href=#2527 id=2527 data-nosnippet>2527</a>        GoalUpdateStatus::Blocked =&gt; GoalStatus::Blocked,
+<a href=#2528 id=2528 data-nosnippet>2528</a>    };
+<a href=#2529 id=2529 data-nosnippet>2529</a>    <span class="prelude-val">Ok</span>(Event::GoalLifecycleChanged {
+<a href=#2530 id=2530 data-nosnippet>2530</a>        goal_id,
+<a href=#2531 id=2531 data-nosnippet>2531</a>        revision,
+<a href=#2532 id=2532 data-nosnippet>2532</a>        status,
+<a href=#2533 id=2533 data-nosnippet>2533</a>        selection: <span class="prelude-val">None</span>,
+<a href=#2534 id=2534 data-nosnippet>2534</a>        requirements: params.requirements,
+<a href=#2535 id=2535 data-nosnippet>2535</a>        reason: <span class="prelude-val">Some</span>(reason),
+<a href=#2536 id=2536 data-nosnippet>2536</a>    })
+<a href=#2537 id=2537 data-nosnippet>2537</a>}
+<a href=#2538 id=2538 data-nosnippet>2538</a>
+<a href=#2539 id=2539 data-nosnippet>2539</a><span class="kw">fn </span>next_revision(revision: u64) -&gt; <span class="prelude-ty">Result</span>&lt;u64, EngineError&gt; {
+<a href=#2540 id=2540 data-nosnippet>2540</a>    revision
+<a href=#2541 id=2541 data-nosnippet>2541</a>        .checked_add(<span class="number">1</span>)
+<a href=#2542 id=2542 data-nosnippet>2542</a>        .ok_or_else(|| EngineError::Goal(<span class="string">"revision exhausted"</span>.into()))
+<a href=#2543 id=2543 data-nosnippet>2543</a>}
+<a href=#2544 id=2544 data-nosnippet>2544</a>
+<a href=#2545 id=2545 data-nosnippet>2545</a><span class="doccomment">/// What the session's last runs say about starting one on its own
+<a href=#2546 id=2546 data-nosnippet>2546</a>/// (`docs/site/specs/held-sessions.md` section 2), read back to the last
+<a href=#2547 id=2547 data-nosnippet>2547</a>/// run that completed, the user's last input, or the last resume.
+<a href=#2548 id=2548 data-nosnippet>2548</a></span><span class="kw">enum </span>AfterRuns {
+<a href=#2549 id=2549 data-nosnippet>2549</a>    <span class="doccomment">/// No run failed or was stopped since.
+<a href=#2550 id=2550 data-nosnippet>2550</a>    </span>Wake,
+<a href=#2551 id=2551 data-nosnippet>2551</a>    <span class="doccomment">/// The last runs failed, and `[model_retry] standard_retries` allows
+<a href=#2552 id=2552 data-nosnippet>2552</a>    /// another: the retry of this ordinal, after its backoff.
+<a href=#2553 id=2553 data-nosnippet>2553</a>    </span>Retry(u32),
+<a href=#2554 id=2554 data-nosnippet>2554</a>    <span class="doccomment">/// The session becomes held: the user stopped its run, or its failures
+<a href=#2555 id=2555 data-nosnippet>2555</a>    /// used up the retries.
+<a href=#2556 id=2556 data-nosnippet>2556</a>    </span>Hold(HeldReason),
+<a href=#2557 id=2557 data-nosnippet>2557</a>    <span class="doccomment">/// The session is held already.
+<a href=#2558 id=2558 data-nosnippet>2558</a>    </span>Held,
+<a href=#2559 id=2559 data-nosnippet>2559</a>}
+<a href=#2560 id=2560 data-nosnippet>2560</a>
+<a href=#2561 id=2561 data-nosnippet>2561</a><span class="kw">fn </span>after_runs(streak: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::state::RunStreak, standard_retries: i64) -&gt; AfterRuns {
+<a href=#2562 id=2562 data-nosnippet>2562</a>    <span class="kw">if </span>streak.stopped {
+<a href=#2563 id=2563 data-nosnippet>2563</a>        <span class="kw">return </span>AfterRuns::Hold(HeldReason::Stopped {});
+<a href=#2564 id=2564 data-nosnippet>2564</a>    }
+<a href=#2565 id=2565 data-nosnippet>2565</a>    <span class="kw">if </span>streak.held {
+<a href=#2566 id=2566 data-nosnippet>2566</a>        <span class="kw">return </span>AfterRuns::Held;
+<a href=#2567 id=2567 data-nosnippet>2567</a>    }
+<a href=#2568 id=2568 data-nosnippet>2568</a>    <span class="kw">let </span>(failures, last_error) = (streak.failures, streak.last_error.clone());
+<a href=#2569 id=2569 data-nosnippet>2569</a>    <span class="kw">match </span>failures.checked_sub(<span class="number">1</span>) {
+<a href=#2570 id=2570 data-nosnippet>2570</a>        <span class="prelude-val">None </span>=&gt; AfterRuns::Wake,
+<a href=#2571 id=2571 data-nosnippet>2571</a>        <span class="prelude-val">Some</span>(retries)
+<a href=#2572 id=2572 data-nosnippet>2572</a>            <span class="kw">if </span><span class="kw">crate</span>::runtime::model_loop::retry_budget_allows(standard_retries, retries) =&gt;
+<a href=#2573 id=2573 data-nosnippet>2573</a>        {
+<a href=#2574 id=2574 data-nosnippet>2574</a>            AfterRuns::Retry(retries)
+<a href=#2575 id=2575 data-nosnippet>2575</a>        }
+<a href=#2576 id=2576 data-nosnippet>2576</a>        <span class="prelude-val">Some</span>(<span class="kw">_</span>) =&gt; AfterRuns::Hold(HeldReason::Failing {
+<a href=#2577 id=2577 data-nosnippet>2577</a>            failures,
+<a href=#2578 id=2578 data-nosnippet>2578</a>            error: last_error,
+<a href=#2579 id=2579 data-nosnippet>2579</a>        }),
+<a href=#2580 id=2580 data-nosnippet>2580</a>    }
+<a href=#2581 id=2581 data-nosnippet>2581</a>}
+<a href=#2582 id=2582 data-nosnippet>2582</a>
+<a href=#2583 id=2583 data-nosnippet>2583</a><span class="doccomment">/// What a held session's reason reads as in a refusal.
+<a href=#2584 id=2584 data-nosnippet>2584</a></span><span class="kw">fn </span>held_text(reason: <span class="kw-2">&amp;</span>Open&lt;HeldReason&gt;) -&gt; String {
+<a href=#2585 id=2585 data-nosnippet>2585</a>    <span class="kw">match </span>reason {
+<a href=#2586 id=2586 data-nosnippet>2586</a>        Open::Known(HeldReason::Stopped {}) =&gt; <span class="string">"stopped by the user"</span>.to_owned(),
+<a href=#2587 id=2587 data-nosnippet>2587</a>        Open::Known(HeldReason::Failing { failures, .. }) =&gt; {
+<a href=#2588 id=2588 data-nosnippet>2588</a>            <span class="macro">format!</span>(<span class="string">"its runs failed {failures} times in a row"</span>)
+<a href=#2589 id=2589 data-nosnippet>2589</a>        }
+<a href=#2590 id=2590 data-nosnippet>2590</a>        Open::Known(HeldReason::Restarted { .. }) =&gt; <span class="string">"interrupted by a daemon restart"</span>.to_owned(),
+<a href=#2591 id=2591 data-nosnippet>2591</a>        Open::Known(HeldReason::AgentMissing { agent }) =&gt; {
+<a href=#2592 id=2592 data-nosnippet>2592</a>            <span class="macro">format!</span>(<span class="string">"its agent `{agent}` no longer exists"</span>)
+<a href=#2593 id=2593 data-nosnippet>2593</a>        }
+<a href=#2594 id=2594 data-nosnippet>2594</a>        <span class="kw">_ </span>=&gt; <span class="string">"held"</span>.to_owned(),
+<a href=#2595 id=2595 data-nosnippet>2595</a>    }
+<a href=#2596 id=2596 data-nosnippet>2596</a>}
+<a href=#2597 id=2597 data-nosnippet>2597</a>
+<a href=#2598 id=2598 data-nosnippet>2598</a><span class="kw">impl </span>Engine {
+<a href=#2599 id=2599 data-nosnippet>2599</a>    <span class="doccomment">/// Why `session`'s automatic runs are held, while they are, as its log
+<a href=#2600 id=2600 data-nosnippet>2600</a>    /// records it.
+<a href=#2601 id=2601 data-nosnippet>2601</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>held_reason(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;Open&lt;HeldReason&gt;&gt; {
+<a href=#2602 id=2602 data-nosnippet>2602</a>        <span class="self">self</span>.inner.store.get(session).ok()<span class="question-mark">?</span>.meta.held.clone()
+<a href=#2603 id=2603 data-nosnippet>2603</a>    }
+<a href=#2604 id=2604 data-nosnippet>2604</a>
+<a href=#2605 id=2605 data-nosnippet>2605</a>    <span class="doccomment">/// `agent_missing`, while `session`'s agent is gone (setup spec,
+<a href=#2606 id=2606 data-nosnippet>2606</a>    /// section 7).
+<a href=#2607 id=2607 data-nosnippet>2607</a>    </span><span class="kw">fn </span>agent_missing_reason(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Option</span>&lt;Open&lt;HeldReason&gt;&gt; {
+<a href=#2608 id=2608 data-nosnippet>2608</a>        <span class="self">self</span>.inner
+<a href=#2609 id=2609 data-nosnippet>2609</a>            .store
+<a href=#2610 id=2610 data-nosnippet>2610</a>            .agent_missing(session)
+<a href=#2611 id=2611 data-nosnippet>2611</a>            .map(|agent| Open::Known(HeldReason::AgentMissing { agent }))
+<a href=#2612 id=2612 data-nosnippet>2612</a>    }
+<a href=#2613 id=2613 data-nosnippet>2613</a>
+<a href=#2614 id=2614 data-nosnippet>2614</a>    <span class="doccomment">/// Whether something could start a run of `session` on its own: a
+<a href=#2615 id=2615 data-nosnippet>2615</a>    /// pending producer message, an active goal, or a live producer
+<a href=#2616 id=2616 data-nosnippet>2616</a>    /// registration (a background call, a subagent, a plugin or runtime).
+<a href=#2617 id=2617 data-nosnippet>2617</a>    </span><span class="kw">fn </span>could_wake(<span class="kw-2">&amp;</span><span class="self">self</span>, session: SessionId) -&gt; <span class="prelude-ty">Result</span>&lt;bool, EngineError&gt; {
+<a href=#2618 id=2618 data-nosnippet>2618</a>        <span class="kw">let </span>projection = <span class="self">self</span>.goal_producer_projection(session)<span class="question-mark">?</span>;
+<a href=#2619 id=2619 data-nosnippet>2619</a>        <span class="prelude-val">Ok</span>(projection.messages.iter().any(pending)
+<a href=#2620 id=2620 data-nosnippet>2620</a>            || projection
+<a href=#2621 id=2621 data-nosnippet>2621</a>                .goal
+<a href=#2622 id=2622 data-nosnippet>2622</a>                .as_ref()
+<a href=#2623 id=2623 data-nosnippet>2623</a>                .is_some_and(|goal| goal.status == GoalStatus::Active)
+<a href=#2624 id=2624 data-nosnippet>2624</a>            || <span class="self">self
+<a href=#2625 id=2625 data-nosnippet>2625</a>                </span>.inner
+<a href=#2626 id=2626 data-nosnippet>2626</a>                .sessions
+<a href=#2627 id=2627 data-nosnippet>2627</a>                .producers
+<a href=#2628 id=2628 data-nosnippet>2628</a>                .lock()
+<a href=#2629 id=2629 data-nosnippet>2629</a>                .unwrap_or_else(|e| e.into_inner())
+<a href=#2630 id=2630 data-nosnippet>2630</a>                .get(<span class="kw-2">&amp;</span>session)
+<a href=#2631 id=2631 data-nosnippet>2631</a>                .is_some_and(|state| !state.registrations.is_empty()))
+<a href=#2632 id=2632 data-nosnippet>2632</a>    }
+<a href=#2633 id=2633 data-nosnippet>2633</a>
+<a href=#2634 id=2634 data-nosnippet>2634</a>    <span class="doccomment">/// After a revert, producer messages still waiting from before the cut
+<a href=#2635 id=2635 data-nosnippet>2635</a>    /// are held, as a stop holds them, so the next run is the user's
+<a href=#2636 id=2636 data-nosnippet>2636</a>    /// (`docs/site/specs/held-sessions.md`, implementation notes). What
+<a href=#2637 id=2637 data-nosnippet>2637</a>    /// arrives later, such as a surviving background call's result, wakes
+<a href=#2638 id=2638 data-nosnippet>2638</a>    /// the session as before.
+<a href=#2639 id=2639 data-nosnippet>2639</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>hold_after_revert(
+<a href=#2640 id=2640 data-nosnippet>2640</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#2641 id=2641 data-nosnippet>2641</a>        session: SessionId,
+<a href=#2642 id=2642 data-nosnippet>2642</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#2643 id=2643 data-nosnippet>2643</a>        <span class="kw">if </span><span class="self">self</span>.held_reason(session).is_some()
+<a href=#2644 id=2644 data-nosnippet>2644</a>            || !<span class="self">self
+<a href=#2645 id=2645 data-nosnippet>2645</a>                </span>.goal_producer_projection(session)<span class="question-mark">?
+<a href=#2646 id=2646 data-nosnippet>2646</a>                </span>.messages
+<a href=#2647 id=2647 data-nosnippet>2647</a>                .iter()
+<a href=#2648 id=2648 data-nosnippet>2648</a>                .any(pending)
+<a href=#2649 id=2649 data-nosnippet>2649</a>        {
+<a href=#2650 id=2650 data-nosnippet>2650</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#2651 id=2651 data-nosnippet>2651</a>        }
+<a href=#2652 id=2652 data-nosnippet>2652</a>        <span class="self">self</span>.append_direct(
+<a href=#2653 id=2653 data-nosnippet>2653</a>            session,
+<a href=#2654 id=2654 data-nosnippet>2654</a>            <span class="prelude-val">None</span>,
+<a href=#2655 id=2655 data-nosnippet>2655</a>            event_origin(<span class="string">"engine:revert"</span>),
+<a href=#2656 id=2656 data-nosnippet>2656</a>            Event::AutomaticRunsHeld {
+<a href=#2657 id=2657 data-nosnippet>2657</a>                reason: Open::Known(HeldReason::Stopped {}),
+<a href=#2658 id=2658 data-nosnippet>2658</a>            },
+<a href=#2659 id=2659 data-nosnippet>2659</a>        )<span class="question-mark">?</span>;
+<a href=#2660 id=2660 data-nosnippet>2660</a>        <span class="self">self</span>.inner.store.persist_buffered_session(session)<span class="question-mark">?</span>;
+<a href=#2661 id=2661 data-nosnippet>2661</a>        <span class="prelude-val">Ok</span>(())
+<a href=#2662 id=2662 data-nosnippet>2662</a>    }
+<a href=#2663 id=2663 data-nosnippet>2663</a>
+<a href=#2664 id=2664 data-nosnippet>2664</a>    <span class="doccomment">/// `session.held.resume` (`docs/site/specs/held-sessions.md` section 4):
+<a href=#2665 id=2665 data-nosnippet>2665</a>    /// clears `session`'s hold, which lets its pending producer messages
+<a href=#2666 id=2666 data-nosnippet>2666</a>    /// start a run, the failure count starting over. Whether it was held; a
+<a href=#2667 id=2667 data-nosnippet>2667</a>    /// session that is not is left as it is.
+<a href=#2668 id=2668 data-nosnippet>2668</a>    ///
+<a href=#2669 id=2669 data-nosnippet>2669</a>    /// # Errors
+<a href=#2670 id=2670 data-nosnippet>2670</a>    ///
+<a href=#2671 id=2671 data-nosnippet>2671</a>    /// When the session is unknown or cannot take an append.
+<a href=#2672 id=2672 data-nosnippet>2672</a>    </span><span class="kw">pub async fn </span>resume_held_session(
+<a href=#2673 id=2673 data-nosnippet>2673</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#2674 id=2674 data-nosnippet>2674</a>        session: SessionId,
+<a href=#2675 id=2675 data-nosnippet>2675</a>        origin: EventOrigin,
+<a href=#2676 id=2676 data-nosnippet>2676</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;bool, EngineError&gt; {
+<a href=#2677 id=2677 data-nosnippet>2677</a>        <span class="self">self</span>.ensure_appendable(session)<span class="question-mark">?</span>;
+<a href=#2678 id=2678 data-nosnippet>2678</a>        <span class="self">self</span>.on_actor(session, <span class="kw">move </span>|engine| {
+<a href=#2679 id=2679 data-nosnippet>2679</a>            <span class="kw">if </span>engine.held_reason(session).is_none() {
+<a href=#2680 id=2680 data-nosnippet>2680</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">false</span>);
+<a href=#2681 id=2681 data-nosnippet>2681</a>            }
+<a href=#2682 id=2682 data-nosnippet>2682</a>            engine.append_direct(session, <span class="prelude-val">None</span>, origin, Event::AutomaticRunsResumed {})<span class="question-mark">?</span>;
+<a href=#2683 id=2683 data-nosnippet>2683</a>            engine.inner.store.persist_buffered_session(session)<span class="question-mark">?</span>;
+<a href=#2684 id=2684 data-nosnippet>2684</a>            <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>)
+<a href=#2685 id=2685 data-nosnippet>2685</a>        })
+<a href=#2686 id=2686 data-nosnippet>2686</a>        .<span class="kw">await
+<a href=#2687 id=2687 data-nosnippet>2687</a>    </span>}
+<a href=#2688 id=2688 data-nosnippet>2688</a>}
+<a href=#2689 id=2689 data-nosnippet>2689</a>
+<a href=#2690 id=2690 data-nosnippet>2690</a><span class="doccomment">/// Whether a cancellation recorded under `origin` was the user's: a client's
+<a href=#2691 id=2691 data-nosnippet>2691</a>/// `run.cancel`.
+<a href=#2692 id=2692 data-nosnippet>2692</a>/// Acceptance guards for one agent-mail send, evaluated against the recipient's
+<a href=#2693 id=2693 data-nosnippet>2693</a>/// projected inbox *after* the idempotency replay check.
+<a href=#2694 id=2694 data-nosnippet>2694</a>///
+<a href=#2695 id=2695 data-nosnippet>2695</a>/// Pure (projection plus configuration only) so the chain-depth and window
+<a href=#2696 id=2696 data-nosnippet>2696</a>/// arithmetic is testable without an actor, a log, or a model server. Order and
+<a href=#2697 id=2697 data-nosnippet>2697</a>/// the `0` disable rules are the production contract: depth first, then the
+<a href=#2698 id=2698 data-nosnippet>2698</a>/// recipient-wide inbox cap, then the directed sender window.
+<a href=#2699 id=2699 data-nosnippet>2699</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>agent_message_guard(
+<a href=#2700 id=2700 data-nosnippet>2700</a>    projection: <span class="kw-2">&amp;</span>GoalProducerProjection,
+<a href=#2701 id=2701 data-nosnippet>2701</a>    owner: <span class="kw-2">&amp;</span>ProducerOwner,
+<a href=#2702 id=2702 data-nosnippet>2702</a>    hop: u32,
+<a href=#2703 id=2703 data-nosnippet>2703</a>    messaging: <span class="kw-2">&amp;</span>cookie_agent_config::MessagingConfig,
+<a href=#2704 id=2704 data-nosnippet>2704</a>) -&gt; <span class="prelude-ty">Result</span>&lt;(), GuardRefusal&gt; {
+<a href=#2705 id=2705 data-nosnippet>2705</a>    <span class="kw">let </span>max_hops = messaging.max_hops;
+<a href=#2706 id=2706 data-nosnippet>2706</a>    <span class="kw">if </span>max_hops &gt; <span class="number">0 </span>&amp;&amp; i64::from(hop) &gt; i64::from(max_hops) {
+<a href=#2707 id=2707 data-nosnippet>2707</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::MaxHops { max: max_hops });
+<a href=#2708 id=2708 data-nosnippet>2708</a>    }
+<a href=#2709 id=2709 data-nosnippet>2709</a>    <span class="kw">let </span>limit = messaging.max_pending_per_session;
+<a href=#2710 id=2710 data-nosnippet>2710</a>    <span class="kw">let </span>pending_agent = projection
+<a href=#2711 id=2711 data-nosnippet>2711</a>        .messages
+<a href=#2712 id=2712 data-nosnippet>2712</a>        .iter()
+<a href=#2713 id=2713 data-nosnippet>2713</a>        .filter(|message| {
+<a href=#2714 id=2714 data-nosnippet>2714</a>            pending(message) &amp;&amp; <span class="macro">matches!</span>(message.producer_owner, ProducerOwner::Agent { .. })
+<a href=#2715 id=2715 data-nosnippet>2715</a>        })
+<a href=#2716 id=2716 data-nosnippet>2716</a>        .count();
+<a href=#2717 id=2717 data-nosnippet>2717</a>    <span class="kw">if </span>pending_agent &gt;= limit {
+<a href=#2718 id=2718 data-nosnippet>2718</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::InboxFull { limit });
+<a href=#2719 id=2719 data-nosnippet>2719</a>    }
+<a href=#2720 id=2720 data-nosnippet>2720</a>    <span class="comment">// The pair window counts this sender's unacknowledged mail only: a
+<a href=#2721 id=2721 data-nosnippet>2721</a>    // busy third party must not be able to starve one conversation.
+<a href=#2722 id=2722 data-nosnippet>2722</a>    </span><span class="kw">let </span>pair_limit = messaging.max_inflight_per_pair;
+<a href=#2723 id=2723 data-nosnippet>2723</a>    <span class="kw">if </span>pair_limit &gt; <span class="number">0 </span>{
+<a href=#2724 id=2724 data-nosnippet>2724</a>        <span class="kw">let </span>inflight = projection
+<a href=#2725 id=2725 data-nosnippet>2725</a>            .messages
+<a href=#2726 id=2726 data-nosnippet>2726</a>            .iter()
+<a href=#2727 id=2727 data-nosnippet>2727</a>            .filter(|message| pending(message) &amp;&amp; message.producer_owner == <span class="kw-2">*</span>owner)
+<a href=#2728 id=2728 data-nosnippet>2728</a>            .count();
+<a href=#2729 id=2729 data-nosnippet>2729</a>        <span class="kw">if </span>inflight &gt;= usize::try_from(pair_limit).unwrap_or(usize::MAX) {
+<a href=#2730 id=2730 data-nosnippet>2730</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(GuardRefusal::InflightFull { limit: inflight });
+<a href=#2731 id=2731 data-nosnippet>2731</a>        }
+<a href=#2732 id=2732 data-nosnippet>2732</a>    }
+<a href=#2733 id=2733 data-nosnippet>2733</a>    <span class="prelude-val">Ok</span>(())
+<a href=#2734 id=2734 data-nosnippet>2734</a>}
+<a href=#2735 id=2735 data-nosnippet>2735</a>
+<a href=#2736 id=2736 data-nosnippet>2736</a><span class="doccomment">/// Which acceptance guard refused an agent message, with the limit it hit.
+<a href=#2737 id=2737 data-nosnippet>2737</a></span><span class="attr">#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+<a href=#2738 id=2738 data-nosnippet>2738</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>GuardRefusal {
+<a href=#2739 id=2739 data-nosnippet>2739</a>    MaxHops { max: i32 },
+<a href=#2740 id=2740 data-nosnippet>2740</a>    InboxFull { limit: usize },
+<a href=#2741 id=2741 data-nosnippet>2741</a>    InflightFull { limit: usize },
+<a href=#2742 id=2742 data-nosnippet>2742</a>}
+<a href=#2743 id=2743 data-nosnippet>2743</a>
+<a href=#2744 id=2744 data-nosnippet>2744</a><span class="kw">impl </span>GuardRefusal {
+<a href=#2745 id=2745 data-nosnippet>2745</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">const fn </span>code(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>str {
+<a href=#2746 id=2746 data-nosnippet>2746</a>        <span class="kw">match </span><span class="self">self </span>{
+<a href=#2747 id=2747 data-nosnippet>2747</a>            <span class="self">Self</span>::MaxHops { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_MAX_HOPS_EXCEEDED,
+<a href=#2748 id=2748 data-nosnippet>2748</a>            <span class="self">Self</span>::InboxFull { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_INBOX_FULL,
+<a href=#2749 id=2749 data-nosnippet>2749</a>            <span class="self">Self</span>::InflightFull { .. } =&gt; <span class="kw">super</span>::api::MESSAGE_INFLIGHT_FULL,
+<a href=#2750 id=2750 data-nosnippet>2750</a>        }
+<a href=#2751 id=2751 data-nosnippet>2751</a>    }
+<a href=#2752 id=2752 data-nosnippet>2752</a>
+<a href=#2753 id=2753 data-nosnippet>2753</a>    <span class="doccomment">/// The refusal of a message to `recipient`, named as the sender knows it.
+<a href=#2754 id=2754 data-nosnippet>2754</a>    </span><span class="kw">fn </span>error(<span class="self">self</span>, recipient: <span class="kw-2">&amp;</span>str) -&gt; EngineError {
+<a href=#2755 id=2755 data-nosnippet>2755</a>        <span class="kw">let </span>detail = <span class="kw">match </span><span class="self">self </span>{
+<a href=#2756 id=2756 data-nosnippet>2756</a>            <span class="self">Self</span>::MaxHops { max } =&gt; <span class="macro">format!</span>(
+<a href=#2757 id=2757 data-nosnippet>2757</a>                <span class="string">"this chain of agent messages has passed its limit of {max} hops \
+<a href=#2758 id=2758 data-nosnippet>2758</a>                 (`[messaging] max_hops`), so nothing was sent. Put what you wanted to say in \
+<a href=#2759 id=2759 data-nosnippet>2759</a>                 your final answer instead."
+<a href=#2760 id=2760 data-nosnippet>2760</a>            </span>),
+<a href=#2761 id=2761 data-nosnippet>2761</a>            <span class="self">Self</span>::InboxFull { limit } =&gt; <span class="macro">format!</span>(
+<a href=#2762 id=2762 data-nosnippet>2762</a>                <span class="string">"`{recipient}` already holds {limit} unread agent messages, the most it takes, \
+<a href=#2763 id=2763 data-nosnippet>2763</a>                 so nothing was sent. Wait until it has read them, then send again."
+<a href=#2764 id=2764 data-nosnippet>2764</a>            </span>),
+<a href=#2765 id=2765 data-nosnippet>2765</a>            <span class="self">Self</span>::InflightFull { limit } =&gt; <span class="macro">format!</span>(
+<a href=#2766 id=2766 data-nosnippet>2766</a>                <span class="string">"`{recipient}` has not read the last {limit} messages you sent it, the most \
+<a href=#2767 id=2767 data-nosnippet>2767</a>                 you may have waiting, so nothing was sent. Wait until it has read them, then \
+<a href=#2768 id=2768 data-nosnippet>2768</a>                 send again."
+<a href=#2769 id=2769 data-nosnippet>2769</a>            </span>),
+<a href=#2770 id=2770 data-nosnippet>2770</a>        };
+<a href=#2771 id=2771 data-nosnippet>2771</a>        <span class="kw">super</span>::api::messaging_error(<span class="self">self</span>.code(), detail)
+<a href=#2772 id=2772 data-nosnippet>2772</a>    }
+<a href=#2773 id=2773 data-nosnippet>2773</a>}
+<a href=#2774 id=2774 data-nosnippet>2774</a>
+<a href=#2775 id=2775 data-nosnippet>2775</a><span class="doccomment">/// A producer operation an external sender requests.
+<a href=#2776 id=2776 data-nosnippet>2776</a></span><span class="attr">#[derive(Clone, Debug)]
+<a href=#2777 id=2777 data-nosnippet>2777</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>ExternalProducerOperation {
+<a href=#2778 id=2778 data-nosnippet>2778</a>    Register(ProducerRegisterParams),
+<a href=#2779 id=2779 data-nosnippet>2779</a>    Send(ProducerSendParams),
+<a href=#2780 id=2780 data-nosnippet>2780</a>    Unregister(ProducerUnregisterParams),
+<a href=#2781 id=2781 data-nosnippet>2781</a>    Discard(ProducerDiscardParams),
+<a href=#2782 id=2782 data-nosnippet>2782</a>}
+<a href=#2783 id=2783 data-nosnippet>2783</a>
+<a href=#2784 id=2784 data-nosnippet>2784</a><span class="doccomment">/// The answer to an [`ExternalProducerOperation`].
+<a href=#2785 id=2785 data-nosnippet>2785</a></span><span class="attr">#[derive(Clone, Debug)]
+<a href=#2786 id=2786 data-nosnippet>2786</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">enum </span>ExternalProducerResult {
+<a href=#2787 id=2787 data-nosnippet>2787</a>    Register(ProducerRegisterResult),
+<a href=#2788 id=2788 data-nosnippet>2788</a>    Send(ProducerSendResult),
+<a href=#2789 id=2789 data-nosnippet>2789</a>    Unregister(ProducerUnregisterResult),
+<a href=#2790 id=2790 data-nosnippet>2790</a>    Discard(ProducerDiscardResult),
+<a href=#2791 id=2791 data-nosnippet>2791</a>}
+<a href=#2792 id=2792 data-nosnippet>2792</a>
+<a href=#2793 id=2793 data-nosnippet>2793</a><span class="doccomment">/// Records whether `session` counts for its parent in `children` (child to
+<a href=#2794 id=2794 data-nosnippet>2794</a>/// parent), and returns the parent when that changed: the one to refresh.
+<a href=#2795 id=2795 data-nosnippet>2795</a></span><span class="kw">fn </span>count_for_parent(
+<a href=#2796 id=2796 data-nosnippet>2796</a>    children: <span class="kw-2">&amp;mut </span>HashMap&lt;SessionId, SessionId&gt;,
+<a href=#2797 id=2797 data-nosnippet>2797</a>    session: SessionId,
+<a href=#2798 id=2798 data-nosnippet>2798</a>    counts: bool,
+<a href=#2799 id=2799 data-nosnippet>2799</a>    parent_of: <span class="kw-2">&amp;mut </span><span class="kw">dyn </span>FnMut() -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt;,
+<a href=#2800 id=2800 data-nosnippet>2800</a>) -&gt; <span class="prelude-ty">Option</span>&lt;SessionId&gt; {
+<a href=#2801 id=2801 data-nosnippet>2801</a>    <span class="kw">if </span>!counts {
+<a href=#2802 id=2802 data-nosnippet>2802</a>        <span class="kw">return </span>children.remove(<span class="kw-2">&amp;</span>session);
+<a href=#2803 id=2803 data-nosnippet>2803</a>    }
+<a href=#2804 id=2804 data-nosnippet>2804</a>    <span class="kw">if let </span>Entry::Vacant(entry) = children.entry(session) {
+<a href=#2805 id=2805 data-nosnippet>2805</a>        <span class="kw">let </span>parent = parent_of();
+<a href=#2806 id=2806 data-nosnippet>2806</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(parent) = parent {
+<a href=#2807 id=2807 data-nosnippet>2807</a>            entry.insert(parent);
+<a href=#2808 id=2808 data-nosnippet>2808</a>        }
+<a href=#2809 id=2809 data-nosnippet>2809</a>        <span class="kw">return </span>parent;
+<a href=#2810 id=2810 data-nosnippet>2810</a>    }
+<a href=#2811 id=2811 data-nosnippet>2811</a>    <span class="prelude-val">None
+<a href=#2812 id=2812 data-nosnippet>2812</a></span>}
+<a href=#2813 id=2813 data-nosnippet>2813</a>
+<a href=#2814 id=2814 data-nosnippet>2814</a><span class="doccomment">/// Whether `owner` is a webhook's.
+<a href=#2815 id=2815 data-nosnippet>2815</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_webhook_owner(owner: <span class="kw-2">&amp;</span>ProducerOwner) -&gt; bool {
+<a href=#2816 id=2816 data-nosnippet>2816</a>    owner
+<a href=#2817 id=2817 data-nosnippet>2817</a>        .source()
+<a href=#2818 id=2818 data-nosnippet>2818</a>        .is_some_and(|source| source.webhook_id().is_some())
+<a href=#2819 id=2819 data-nosnippet>2819</a>}
+<a href=#2820 id=2820 data-nosnippet>2820</a>
+<a href=#2821 id=2821 data-nosnippet>2821</a><span class="doccomment">/// Whether `message` is the engine's restart notice, which goes first in the
+<a href=#2822 id=2822 data-nosnippet>2822</a>/// run that takes it.
+<a href=#2823 id=2823 data-nosnippet>2823</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_restart_notice(message: <span class="kw-2">&amp;</span><span class="kw">crate</span>::goal_projection::ProducerMessageRecord) -&gt; bool {
+<a href=#2824 id=2824 data-nosnippet>2824</a>    <span class="macro">matches!</span>(message.producer_owner, ProducerOwner::Restart {})
+<a href=#2825 id=2825 data-nosnippet>2825</a>}
+<a href=#2826 id=2826 data-nosnippet>2826</a>
+<a href=#2827 id=2827 data-nosnippet>2827</a><span class="doccomment">/// One input a daemon restart carried over to the next run: a queued input,
+<a href=#2828 id=2828 data-nosnippet>2828</a>/// or a steered one the run never reached (`docs/site/specs/restart-recovery.md`
+<a href=#2829 id=2829 data-nosnippet>2829</a>/// section 5).
+<a href=#2830 id=2830 data-nosnippet>2830</a></span><span class="attr">#[derive(Clone, Debug, Eq, PartialEq)]
+<a href=#2831 id=2831 data-nosnippet>2831</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>CarriedInput {
+<a href=#2832 id=2832 data-nosnippet>2832</a>    <span class="doccomment">/// The seq of its `user_input_queued` or `user_input_admitted`.
+<a href=#2833 id=2833 data-nosnippet>2833</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) seq: u64,
+<a href=#2834 id=2834 data-nosnippet>2834</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) origin: EventOrigin,
+<a href=#2835 id=2835 data-nosnippet>2835</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) content: UserContent,
+<a href=#2836 id=2836 data-nosnippet>2836</a>}
+<a href=#2837 id=2837 data-nosnippet>2837</a>
+<a href=#2838 id=2838 data-nosnippet>2838</a><span class="doccomment">/// What the next run of a session takes because a restart ended its last
+<a href=#2839 id=2839 data-nosnippet>2839</a>/// run: its carried queue and the steered inputs that run never reached, in
+<a href=#2840 id=2840 data-nosnippet>2840</a>/// submission order.
+<a href=#2841 id=2841 data-nosnippet>2841</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>carried_inputs(state: <span class="kw-2">&amp;</span><span class="kw">crate</span>::events::LogState) -&gt; Vec&lt;CarriedInput&gt; {
+<a href=#2842 id=2842 data-nosnippet>2842</a>    <span class="kw">let </span><span class="kw-2">mut </span>carried = Vec::new();
+<a href=#2843 id=2843 data-nosnippet>2843</a>    <span class="kw">if </span>state.queue().carried() {
+<a href=#2844 id=2844 data-nosnippet>2844</a>        carried.extend(state.queue().entries().iter().map(|entry| CarriedInput {
+<a href=#2845 id=2845 data-nosnippet>2845</a>            seq: entry.queued_seq,
+<a href=#2846 id=2846 data-nosnippet>2846</a>            origin: entry.origin.clone().unwrap_or_else(|| event_origin(<span class="string">"user"</span>)),
+<a href=#2847 id=2847 data-nosnippet>2847</a>            content: entry.content.clone(),
+<a href=#2848 id=2848 data-nosnippet>2848</a>        }));
+<a href=#2849 id=2849 data-nosnippet>2849</a>    }
+<a href=#2850 id=2850 data-nosnippet>2850</a>    carried.extend(
+<a href=#2851 id=2851 data-nosnippet>2851</a>        state
+<a href=#2852 id=2852 data-nosnippet>2852</a>            .carried_inputs()
+<a href=#2853 id=2853 data-nosnippet>2853</a>            .iter()
+<a href=#2854 id=2854 data-nosnippet>2854</a>            .filter_map(|event| <span class="kw">match </span><span class="kw-2">&amp;</span>event.payload {
+<a href=#2855 id=2855 data-nosnippet>2855</a>                Event::UserInputAdmitted { content, .. } =&gt; <span class="prelude-val">Some</span>(CarriedInput {
+<a href=#2856 id=2856 data-nosnippet>2856</a>                    seq: event.seq,
+<a href=#2857 id=2857 data-nosnippet>2857</a>                    origin: event.origin.clone().unwrap_or_else(|| event_origin(<span class="string">"user"</span>)),
+<a href=#2858 id=2858 data-nosnippet>2858</a>                    content: content.clone(),
+<a href=#2859 id=2859 data-nosnippet>2859</a>                }),
+<a href=#2860 id=2860 data-nosnippet>2860</a>                <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#2861 id=2861 data-nosnippet>2861</a>            }),
+<a href=#2862 id=2862 data-nosnippet>2862</a>    );
+<a href=#2863 id=2863 data-nosnippet>2863</a>    carried.sort_by_key(|input| input.seq);
+<a href=#2864 id=2864 data-nosnippet>2864</a>    carried
+<a href=#2865 id=2865 data-nosnippet>2865</a>}
+<a href=#2866 id=2866 data-nosnippet>2866</a>
+<a href=#2867 id=2867 data-nosnippet>2867</a><span class="kw">impl </span>Engine {
+<a href=#2868 id=2868 data-nosnippet>2868</a>    <span class="doccomment">/// Submits `carried`, the input a restart carried over, to `run`, each
+<a href=#2869 id=2869 data-nosnippet>2869</a>    /// under the origin of the client that sent it.
+<a href=#2870 id=2870 data-nosnippet>2870</a>    </span><span class="kw">pub</span>(<span class="kw">in </span><span class="kw">crate</span>::runtime) <span class="kw">fn </span>submit_carried_inputs_direct(
+<a href=#2871 id=2871 data-nosnippet>2871</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#2872 id=2872 data-nosnippet>2872</a>        session: SessionId,
+<a href=#2873 id=2873 data-nosnippet>2873</a>        run: RunId,
+<a href=#2874 id=2874 data-nosnippet>2874</a>        carried: Vec&lt;CarriedInput&gt;,
+<a href=#2875 id=2875 data-nosnippet>2875</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;(), EngineError&gt; {
+<a href=#2876 id=2876 data-nosnippet>2876</a>        <span class="kw">for </span>input <span class="kw">in </span>carried {
+<a href=#2877 id=2877 data-nosnippet>2877</a>            <span class="self">self</span>.append_direct(
+<a href=#2878 id=2878 data-nosnippet>2878</a>                session,
+<a href=#2879 id=2879 data-nosnippet>2879</a>                <span class="prelude-val">Some</span>(run),
+<a href=#2880 id=2880 data-nosnippet>2880</a>                input.origin,
+<a href=#2881 id=2881 data-nosnippet>2881</a>                Event::UserInputSubmitted {
+<a href=#2882 id=2882 data-nosnippet>2882</a>                    content: input.content,
+<a href=#2883 id=2883 data-nosnippet>2883</a>                    client_input_id: <span class="prelude-val">None</span>,
+<a href=#2884 id=2884 data-nosnippet>2884</a>                },
+<a href=#2885 id=2885 data-nosnippet>2885</a>            )<span class="question-mark">?</span>;
+<a href=#2886 id=2886 data-nosnippet>2886</a>        }
+<a href=#2887 id=2887 data-nosnippet>2887</a>        <span class="prelude-val">Ok</span>(())
+<a href=#2888 id=2888 data-nosnippet>2888</a>    }
+<a href=#2889 id=2889 data-nosnippet>2889</a>}
 </code></pre></div></section></main></body></html>
