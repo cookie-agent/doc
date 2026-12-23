@@ -677,165 +677,193 @@
 <a href=#677 id=677 data-nosnippet>677</a>    /// no checkpoint, has none.
 <a href=#678 id=678 data-nosnippet>678</a>    </span><span class="attr">#[must_use]
 <a href=#679 id=679 data-nosnippet>679</a>    </span><span class="kw">pub fn </span>state_behind(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;u64&gt; {
-<a href=#680 id=680 data-nosnippet>680</a>        <span class="kw">if </span><span class="self">self</span>.read_only || <span class="self">self</span>.converted || <span class="self">self</span>.render_only.is_some() || !<span class="self">self</span>.is_persisted() {
+<a href=#680 id=680 data-nosnippet>680</a>        <span class="kw">if </span><span class="self">self</span>.read_only {
 <a href=#681 id=681 data-nosnippet>681</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
 <a href=#682 id=682 data-nosnippet>682</a>        }
-<a href=#683 id=683 data-nosnippet>683</a>        <span class="kw">let </span>storage = <span class="self">self</span>.storage();
-<a href=#684 id=684 data-nosnippet>684</a>        storage.window<span class="question-mark">?</span>;
-<a href=#685 id=685 data-nosnippet>685</a>        <span class="kw">if </span>storage.index.window_start.is_none() &amp;&amp; !storage.context {
-<a href=#686 id=686 data-nosnippet>686</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#687 id=687 data-nosnippet>687</a>        }
-<a href=#688 id=688 data-nosnippet>688</a>        <span class="kw">let </span>len = storage.lines.as_ref()<span class="question-mark">?</span>.len;
-<a href=#689 id=689 data-nosnippet>689</a>        <span class="kw">if </span>len &lt; state_min_log_bytes() {
-<a href=#690 id=690 data-nosnippet>690</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#691 id=691 data-nosnippet>691</a>        }
-<a href=#692 id=692 data-nosnippet>692</a>        <span class="prelude-val">Some</span>(len.saturating_sub(<span class="self">self</span>.state_written.load(Ordering::Acquire)))
-<a href=#693 id=693 data-nosnippet>693</a>    }
-<a href=#694 id=694 data-nosnippet>694</a>
-<a href=#695 id=695 data-nosnippet>695</a>    <span class="doccomment">/// Whether a committed turn should write [`STATE_FILE`] now.
-<a href=#696 id=696 data-nosnippet>696</a>    </span><span class="attr">#[must_use]
-<a href=#697 id=697 data-nosnippet>697</a>    </span><span class="kw">pub fn </span>state_due_after_turn(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
-<a href=#698 id=698 data-nosnippet>698</a>        <span class="self">self</span>.state_behind()
-<a href=#699 id=699 data-nosnippet>699</a>            .is_some_and(|behind| behind &gt; WRITE_AFTER_BYTES)
-<a href=#700 id=700 data-nosnippet>700</a>    }
-<a href=#701 id=701 data-nosnippet>701</a>
-<a href=#702 id=702 data-nosnippet>702</a>    <span class="doccomment">/// What [`STATE_FILE`] holds as of this log's tip, with `projection`, this
-<a href=#703 id=703 data-nosnippet>703</a>    /// log's. `None` when this log should not have one, or its layout or tip do
-<a href=#704 id=704 data-nosnippet>704</a>    /// not allow it: the tip is not a record it holds, or a sequence jumped
-<a href=#705 id=705 data-nosnippet>705</a>    /// without a record of damage, which a parse would find and this log did not.
-<a href=#706 id=706 data-nosnippet>706</a>    /// The caller holds off appends, so `projection` is of the same moment.
-<a href=#707 id=707 data-nosnippet>707</a>    </span><span class="attr">#[must_use]
-<a href=#708 id=708 data-nosnippet>708</a>    </span><span class="kw">pub fn </span>state_file(<span class="kw-2">&amp;</span><span class="self">self</span>, projection: <span class="kw-2">&amp;</span>ProjectionFolds) -&gt; <span class="prelude-ty">Option</span>&lt;StateFile&gt; {
-<a href=#709 id=709 data-nosnippet>709</a>        <span class="self">self</span>.state_behind()<span class="question-mark">?</span>;
-<a href=#710 id=710 data-nosnippet>710</a>        <span class="kw">let </span>_append = <span class="self">self
-<a href=#711 id=711 data-nosnippet>711</a>            </span>.append
-<a href=#712 id=712 data-nosnippet>712</a>            .lock()
-<a href=#713 id=713 data-nosnippet>713</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
-<a href=#714 id=714 data-nosnippet>714</a>        <span class="kw">let </span>storage = <span class="self">self</span>.storage();
-<a href=#715 id=715 data-nosnippet>715</a>        <span class="kw">let </span>lines = storage.lines.as_ref()<span class="question-mark">?</span>;
-<a href=#716 id=716 data-nosnippet>716</a>        <span class="kw">let </span>tip = storage.all.last()<span class="question-mark">?</span>;
-<a href=#717 id=717 data-nosnippet>717</a>        <span class="kw">let </span>(last, offset) = <span class="kw-2">*</span>lines.starts.last()<span class="question-mark">?</span>;
-<a href=#718 id=718 data-nosnippet>718</a>        <span class="kw">let </span>next_seq = <span class="self">self</span>.next_seq.load(Ordering::Acquire);
-<a href=#719 id=719 data-nosnippet>719</a>        <span class="kw">if </span>last != tip.seq || next_seq != tip.seq + <span class="number">1 </span>|| projection.meta.last_event_seq != tip.seq {
-<a href=#720 id=720 data-nosnippet>720</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#721 id=721 data-nosnippet>721</a>        }
-<a href=#722 id=722 data-nosnippet>722</a>        <span class="kw">let </span>initial_taint = <span class="self">self</span>.initial_taint();
-<a href=#723 id=723 data-nosnippet>723</a>        <span class="kw">let </span>unexplained = lines
-<a href=#724 id=724 data-nosnippet>724</a>            .gaps
-<a href=#725 id=725 data-nosnippet>725</a>            .iter()
-<a href=#726 id=726 data-nosnippet>726</a>            .any(|gap| !initial_taint.broad.contains(gap));
-<a href=#727 id=727 data-nosnippet>727</a>        <span class="kw">if </span>unexplained {
-<a href=#728 id=728 data-nosnippet>728</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#729 id=729 data-nosnippet>729</a>        }
-<a href=#730 id=730 data-nosnippet>730</a>        <span class="prelude-val">Some</span>(StateFile {
-<a href=#731 id=731 data-nosnippet>731</a>            version: STATE_VERSION,
-<a href=#732 id=732 data-nosnippet>732</a>            history_format: cookie_agent_protocol::HISTORY_FORMAT,
-<a href=#733 id=733 data-nosnippet>733</a>            session_id: <span class="self">self</span>.session_id,
-<a href=#734 id=734 data-nosnippet>734</a>            at: StateAt {
-<a href=#735 id=735 data-nosnippet>735</a>                seq: tip.seq,
-<a href=#736 id=736 data-nosnippet>736</a>                timestamp: tip.timestamp,
-<a href=#737 id=737 data-nosnippet>737</a>                offset,
-<a href=#738 id=738 data-nosnippet>738</a>            },
-<a href=#739 id=739 data-nosnippet>739</a>            folds: LogFolds::of(
-<a href=#740 id=740 data-nosnippet>740</a>                <span class="kw-2">&amp;</span>storage,
-<a href=#741 id=741 data-nosnippet>741</a>                <span class="self">self</span>.validation
-<a href=#742 id=742 data-nosnippet>742</a>                    .lock()
-<a href=#743 id=743 data-nosnippet>743</a>                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-<a href=#744 id=744 data-nosnippet>744</a>                    .clone(),
-<a href=#745 id=745 data-nosnippet>745</a>                initial_taint,
-<a href=#746 id=746 data-nosnippet>746</a>                <span class="self">self</span>.diagnostics.clone(),
-<a href=#747 id=747 data-nosnippet>747</a>                <span class="self">self</span>.render_only.clone(),
-<a href=#748 id=748 data-nosnippet>748</a>                next_seq,
-<a href=#749 id=749 data-nosnippet>749</a>                {
-<a href=#750 id=750 data-nosnippet>750</a>                    <span class="comment">// Filled from the session's settings at open
-<a href=#751 id=751 data-nosnippet>751</a>                    // (`SessionProjection::apply_settings`), not stored.
-<a href=#752 id=752 data-nosnippet>752</a>                    </span><span class="kw">let </span><span class="kw-2">mut </span>projection = projection.clone();
-<a href=#753 id=753 data-nosnippet>753</a>                    projection.meta.settings = Default::default();
-<a href=#754 id=754 data-nosnippet>754</a>                    projection
-<a href=#755 id=755 data-nosnippet>755</a>                },
-<a href=#756 id=756 data-nosnippet>756</a>            )<span class="question-mark">?</span>,
-<a href=#757 id=757 data-nosnippet>757</a>        })
-<a href=#758 id=758 data-nosnippet>758</a>    }
-<a href=#759 id=759 data-nosnippet>759</a>
-<a href=#760 id=760 data-nosnippet>760</a>    <span class="doccomment">/// On an owned open: removes [`STATE_FILE`] when this log did not open from
-<a href=#761 id=761 data-nosnippet>761</a>    /// it, as it does not match the log, or when the log is shorter than the
-<a href=#762 id=762 data-nosnippet>762</a>    /// least that has one ([`STATE_MIN_LOG_BYTES`]), though it matches. Nothing
-<a href=#763 id=763 data-nosnippet>763</a>    /// else would: such a file is read at every open and thrown away, and only a
-<a href=#764 id=764 data-nosnippet>764</a>    /// log that is due one writes it again. A removal that fails leaves it for
-<a href=#765 id=765 data-nosnippet>765</a>    /// the next owned open.
-<a href=#766 id=766 data-nosnippet>766</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>settle_state_file(<span class="kw-2">&amp;</span><span class="self">self</span>) {
-<a href=#767 id=767 data-nosnippet>767</a>        <span class="kw">let </span>short = <span class="self">self
-<a href=#768 id=768 data-nosnippet>768</a>            </span>.storage()
-<a href=#769 id=769 data-nosnippet>769</a>            .lines
-<a href=#770 id=770 data-nosnippet>770</a>            .as_ref()
-<a href=#771 id=771 data-nosnippet>771</a>            .is_none_or(|lines| lines.len &lt; state_min_log_bytes());
-<a href=#772 id=772 data-nosnippet>772</a>        <span class="kw">if </span>!short &amp;&amp; <span class="self">self</span>.state_written.load(Ordering::Acquire) &gt; <span class="number">0 </span>{
-<a href=#773 id=773 data-nosnippet>773</a>            <span class="kw">return</span>;
-<a href=#774 id=774 data-nosnippet>774</a>        }
-<a href=#775 id=775 data-nosnippet>775</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(directory) = <span class="self">self</span>.path.parent() <span class="kw">else </span>{
-<a href=#776 id=776 data-nosnippet>776</a>            <span class="kw">return</span>;
-<a href=#777 id=777 data-nosnippet>777</a>        };
-<a href=#778 id=778 data-nosnippet>778</a>        <span class="kw">let </span>path = directory.join(STATE_FILE);
-<a href=#779 id=779 data-nosnippet>779</a>        <span class="kw">match </span>fs::remove_file(<span class="kw-2">&amp;</span>path) {
-<a href=#780 id=780 data-nosnippet>780</a>            <span class="prelude-val">Ok</span>(()) =&gt; {}
-<a href=#781 id=781 data-nosnippet>781</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {}
-<a href=#782 id=782 data-nosnippet>782</a>            <span class="prelude-val">Err</span>(error) =&gt; {
-<a href=#783 id=783 data-nosnippet>783</a>                <span class="macro">eprintln!</span>(<span class="string">"{}: could not be removed: {error}"</span>, path.display());
-<a href=#784 id=784 data-nosnippet>784</a>                <span class="kw">return</span>;
-<a href=#785 id=785 data-nosnippet>785</a>            }
-<a href=#786 id=786 data-nosnippet>786</a>        }
-<a href=#787 id=787 data-nosnippet>787</a>        <span class="self">self</span>.state_written.store(<span class="number">0</span>, Ordering::Release);
-<a href=#788 id=788 data-nosnippet>788</a>    }
-<a href=#789 id=789 data-nosnippet>789</a>
-<a href=#790 id=790 data-nosnippet>790</a>    <span class="doccomment">/// Notes that `state`, this log's, is now in [`STATE_FILE`].
-<a href=#791 id=791 data-nosnippet>791</a>    </span><span class="kw">pub fn </span>note_state_written(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;</span>StateFile) {
-<a href=#792 id=792 data-nosnippet>792</a>        <span class="self">self</span>.state_written
-<a href=#793 id=793 data-nosnippet>793</a>            .store(state.folds.lines.len, Ordering::Release);
-<a href=#794 id=794 data-nosnippet>794</a>    }
-<a href=#795 id=795 data-nosnippet>795</a>}
-<a href=#796 id=796 data-nosnippet>796</a>
-<a href=#797 id=797 data-nosnippet>797</a><span class="kw">impl </span>StateFile {
-<a href=#798 id=798 data-nosnippet>798</a>    <span class="doccomment">/// The file's bytes. Two equal states give the same ones.
-<a href=#799 id=799 data-nosnippet>799</a>    </span><span class="kw">pub fn </span>to_bytes(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;u8&gt;, serde_json::Error&gt; {
-<a href=#800 id=800 data-nosnippet>800</a>        serde_json::to_vec(<span class="self">self</span>)
-<a href=#801 id=801 data-nosnippet>801</a>    }
-<a href=#802 id=802 data-nosnippet>802</a>}
-<a href=#803 id=803 data-nosnippet>803</a>
-<a href=#804 id=804 data-nosnippet>804</a><span class="kw">impl </span>LogFolds {
-<a href=#805 id=805 data-nosnippet>805</a>    <span class="kw">fn </span>of(
-<a href=#806 id=806 data-nosnippet>806</a>        storage: <span class="kw-2">&amp;</span>EventStorage,
-<a href=#807 id=807 data-nosnippet>807</a>        validation: ValidationState,
-<a href=#808 id=808 data-nosnippet>808</a>        initial_taint: ValidationTaint,
-<a href=#809 id=809 data-nosnippet>809</a>        diagnostics: Vec&lt;EventLoadDiagnostic&gt;,
-<a href=#810 id=810 data-nosnippet>810</a>        render_only: <span class="prelude-ty">Option</span>&lt;RenderOnly&gt;,
-<a href=#811 id=811 data-nosnippet>811</a>        next_seq: u64,
-<a href=#812 id=812 data-nosnippet>812</a>        projection: ProjectionFolds,
-<a href=#813 id=813 data-nosnippet>813</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#814 id=814 data-nosnippet>814</a>        <span class="kw">let </span>lines = storage.lines.clone()<span class="question-mark">?</span>;
-<a href=#815 id=815 data-nosnippet>815</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
-<a href=#816 id=816 data-nosnippet>816</a>            window: storage.window,
-<a href=#817 id=817 data-nosnippet>817</a>            context: storage.context,
-<a href=#818 id=818 data-nosnippet>818</a>            pinned: storage.all[..storage.window_position()].to_vec(),
-<a href=#819 id=819 data-nosnippet>819</a>            view_start: storage.view_start.clone(),
-<a href=#820 id=820 data-nosnippet>820</a>            page_bookmarks: storage.page_bookmarks.clone(),
-<a href=#821 id=821 data-nosnippet>821</a>            refused: Arc::clone(<span class="kw-2">&amp;</span>storage.refused),
-<a href=#822 id=822 data-nosnippet>822</a>            index: storage.index.clone(),
-<a href=#823 id=823 data-nosnippet>823</a>            physical_model_turns: storage.physical_model_turns,
-<a href=#824 id=824 data-nosnippet>824</a>            raw: StoredRaw::of(<span class="kw-2">&amp;</span>storage.raw, <span class="kw-2">&amp;</span>lines)<span class="question-mark">?</span>,
-<a href=#825 id=825 data-nosnippet>825</a>            lines,
-<a href=#826 id=826 data-nosnippet>826</a>            validation,
-<a href=#827 id=827 data-nosnippet>827</a>            initial_taint,
-<a href=#828 id=828 data-nosnippet>828</a>            diagnostics,
-<a href=#829 id=829 data-nosnippet>829</a>            render_only,
-<a href=#830 id=830 data-nosnippet>830</a>            next_seq,
-<a href=#831 id=831 data-nosnippet>831</a>            projection,
-<a href=#832 id=832 data-nosnippet>832</a>        })
-<a href=#833 id=833 data-nosnippet>833</a>    }
-<a href=#834 id=834 data-nosnippet>834</a>}
-<a href=#835 id=835 data-nosnippet>835</a>
-<a href=#836 id=836 data-nosnippet>836</a><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
-<a href=#837 id=837 data-nosnippet>837</a></span><span class="kw">mod </span>reference;
-<a href=#838 id=838 data-nosnippet>838</a>
-<a href=#839 id=839 data-nosnippet>839</a><span class="attr">#[cfg(test)]
-<a href=#840 id=840 data-nosnippet>840</a></span><span class="kw">mod </span>tests;
+<a href=#683 id=683 data-nosnippet>683</a>        <span class="self">self</span>.file_state_behind()
+<a href=#684 id=684 data-nosnippet>684</a>    }
+<a href=#685 id=685 data-nosnippet>685</a>
+<a href=#686 id=686 data-nosnippet>686</a>    <span class="doccomment">/// [`Self::state_behind`] of the file as this log read it, owned or not.
+<a href=#687 id=687 data-nosnippet>687</a>    </span><span class="kw">fn </span>file_state_behind(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;u64&gt; {
+<a href=#688 id=688 data-nosnippet>688</a>        <span class="kw">if </span><span class="self">self</span>.converted || <span class="self">self</span>.render_only.is_some() || !<span class="self">self</span>.is_persisted() {
+<a href=#689 id=689 data-nosnippet>689</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#690 id=690 data-nosnippet>690</a>        }
+<a href=#691 id=691 data-nosnippet>691</a>        <span class="kw">let </span>storage = <span class="self">self</span>.storage();
+<a href=#692 id=692 data-nosnippet>692</a>        storage.window<span class="question-mark">?</span>;
+<a href=#693 id=693 data-nosnippet>693</a>        <span class="kw">if </span>storage.index.window_start.is_none() &amp;&amp; !storage.context {
+<a href=#694 id=694 data-nosnippet>694</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#695 id=695 data-nosnippet>695</a>        }
+<a href=#696 id=696 data-nosnippet>696</a>        <span class="kw">let </span>len = storage.lines.as_ref()<span class="question-mark">?</span>.len;
+<a href=#697 id=697 data-nosnippet>697</a>        <span class="kw">if </span>len &lt; state_min_log_bytes() {
+<a href=#698 id=698 data-nosnippet>698</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#699 id=699 data-nosnippet>699</a>        }
+<a href=#700 id=700 data-nosnippet>700</a>        <span class="prelude-val">Some</span>(len.saturating_sub(<span class="self">self</span>.state_written.load(Ordering::Acquire)))
+<a href=#701 id=701 data-nosnippet>701</a>    }
+<a href=#702 id=702 data-nosnippet>702</a>
+<a href=#703 id=703 data-nosnippet>703</a>    <span class="doccomment">/// Whether a committed turn should write [`STATE_FILE`] now.
+<a href=#704 id=704 data-nosnippet>704</a>    </span><span class="attr">#[must_use]
+<a href=#705 id=705 data-nosnippet>705</a>    </span><span class="kw">pub fn </span>state_due_after_turn(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#706 id=706 data-nosnippet>706</a>        <span class="self">self</span>.state_behind()
+<a href=#707 id=707 data-nosnippet>707</a>            .is_some_and(|behind| behind &gt; WRITE_AFTER_BYTES)
+<a href=#708 id=708 data-nosnippet>708</a>    }
+<a href=#709 id=709 data-nosnippet>709</a>
+<a href=#710 id=710 data-nosnippet>710</a>    <span class="doccomment">/// What [`STATE_FILE`] holds as of this log's tip, with `projection`, this
+<a href=#711 id=711 data-nosnippet>711</a>    /// log's. `None` when this log should not have one, or its layout or tip do
+<a href=#712 id=712 data-nosnippet>712</a>    /// not allow it: the tip is not a record it holds, or a sequence jumped
+<a href=#713 id=713 data-nosnippet>713</a>    /// without a record of damage, which a parse would find and this log did not.
+<a href=#714 id=714 data-nosnippet>714</a>    /// The caller holds off appends, so `projection` is of the same moment.
+<a href=#715 id=715 data-nosnippet>715</a>    </span><span class="attr">#[must_use]
+<a href=#716 id=716 data-nosnippet>716</a>    </span><span class="kw">pub fn </span>state_file(<span class="kw-2">&amp;</span><span class="self">self</span>, projection: <span class="kw-2">&amp;</span>ProjectionFolds) -&gt; <span class="prelude-ty">Option</span>&lt;StateFile&gt; {
+<a href=#717 id=717 data-nosnippet>717</a>        <span class="self">self</span>.state_behind()<span class="question-mark">?</span>;
+<a href=#718 id=718 data-nosnippet>718</a>        <span class="self">self</span>.state_file_of(projection)
+<a href=#719 id=719 data-nosnippet>719</a>    }
+<a href=#720 id=720 data-nosnippet>720</a>
+<a href=#721 id=721 data-nosnippet>721</a>    <span class="doccomment">/// [`Self::state_file`] of a read-only parse, when its file should have one
+<a href=#722 id=722 data-nosnippet>722</a>    /// and it did not open from an up-to-date one: from what it folded as it
+<a href=#723 id=723 data-nosnippet>723</a>    /// opened, or else from `projection`, a fold of it whole. Its owner writes
+<a href=#724 id=724 data-nosnippet>724</a>    /// it when nothing appends to the file (`SessionStore::save_read_only_state`).
+<a href=#725 id=725 data-nosnippet>725</a>    </span><span class="attr">#[must_use]
+<a href=#726 id=726 data-nosnippet>726</a>    </span><span class="kw">pub fn </span>read_only_state_file(
+<a href=#727 id=727 data-nosnippet>727</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#728 id=728 data-nosnippet>728</a>        projection: <span class="kw">impl </span>FnOnce() -&gt; <span class="prelude-ty">Option</span>&lt;ProjectionFolds&gt;,
+<a href=#729 id=729 data-nosnippet>729</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;StateFile&gt; {
+<a href=#730 id=730 data-nosnippet>730</a>        <span class="kw">if </span>!<span class="self">self</span>.read_only || <span class="self">self</span>.torn_tail_ignored {
+<a href=#731 id=731 data-nosnippet>731</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#732 id=732 data-nosnippet>732</a>        }
+<a href=#733 id=733 data-nosnippet>733</a>        <span class="self">self</span>.file_state_behind().filter(|behind| <span class="kw-2">*</span>behind &gt; <span class="number">0</span>)<span class="question-mark">?</span>;
+<a href=#734 id=734 data-nosnippet>734</a>        <span class="self">self</span>.state_file_of(<span class="kw-2">&amp;</span><span class="self">self</span>.opened_folds().or_else(projection)<span class="question-mark">?</span>)
+<a href=#735 id=735 data-nosnippet>735</a>    }
+<a href=#736 id=736 data-nosnippet>736</a>
+<a href=#737 id=737 data-nosnippet>737</a>    <span class="kw">fn </span>state_file_of(<span class="kw-2">&amp;</span><span class="self">self</span>, projection: <span class="kw-2">&amp;</span>ProjectionFolds) -&gt; <span class="prelude-ty">Option</span>&lt;StateFile&gt; {
+<a href=#738 id=738 data-nosnippet>738</a>        <span class="kw">let </span>_append = <span class="self">self
+<a href=#739 id=739 data-nosnippet>739</a>            </span>.append
+<a href=#740 id=740 data-nosnippet>740</a>            .lock()
+<a href=#741 id=741 data-nosnippet>741</a>            .unwrap_or_else(|poisoned| poisoned.into_inner());
+<a href=#742 id=742 data-nosnippet>742</a>        <span class="kw">let </span>storage = <span class="self">self</span>.storage();
+<a href=#743 id=743 data-nosnippet>743</a>        <span class="kw">let </span>lines = storage.lines.as_ref()<span class="question-mark">?</span>;
+<a href=#744 id=744 data-nosnippet>744</a>        <span class="kw">let </span>tip = storage.all.last()<span class="question-mark">?</span>;
+<a href=#745 id=745 data-nosnippet>745</a>        <span class="kw">let </span>(last, offset) = <span class="kw-2">*</span>lines.starts.last()<span class="question-mark">?</span>;
+<a href=#746 id=746 data-nosnippet>746</a>        <span class="kw">let </span>next_seq = <span class="self">self</span>.next_seq.load(Ordering::Acquire);
+<a href=#747 id=747 data-nosnippet>747</a>        <span class="kw">if </span>last != tip.seq || next_seq != tip.seq + <span class="number">1 </span>|| projection.meta.last_event_seq != tip.seq {
+<a href=#748 id=748 data-nosnippet>748</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#749 id=749 data-nosnippet>749</a>        }
+<a href=#750 id=750 data-nosnippet>750</a>        <span class="kw">let </span>initial_taint = <span class="self">self</span>.initial_taint();
+<a href=#751 id=751 data-nosnippet>751</a>        <span class="kw">let </span>unexplained = lines
+<a href=#752 id=752 data-nosnippet>752</a>            .gaps
+<a href=#753 id=753 data-nosnippet>753</a>            .iter()
+<a href=#754 id=754 data-nosnippet>754</a>            .any(|gap| !initial_taint.broad.contains(gap));
+<a href=#755 id=755 data-nosnippet>755</a>        <span class="kw">if </span>unexplained {
+<a href=#756 id=756 data-nosnippet>756</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#757 id=757 data-nosnippet>757</a>        }
+<a href=#758 id=758 data-nosnippet>758</a>        <span class="prelude-val">Some</span>(StateFile {
+<a href=#759 id=759 data-nosnippet>759</a>            version: STATE_VERSION,
+<a href=#760 id=760 data-nosnippet>760</a>            history_format: cookie_agent_protocol::HISTORY_FORMAT,
+<a href=#761 id=761 data-nosnippet>761</a>            session_id: <span class="self">self</span>.session_id,
+<a href=#762 id=762 data-nosnippet>762</a>            at: StateAt {
+<a href=#763 id=763 data-nosnippet>763</a>                seq: tip.seq,
+<a href=#764 id=764 data-nosnippet>764</a>                timestamp: tip.timestamp,
+<a href=#765 id=765 data-nosnippet>765</a>                offset,
+<a href=#766 id=766 data-nosnippet>766</a>            },
+<a href=#767 id=767 data-nosnippet>767</a>            folds: LogFolds::of(
+<a href=#768 id=768 data-nosnippet>768</a>                <span class="kw-2">&amp;</span>storage,
+<a href=#769 id=769 data-nosnippet>769</a>                <span class="self">self</span>.validation
+<a href=#770 id=770 data-nosnippet>770</a>                    .lock()
+<a href=#771 id=771 data-nosnippet>771</a>                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+<a href=#772 id=772 data-nosnippet>772</a>                    .clone(),
+<a href=#773 id=773 data-nosnippet>773</a>                initial_taint,
+<a href=#774 id=774 data-nosnippet>774</a>                <span class="self">self</span>.diagnostics.clone(),
+<a href=#775 id=775 data-nosnippet>775</a>                <span class="self">self</span>.render_only.clone(),
+<a href=#776 id=776 data-nosnippet>776</a>                next_seq,
+<a href=#777 id=777 data-nosnippet>777</a>                {
+<a href=#778 id=778 data-nosnippet>778</a>                    <span class="comment">// Filled from the session's settings at open
+<a href=#779 id=779 data-nosnippet>779</a>                    // (`SessionProjection::apply_settings`), not stored.
+<a href=#780 id=780 data-nosnippet>780</a>                    </span><span class="kw">let </span><span class="kw-2">mut </span>projection = projection.clone();
+<a href=#781 id=781 data-nosnippet>781</a>                    projection.meta.settings = Default::default();
+<a href=#782 id=782 data-nosnippet>782</a>                    projection
+<a href=#783 id=783 data-nosnippet>783</a>                },
+<a href=#784 id=784 data-nosnippet>784</a>            )<span class="question-mark">?</span>,
+<a href=#785 id=785 data-nosnippet>785</a>        })
+<a href=#786 id=786 data-nosnippet>786</a>    }
+<a href=#787 id=787 data-nosnippet>787</a>
+<a href=#788 id=788 data-nosnippet>788</a>    <span class="doccomment">/// On an owned open: removes [`STATE_FILE`] when this log did not open from
+<a href=#789 id=789 data-nosnippet>789</a>    /// it, as it does not match the log, or when the log is shorter than the
+<a href=#790 id=790 data-nosnippet>790</a>    /// least that has one ([`STATE_MIN_LOG_BYTES`]), though it matches. Nothing
+<a href=#791 id=791 data-nosnippet>791</a>    /// else would: such a file is read at every open and thrown away, and only a
+<a href=#792 id=792 data-nosnippet>792</a>    /// log that is due one writes it again. A removal that fails leaves it for
+<a href=#793 id=793 data-nosnippet>793</a>    /// the next owned open.
+<a href=#794 id=794 data-nosnippet>794</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>settle_state_file(<span class="kw-2">&amp;</span><span class="self">self</span>) {
+<a href=#795 id=795 data-nosnippet>795</a>        <span class="kw">let </span>short = <span class="self">self
+<a href=#796 id=796 data-nosnippet>796</a>            </span>.storage()
+<a href=#797 id=797 data-nosnippet>797</a>            .lines
+<a href=#798 id=798 data-nosnippet>798</a>            .as_ref()
+<a href=#799 id=799 data-nosnippet>799</a>            .is_none_or(|lines| lines.len &lt; state_min_log_bytes());
+<a href=#800 id=800 data-nosnippet>800</a>        <span class="kw">if </span>!short &amp;&amp; <span class="self">self</span>.state_written.load(Ordering::Acquire) &gt; <span class="number">0 </span>{
+<a href=#801 id=801 data-nosnippet>801</a>            <span class="kw">return</span>;
+<a href=#802 id=802 data-nosnippet>802</a>        }
+<a href=#803 id=803 data-nosnippet>803</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(directory) = <span class="self">self</span>.path.parent() <span class="kw">else </span>{
+<a href=#804 id=804 data-nosnippet>804</a>            <span class="kw">return</span>;
+<a href=#805 id=805 data-nosnippet>805</a>        };
+<a href=#806 id=806 data-nosnippet>806</a>        <span class="kw">let </span>path = directory.join(STATE_FILE);
+<a href=#807 id=807 data-nosnippet>807</a>        <span class="kw">match </span>fs::remove_file(<span class="kw-2">&amp;</span>path) {
+<a href=#808 id=808 data-nosnippet>808</a>            <span class="prelude-val">Ok</span>(()) =&gt; {}
+<a href=#809 id=809 data-nosnippet>809</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.kind() == io::ErrorKind::NotFound =&gt; {}
+<a href=#810 id=810 data-nosnippet>810</a>            <span class="prelude-val">Err</span>(error) =&gt; {
+<a href=#811 id=811 data-nosnippet>811</a>                <span class="macro">eprintln!</span>(<span class="string">"{}: could not be removed: {error}"</span>, path.display());
+<a href=#812 id=812 data-nosnippet>812</a>                <span class="kw">return</span>;
+<a href=#813 id=813 data-nosnippet>813</a>            }
+<a href=#814 id=814 data-nosnippet>814</a>        }
+<a href=#815 id=815 data-nosnippet>815</a>        <span class="self">self</span>.state_written.store(<span class="number">0</span>, Ordering::Release);
+<a href=#816 id=816 data-nosnippet>816</a>    }
+<a href=#817 id=817 data-nosnippet>817</a>
+<a href=#818 id=818 data-nosnippet>818</a>    <span class="doccomment">/// Notes that `state`, this log's, is now in [`STATE_FILE`].
+<a href=#819 id=819 data-nosnippet>819</a>    </span><span class="kw">pub fn </span>note_state_written(<span class="kw-2">&amp;</span><span class="self">self</span>, state: <span class="kw-2">&amp;</span>StateFile) {
+<a href=#820 id=820 data-nosnippet>820</a>        <span class="self">self</span>.state_written
+<a href=#821 id=821 data-nosnippet>821</a>            .store(state.folds.lines.len, Ordering::Release);
+<a href=#822 id=822 data-nosnippet>822</a>    }
+<a href=#823 id=823 data-nosnippet>823</a>}
+<a href=#824 id=824 data-nosnippet>824</a>
+<a href=#825 id=825 data-nosnippet>825</a><span class="kw">impl </span>StateFile {
+<a href=#826 id=826 data-nosnippet>826</a>    <span class="doccomment">/// The file's bytes. Two equal states give the same ones.
+<a href=#827 id=827 data-nosnippet>827</a>    </span><span class="kw">pub fn </span>to_bytes(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;u8&gt;, serde_json::Error&gt; {
+<a href=#828 id=828 data-nosnippet>828</a>        serde_json::to_vec(<span class="self">self</span>)
+<a href=#829 id=829 data-nosnippet>829</a>    }
+<a href=#830 id=830 data-nosnippet>830</a>}
+<a href=#831 id=831 data-nosnippet>831</a>
+<a href=#832 id=832 data-nosnippet>832</a><span class="kw">impl </span>LogFolds {
+<a href=#833 id=833 data-nosnippet>833</a>    <span class="kw">fn </span>of(
+<a href=#834 id=834 data-nosnippet>834</a>        storage: <span class="kw-2">&amp;</span>EventStorage,
+<a href=#835 id=835 data-nosnippet>835</a>        validation: ValidationState,
+<a href=#836 id=836 data-nosnippet>836</a>        initial_taint: ValidationTaint,
+<a href=#837 id=837 data-nosnippet>837</a>        diagnostics: Vec&lt;EventLoadDiagnostic&gt;,
+<a href=#838 id=838 data-nosnippet>838</a>        render_only: <span class="prelude-ty">Option</span>&lt;RenderOnly&gt;,
+<a href=#839 id=839 data-nosnippet>839</a>        next_seq: u64,
+<a href=#840 id=840 data-nosnippet>840</a>        projection: ProjectionFolds,
+<a href=#841 id=841 data-nosnippet>841</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#842 id=842 data-nosnippet>842</a>        <span class="kw">let </span>lines = storage.lines.clone()<span class="question-mark">?</span>;
+<a href=#843 id=843 data-nosnippet>843</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
+<a href=#844 id=844 data-nosnippet>844</a>            window: storage.window,
+<a href=#845 id=845 data-nosnippet>845</a>            context: storage.context,
+<a href=#846 id=846 data-nosnippet>846</a>            pinned: storage.all[..storage.window_position()].to_vec(),
+<a href=#847 id=847 data-nosnippet>847</a>            view_start: storage.view_start.clone(),
+<a href=#848 id=848 data-nosnippet>848</a>            page_bookmarks: storage.page_bookmarks.clone(),
+<a href=#849 id=849 data-nosnippet>849</a>            refused: Arc::clone(<span class="kw-2">&amp;</span>storage.refused),
+<a href=#850 id=850 data-nosnippet>850</a>            index: storage.index.clone(),
+<a href=#851 id=851 data-nosnippet>851</a>            physical_model_turns: storage.physical_model_turns,
+<a href=#852 id=852 data-nosnippet>852</a>            raw: StoredRaw::of(<span class="kw-2">&amp;</span>storage.raw, <span class="kw-2">&amp;</span>lines)<span class="question-mark">?</span>,
+<a href=#853 id=853 data-nosnippet>853</a>            lines,
+<a href=#854 id=854 data-nosnippet>854</a>            validation,
+<a href=#855 id=855 data-nosnippet>855</a>            initial_taint,
+<a href=#856 id=856 data-nosnippet>856</a>            diagnostics,
+<a href=#857 id=857 data-nosnippet>857</a>            render_only,
+<a href=#858 id=858 data-nosnippet>858</a>            next_seq,
+<a href=#859 id=859 data-nosnippet>859</a>            projection,
+<a href=#860 id=860 data-nosnippet>860</a>        })
+<a href=#861 id=861 data-nosnippet>861</a>    }
+<a href=#862 id=862 data-nosnippet>862</a>}
+<a href=#863 id=863 data-nosnippet>863</a>
+<a href=#864 id=864 data-nosnippet>864</a><span class="attr">#[cfg(any(test, feature = <span class="string">"test-support"</span>))]
+<a href=#865 id=865 data-nosnippet>865</a></span><span class="kw">mod </span>reference;
+<a href=#866 id=866 data-nosnippet>866</a>
+<a href=#867 id=867 data-nosnippet>867</a><span class="attr">#[cfg(test)]
+<a href=#868 id=868 data-nosnippet>868</a></span><span class="kw">mod </span>tests;
 </code></pre></div></section></main></body></html>
