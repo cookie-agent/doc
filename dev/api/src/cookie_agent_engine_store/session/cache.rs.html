@@ -315,105 +315,117 @@
 <a href=#315 id=315 data-nosnippet>315</a>    <span class="prelude-val">Some</span>((meta.meta, facts))
 <a href=#316 id=316 data-nosnippet>316</a>}
 <a href=#317 id=317 data-nosnippet>317</a>
-<a href=#318 id=318 data-nosnippet>318</a><span class="doccomment">/// Retries a replacement that lost a race for the staged source or the target.
-<a href=#319 id=319 data-nosnippet>319</a>/// `replace_windows_path` prefers a superseding POSIX rename, which tolerates an
-<a href=#320 id=320 data-nosnippet>320</a>/// open target, so the remaining contention is an antivirus scanner or indexer
-<a href=#321 id=321 data-nosnippet>321</a>/// holding the staged temporary open, plus the same open-target contention as
-<a href=#322 id=322 data-nosnippet>322</a>/// before on hosts that fall back to `MoveFileExW`. The retryable set is
-<a href=#323 id=323 data-nosnippet>323</a>/// therefore unchanged.
-<a href=#324 id=324 data-nosnippet>324</a></span><span class="attr">#[cfg(windows)]
-<a href=#325 id=325 data-nosnippet>325</a></span><span class="kw">pub fn </span>replace_windows_path_with_retry(source: <span class="kw-2">&amp;</span>Path, target: <span class="kw-2">&amp;</span>Path) -&gt; std::io::Result&lt;()&gt; {
-<a href=#326 id=326 data-nosnippet>326</a>    <span class="kw">const </span>ATTEMPTS: usize = <span class="number">50</span>;
-<a href=#327 id=327 data-nosnippet>327</a>    <span class="kw">const </span>BACKOFF: cookie_agent_identity::Backoff =
-<a href=#328 id=328 data-nosnippet>328</a>        cookie_agent_identity::Backoff::fixed(std::time::Duration::from_millis(<span class="number">25</span>));
+<a href=#318 id=318 data-nosnippet>318</a><span class="doccomment">/// Whether the `metadata` in `directory` says its session is an ACP agent's own
+<a href=#319 id=319 data-nosnippet>319</a>/// subagent, whatever its log recorded since.
+<a href=#320 id=320 data-nosnippet>320</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>saved_acp_subagent(directory: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Option</span>&lt;bool&gt; {
+<a href=#321 id=321 data-nosnippet>321</a>    <span class="attr">#[derive(serde::Deserialize)]
+<a href=#322 id=322 data-nosnippet>322</a>    </span><span class="kw">struct </span>Metadata {
+<a href=#323 id=323 data-nosnippet>323</a>        browse: BrowseCache,
+<a href=#324 id=324 data-nosnippet>324</a>    }
+<a href=#325 id=325 data-nosnippet>325</a>    <span class="kw">let </span>bytes = cookie_agent_models::secure_store::read_replaced(<span class="kw-2">&amp;</span>meta_path(directory)).ok()<span class="question-mark">?</span>;
+<a href=#326 id=326 data-nosnippet>326</a>    <span class="kw">let </span>meta: Metadata = serde_json::from_slice(<span class="kw-2">&amp;</span>bytes).ok()<span class="question-mark">?</span>;
+<a href=#327 id=327 data-nosnippet>327</a>    <span class="prelude-val">Some</span>(meta.browse.facts.acp_subagent)
+<a href=#328 id=328 data-nosnippet>328</a>}
 <a href=#329 id=329 data-nosnippet>329</a>
-<a href=#330 id=330 data-nosnippet>330</a>    <span class="kw">let </span><span class="kw-2">mut </span>pauses = BACKOFF.delays();
-<a href=#331 id=331 data-nosnippet>331</a>    <span class="kw">for </span>attempt <span class="kw">in </span><span class="number">0</span>..ATTEMPTS {
-<a href=#332 id=332 data-nosnippet>332</a>        <span class="kw">match </span>cookie_agent_models::secure_store::replace_windows_path(source, target) {
-<a href=#333 id=333 data-nosnippet>333</a>            <span class="prelude-val">Ok</span>(()) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>(()),
-<a href=#334 id=334 data-nosnippet>334</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>attempt + <span class="number">1 </span>&lt; ATTEMPTS &amp;&amp; windows_replace_is_contended(<span class="kw-2">&amp;</span>error) =&gt; {
-<a href=#335 id=335 data-nosnippet>335</a>                std::thread::sleep(pauses.next_delay());
-<a href=#336 id=336 data-nosnippet>336</a>            }
-<a href=#337 id=337 data-nosnippet>337</a>            <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(error),
-<a href=#338 id=338 data-nosnippet>338</a>        }
-<a href=#339 id=339 data-nosnippet>339</a>    }
-<a href=#340 id=340 data-nosnippet>340</a>    <span class="macro">unreachable!</span>(<span class="string">"path replacement attempts are nonzero"</span>)
-<a href=#341 id=341 data-nosnippet>341</a>}
-<a href=#342 id=342 data-nosnippet>342</a>
-<a href=#343 id=343 data-nosnippet>343</a><span class="attr">#[cfg(windows)]
-<a href=#344 id=344 data-nosnippet>344</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>windows_replace_is_contended(error: <span class="kw-2">&amp;</span>std::io::Error) -&gt; bool {
-<a href=#345 id=345 data-nosnippet>345</a>    error.kind() == std::io::ErrorKind::PermissionDenied
-<a href=#346 id=346 data-nosnippet>346</a>        || <span class="macro">matches!</span>(error.raw_os_error(), <span class="prelude-val">Some</span>(<span class="number">5 </span>| <span class="number">32</span>))
-<a href=#347 id=347 data-nosnippet>347</a>}
-<a href=#348 id=348 data-nosnippet>348</a>
-<a href=#349 id=349 data-nosnippet>349</a><span class="doccomment">/// The `metadata` file of the session in `directory`, when it is no older
-<a href=#350 id=350 data-nosnippet>350</a>/// than the session's log, so it holds all the log does, lists the session's
-<a href=#351 id=351 data-nosnippet>351</a>/// attachments, and says no run is going, which only a live daemon can know.
-<a href=#352 id=352 data-nosnippet>352</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>settled_meta(directory: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Option</span>&lt;SessionMeta&gt; {
-<a href=#353 id=353 data-nosnippet>353</a>    <span class="kw">let </span>cache = directory.join(SESSION_META_FILE);
-<a href=#354 id=354 data-nosnippet>354</a>    <span class="kw">let </span>events = directory.join(EVENTS_FILE);
-<a href=#355 id=355 data-nosnippet>355</a>    <span class="kw">let </span>modified = |path: <span class="kw-2">&amp;</span>Path| fs::metadata(path).and_then(|metadata| metadata.modified());
-<a href=#356 id=356 data-nosnippet>356</a>    <span class="kw">if </span>modified(<span class="kw-2">&amp;</span>cache).ok()<span class="question-mark">? </span>&lt; modified(<span class="kw-2">&amp;</span>events).ok()<span class="question-mark">? </span>{
-<a href=#357 id=357 data-nosnippet>357</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#358 id=358 data-nosnippet>358</a>    }
-<a href=#359 id=359 data-nosnippet>359</a>    read_cache(<span class="kw-2">&amp;</span>cache, <span class="kw-2">&amp;</span>events)
-<a href=#360 id=360 data-nosnippet>360</a>        .ok()
-<a href=#361 id=361 data-nosnippet>361</a>        .filter(|meta| !meta.attachments.is_empty() &amp;&amp; meta.status != SessionStatus::Running)
-<a href=#362 id=362 data-nosnippet>362</a>}
-<a href=#363 id=363 data-nosnippet>363</a>
-<a href=#364 id=364 data-nosnippet>364</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>read_cache(path: <span class="kw-2">&amp;</span>Path, events_path: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;SessionMeta, SessionError&gt; {
-<a href=#365 id=365 data-nosnippet>365</a>    <span class="comment">// Listing reads the cache while its session's writer replaces it.
-<a href=#366 id=366 data-nosnippet>366</a>    </span><span class="kw">let </span>bytes = cookie_agent_models::secure_store::read_replaced(path).map_err(|source| {
-<a href=#367 id=367 data-nosnippet>367</a>        SessionError::Io {
-<a href=#368 id=368 data-nosnippet>368</a>            path: path.to_owned(),
-<a href=#369 id=369 data-nosnippet>369</a>            source,
-<a href=#370 id=370 data-nosnippet>370</a>        }
-<a href=#371 id=371 data-nosnippet>371</a>    })<span class="question-mark">?</span>;
-<a href=#372 id=372 data-nosnippet>372</a>    <span class="comment">// Every cache this build writes decodes straight into its type; only
-<a href=#373 id=373 data-nosnippet>373</a>    // one written without `last_activity` takes the repairing path below.
-<a href=#374 id=374 data-nosnippet>374</a>    </span><span class="kw">if let </span><span class="prelude-val">Ok</span>(meta) = serde_json::from_slice::&lt;SessionMeta&gt;(<span class="kw-2">&amp;</span>bytes) {
-<a href=#375 id=375 data-nosnippet>375</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(meta);
-<a href=#376 id=376 data-nosnippet>376</a>    }
-<a href=#377 id=377 data-nosnippet>377</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = serde_json::from_slice::&lt;serde_json::Value&gt;(<span class="kw-2">&amp;</span>bytes).map_err(|source| {
-<a href=#378 id=378 data-nosnippet>378</a>        SessionError::Json {
-<a href=#379 id=379 data-nosnippet>379</a>            path: path.to_owned(),
-<a href=#380 id=380 data-nosnippet>380</a>            source,
-<a href=#381 id=381 data-nosnippet>381</a>        }
-<a href=#382 id=382 data-nosnippet>382</a>    })<span class="question-mark">?</span>;
-<a href=#383 id=383 data-nosnippet>383</a>    <span class="kw">if </span>value.get(<span class="string">"last_activity"</span>).is_none() {
-<a href=#384 id=384 data-nosnippet>384</a>        <span class="kw">let </span>modified = fs::metadata(events_path)
-<a href=#385 id=385 data-nosnippet>385</a>            .and_then(|metadata| metadata.modified())
-<a href=#386 id=386 data-nosnippet>386</a>            .map_err(|source| SessionError::Io {
-<a href=#387 id=387 data-nosnippet>387</a>                path: events_path.to_owned(),
-<a href=#388 id=388 data-nosnippet>388</a>                source,
-<a href=#389 id=389 data-nosnippet>389</a>            })<span class="question-mark">?</span>;
-<a href=#390 id=390 data-nosnippet>390</a>        <span class="kw">let </span>timestamp =
-<a href=#391 id=391 data-nosnippet>391</a>            jiff::Timestamp::try_from(modified).unwrap_or_else(|<span class="kw">_</span>| jiff::Timestamp::now());
-<a href=#392 id=392 data-nosnippet>392</a>        value
-<a href=#393 id=393 data-nosnippet>393</a>            .as_object_mut()
-<a href=#394 id=394 data-nosnippet>394</a>            .ok_or_else(|| SessionError::Json {
-<a href=#395 id=395 data-nosnippet>395</a>                path: path.to_owned(),
-<a href=#396 id=396 data-nosnippet>396</a>                source: serde_json::Error::io(std::io::Error::new(
-<a href=#397 id=397 data-nosnippet>397</a>                    std::io::ErrorKind::InvalidData,
-<a href=#398 id=398 data-nosnippet>398</a>                    <span class="string">"session metadata is not an object"</span>,
-<a href=#399 id=399 data-nosnippet>399</a>                )),
-<a href=#400 id=400 data-nosnippet>400</a>            })<span class="question-mark">?
-<a href=#401 id=401 data-nosnippet>401</a>            </span>.insert(
-<a href=#402 id=402 data-nosnippet>402</a>                <span class="string">"last_activity"</span>.into(),
-<a href=#403 id=403 data-nosnippet>403</a>                serde_json::to_value(timestamp).expect(<span class="string">"timestamp serializes"</span>),
-<a href=#404 id=404 data-nosnippet>404</a>            );
-<a href=#405 id=405 data-nosnippet>405</a>    }
-<a href=#406 id=406 data-nosnippet>406</a>    serde_json::from_value(value).map_err(|source| SessionError::Json {
-<a href=#407 id=407 data-nosnippet>407</a>        path: path.to_owned(),
-<a href=#408 id=408 data-nosnippet>408</a>        source,
-<a href=#409 id=409 data-nosnippet>409</a>    })
-<a href=#410 id=410 data-nosnippet>410</a>}
-<a href=#411 id=411 data-nosnippet>411</a>
-<a href=#412 id=412 data-nosnippet>412</a><span class="macro">thread_local!</span> {
-<a href=#413 id=413 data-nosnippet>413</a>    <span class="doccomment">/// Which stores this thread holds a `lock_mutation` guard for. Keyed by store
-<a href=#414 id=414 data-nosnippet>414</a>    /// identity, so nesting two stores on one thread cannot make the second one
-<a href=#415 id=415 data-nosnippet>415</a>    /// skip its own mutex (review L15).
-<a href=#416 id=416 data-nosnippet>416</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">static </span>MUTATION_DEPTH: std::cell::RefCell&lt;HashMap&lt;usize, HeldMutation&gt;&gt; =
-<a href=#417 id=417 data-nosnippet>417</a>        std::cell::RefCell::new(HashMap::new());
-<a href=#418 id=418 data-nosnippet>418</a>}
+<a href=#330 id=330 data-nosnippet>330</a><span class="doccomment">/// Retries a replacement that lost a race for the staged source or the target.
+<a href=#331 id=331 data-nosnippet>331</a>/// `replace_windows_path` prefers a superseding POSIX rename, which tolerates an
+<a href=#332 id=332 data-nosnippet>332</a>/// open target, so the remaining contention is an antivirus scanner or indexer
+<a href=#333 id=333 data-nosnippet>333</a>/// holding the staged temporary open, plus the same open-target contention as
+<a href=#334 id=334 data-nosnippet>334</a>/// before on hosts that fall back to `MoveFileExW`. The retryable set is
+<a href=#335 id=335 data-nosnippet>335</a>/// therefore unchanged.
+<a href=#336 id=336 data-nosnippet>336</a></span><span class="attr">#[cfg(windows)]
+<a href=#337 id=337 data-nosnippet>337</a></span><span class="kw">pub fn </span>replace_windows_path_with_retry(source: <span class="kw-2">&amp;</span>Path, target: <span class="kw-2">&amp;</span>Path) -&gt; std::io::Result&lt;()&gt; {
+<a href=#338 id=338 data-nosnippet>338</a>    <span class="kw">const </span>ATTEMPTS: usize = <span class="number">50</span>;
+<a href=#339 id=339 data-nosnippet>339</a>    <span class="kw">const </span>BACKOFF: cookie_agent_identity::Backoff =
+<a href=#340 id=340 data-nosnippet>340</a>        cookie_agent_identity::Backoff::fixed(std::time::Duration::from_millis(<span class="number">25</span>));
+<a href=#341 id=341 data-nosnippet>341</a>
+<a href=#342 id=342 data-nosnippet>342</a>    <span class="kw">let </span><span class="kw-2">mut </span>pauses = BACKOFF.delays();
+<a href=#343 id=343 data-nosnippet>343</a>    <span class="kw">for </span>attempt <span class="kw">in </span><span class="number">0</span>..ATTEMPTS {
+<a href=#344 id=344 data-nosnippet>344</a>        <span class="kw">match </span>cookie_agent_models::secure_store::replace_windows_path(source, target) {
+<a href=#345 id=345 data-nosnippet>345</a>            <span class="prelude-val">Ok</span>(()) =&gt; <span class="kw">return </span><span class="prelude-val">Ok</span>(()),
+<a href=#346 id=346 data-nosnippet>346</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>attempt + <span class="number">1 </span>&lt; ATTEMPTS &amp;&amp; windows_replace_is_contended(<span class="kw-2">&amp;</span>error) =&gt; {
+<a href=#347 id=347 data-nosnippet>347</a>                std::thread::sleep(pauses.next_delay());
+<a href=#348 id=348 data-nosnippet>348</a>            }
+<a href=#349 id=349 data-nosnippet>349</a>            <span class="prelude-val">Err</span>(error) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(error),
+<a href=#350 id=350 data-nosnippet>350</a>        }
+<a href=#351 id=351 data-nosnippet>351</a>    }
+<a href=#352 id=352 data-nosnippet>352</a>    <span class="macro">unreachable!</span>(<span class="string">"path replacement attempts are nonzero"</span>)
+<a href=#353 id=353 data-nosnippet>353</a>}
+<a href=#354 id=354 data-nosnippet>354</a>
+<a href=#355 id=355 data-nosnippet>355</a><span class="attr">#[cfg(windows)]
+<a href=#356 id=356 data-nosnippet>356</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>windows_replace_is_contended(error: <span class="kw-2">&amp;</span>std::io::Error) -&gt; bool {
+<a href=#357 id=357 data-nosnippet>357</a>    error.kind() == std::io::ErrorKind::PermissionDenied
+<a href=#358 id=358 data-nosnippet>358</a>        || <span class="macro">matches!</span>(error.raw_os_error(), <span class="prelude-val">Some</span>(<span class="number">5 </span>| <span class="number">32</span>))
+<a href=#359 id=359 data-nosnippet>359</a>}
+<a href=#360 id=360 data-nosnippet>360</a>
+<a href=#361 id=361 data-nosnippet>361</a><span class="doccomment">/// The `metadata` file of the session in `directory`, when it is no older
+<a href=#362 id=362 data-nosnippet>362</a>/// than the session's log, so it holds all the log does, lists the session's
+<a href=#363 id=363 data-nosnippet>363</a>/// attachments, and says no run is going, which only a live daemon can know.
+<a href=#364 id=364 data-nosnippet>364</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>settled_meta(directory: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Option</span>&lt;SessionMeta&gt; {
+<a href=#365 id=365 data-nosnippet>365</a>    <span class="kw">let </span>cache = directory.join(SESSION_META_FILE);
+<a href=#366 id=366 data-nosnippet>366</a>    <span class="kw">let </span>events = directory.join(EVENTS_FILE);
+<a href=#367 id=367 data-nosnippet>367</a>    <span class="kw">let </span>modified = |path: <span class="kw-2">&amp;</span>Path| fs::metadata(path).and_then(|metadata| metadata.modified());
+<a href=#368 id=368 data-nosnippet>368</a>    <span class="kw">if </span>modified(<span class="kw-2">&amp;</span>cache).ok()<span class="question-mark">? </span>&lt; modified(<span class="kw-2">&amp;</span>events).ok()<span class="question-mark">? </span>{
+<a href=#369 id=369 data-nosnippet>369</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#370 id=370 data-nosnippet>370</a>    }
+<a href=#371 id=371 data-nosnippet>371</a>    read_cache(<span class="kw-2">&amp;</span>cache, <span class="kw-2">&amp;</span>events)
+<a href=#372 id=372 data-nosnippet>372</a>        .ok()
+<a href=#373 id=373 data-nosnippet>373</a>        .filter(|meta| !meta.attachments.is_empty() &amp;&amp; meta.status != SessionStatus::Running)
+<a href=#374 id=374 data-nosnippet>374</a>}
+<a href=#375 id=375 data-nosnippet>375</a>
+<a href=#376 id=376 data-nosnippet>376</a><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>read_cache(path: <span class="kw-2">&amp;</span>Path, events_path: <span class="kw-2">&amp;</span>Path) -&gt; <span class="prelude-ty">Result</span>&lt;SessionMeta, SessionError&gt; {
+<a href=#377 id=377 data-nosnippet>377</a>    <span class="comment">// Listing reads the cache while its session's writer replaces it.
+<a href=#378 id=378 data-nosnippet>378</a>    </span><span class="kw">let </span>bytes = cookie_agent_models::secure_store::read_replaced(path).map_err(|source| {
+<a href=#379 id=379 data-nosnippet>379</a>        SessionError::Io {
+<a href=#380 id=380 data-nosnippet>380</a>            path: path.to_owned(),
+<a href=#381 id=381 data-nosnippet>381</a>            source,
+<a href=#382 id=382 data-nosnippet>382</a>        }
+<a href=#383 id=383 data-nosnippet>383</a>    })<span class="question-mark">?</span>;
+<a href=#384 id=384 data-nosnippet>384</a>    <span class="comment">// Every cache this build writes decodes straight into its type; only
+<a href=#385 id=385 data-nosnippet>385</a>    // one written without `last_activity` takes the repairing path below.
+<a href=#386 id=386 data-nosnippet>386</a>    </span><span class="kw">if let </span><span class="prelude-val">Ok</span>(meta) = serde_json::from_slice::&lt;SessionMeta&gt;(<span class="kw-2">&amp;</span>bytes) {
+<a href=#387 id=387 data-nosnippet>387</a>        <span class="kw">return </span><span class="prelude-val">Ok</span>(meta);
+<a href=#388 id=388 data-nosnippet>388</a>    }
+<a href=#389 id=389 data-nosnippet>389</a>    <span class="kw">let </span><span class="kw-2">mut </span>value = serde_json::from_slice::&lt;serde_json::Value&gt;(<span class="kw-2">&amp;</span>bytes).map_err(|source| {
+<a href=#390 id=390 data-nosnippet>390</a>        SessionError::Json {
+<a href=#391 id=391 data-nosnippet>391</a>            path: path.to_owned(),
+<a href=#392 id=392 data-nosnippet>392</a>            source,
+<a href=#393 id=393 data-nosnippet>393</a>        }
+<a href=#394 id=394 data-nosnippet>394</a>    })<span class="question-mark">?</span>;
+<a href=#395 id=395 data-nosnippet>395</a>    <span class="kw">if </span>value.get(<span class="string">"last_activity"</span>).is_none() {
+<a href=#396 id=396 data-nosnippet>396</a>        <span class="kw">let </span>modified = fs::metadata(events_path)
+<a href=#397 id=397 data-nosnippet>397</a>            .and_then(|metadata| metadata.modified())
+<a href=#398 id=398 data-nosnippet>398</a>            .map_err(|source| SessionError::Io {
+<a href=#399 id=399 data-nosnippet>399</a>                path: events_path.to_owned(),
+<a href=#400 id=400 data-nosnippet>400</a>                source,
+<a href=#401 id=401 data-nosnippet>401</a>            })<span class="question-mark">?</span>;
+<a href=#402 id=402 data-nosnippet>402</a>        <span class="kw">let </span>timestamp =
+<a href=#403 id=403 data-nosnippet>403</a>            jiff::Timestamp::try_from(modified).unwrap_or_else(|<span class="kw">_</span>| jiff::Timestamp::now());
+<a href=#404 id=404 data-nosnippet>404</a>        value
+<a href=#405 id=405 data-nosnippet>405</a>            .as_object_mut()
+<a href=#406 id=406 data-nosnippet>406</a>            .ok_or_else(|| SessionError::Json {
+<a href=#407 id=407 data-nosnippet>407</a>                path: path.to_owned(),
+<a href=#408 id=408 data-nosnippet>408</a>                source: serde_json::Error::io(std::io::Error::new(
+<a href=#409 id=409 data-nosnippet>409</a>                    std::io::ErrorKind::InvalidData,
+<a href=#410 id=410 data-nosnippet>410</a>                    <span class="string">"session metadata is not an object"</span>,
+<a href=#411 id=411 data-nosnippet>411</a>                )),
+<a href=#412 id=412 data-nosnippet>412</a>            })<span class="question-mark">?
+<a href=#413 id=413 data-nosnippet>413</a>            </span>.insert(
+<a href=#414 id=414 data-nosnippet>414</a>                <span class="string">"last_activity"</span>.into(),
+<a href=#415 id=415 data-nosnippet>415</a>                serde_json::to_value(timestamp).expect(<span class="string">"timestamp serializes"</span>),
+<a href=#416 id=416 data-nosnippet>416</a>            );
+<a href=#417 id=417 data-nosnippet>417</a>    }
+<a href=#418 id=418 data-nosnippet>418</a>    serde_json::from_value(value).map_err(|source| SessionError::Json {
+<a href=#419 id=419 data-nosnippet>419</a>        path: path.to_owned(),
+<a href=#420 id=420 data-nosnippet>420</a>        source,
+<a href=#421 id=421 data-nosnippet>421</a>    })
+<a href=#422 id=422 data-nosnippet>422</a>}
+<a href=#423 id=423 data-nosnippet>423</a>
+<a href=#424 id=424 data-nosnippet>424</a><span class="macro">thread_local!</span> {
+<a href=#425 id=425 data-nosnippet>425</a>    <span class="doccomment">/// Which stores this thread holds a `lock_mutation` guard for. Keyed by store
+<a href=#426 id=426 data-nosnippet>426</a>    /// identity, so nesting two stores on one thread cannot make the second one
+<a href=#427 id=427 data-nosnippet>427</a>    /// skip its own mutex (review L15).
+<a href=#428 id=428 data-nosnippet>428</a>    </span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">static </span>MUTATION_DEPTH: std::cell::RefCell&lt;HashMap&lt;usize, HeldMutation&gt;&gt; =
+<a href=#429 id=429 data-nosnippet>429</a>        std::cell::RefCell::new(HashMap::new());
+<a href=#430 id=430 data-nosnippet>430</a>}
 </code></pre></div></section></main></body></html>

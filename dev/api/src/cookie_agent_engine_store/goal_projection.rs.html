@@ -895,29 +895,35 @@
 <a href=#895 id=895 data-nosnippet>895</a>    agent_hop.is_some() == <span class="macro">matches!</span>(owner, ProducerOwner::Agent { .. })
 <a href=#896 id=896 data-nosnippet>896</a>}
 <a href=#897 id=897 data-nosnippet>897</a>
-<a href=#898 id=898 data-nosnippet>898</a><span class="doccomment">/// Whether a log's producer state needs reconciliation after a restart: an active goal, an unread message, or a message consumed without its
-<a href=#899 id=899 data-nosnippet>899</a>/// consumption record.
-<a href=#900 id=900 data-nosnippet>900</a></span><span class="kw">pub fn </span>producer_state_pending(projection: <span class="kw-2">&amp;</span>GoalProducerProjection) -&gt; bool {
-<a href=#901 id=901 data-nosnippet>901</a>    projection.goal.is_some()
-<a href=#902 id=902 data-nosnippet>902</a>        || projection
-<a href=#903 id=903 data-nosnippet>903</a>            .messages
-<a href=#904 id=904 data-nosnippet>904</a>            .iter()
-<a href=#905 id=905 data-nosnippet>905</a>            .any(|message| pending(message) || (message.consumed &amp;&amp; !message.consumption_recorded))
-<a href=#906 id=906 data-nosnippet>906</a>}
-<a href=#907 id=907 data-nosnippet>907</a>
-<a href=#908 id=908 data-nosnippet>908</a><span class="doccomment">/// Whether a message is accepted but neither consumed nor discarded: mail
-<a href=#909 id=909 data-nosnippet>909</a>/// addressed to the session that it still owes a wake.
-<a href=#910 id=910 data-nosnippet>910</a>///
-<a href=#911 id=911 data-nosnippet>911</a>/// This is the race-free "a wake is owed" signal: `ProducerMessageAccepted` is
-<a href=#912 id=912 data-nosnippet>912</a>/// durable before a send reports success, and a message stays pending through
-<a href=#913 id=913 data-nosnippet>913</a>/// the whole window before its consumer's `RunStarted` flips session status to
-<a href=#914 id=914 data-nosnippet>914</a>/// `Running` (it clears only when a committed model turn has actually consumed
-<a href=#915 id=915 data-nosnippet>915</a>/// it). Liveness checks therefore cannot miss a steered finished child in the
-<a href=#916 id=916 data-nosnippet>916</a>/// gap between acceptance and run admission.
-<a href=#917 id=917 data-nosnippet>917</a></span><span class="kw">pub fn </span>pending(message: <span class="kw-2">&amp;</span>ProducerMessageRecord) -&gt; bool {
-<a href=#918 id=918 data-nosnippet>918</a>    !message.consumed &amp;&amp; !message.discarded
-<a href=#919 id=919 data-nosnippet>919</a>}
-<a href=#920 id=920 data-nosnippet>920</a>
-<a href=#921 id=921 data-nosnippet>921</a><span class="attr">#[cfg(test)]
-<a href=#922 id=922 data-nosnippet>922</a></span><span class="kw">mod </span>tests;
+<a href=#898 id=898 data-nosnippet>898</a><span class="doccomment">/// Whether a log's producer state needs reconciliation after a restart: an
+<a href=#899 id=899 data-nosnippet>899</a>/// active goal, an unread message, or a message consumed without its
+<a href=#900 id=900 data-nosnippet>900</a>/// consumption record. An unread message of a session whose automatic runs
+<a href=#901 id=901 data-nosnippet>901</a>/// are `held` starts nothing until its hold ends, which loads the session, so
+<a href=#902 id=902 data-nosnippet>902</a>/// it needs none before; only the ACP agent's own work is shown while held.
+<a href=#903 id=903 data-nosnippet>903</a></span><span class="kw">pub fn </span>producer_state_pending(projection: <span class="kw-2">&amp;</span>GoalProducerProjection, held: bool) -&gt; bool {
+<a href=#904 id=904 data-nosnippet>904</a>    projection.goal.is_some()
+<a href=#905 id=905 data-nosnippet>905</a>        || projection.messages.iter().any(|message| {
+<a href=#906 id=906 data-nosnippet>906</a>            <span class="kw">if </span>pending(message) {
+<a href=#907 id=907 data-nosnippet>907</a>                !held || <span class="macro">matches!</span>(message.producer_owner, ProducerOwner::AcpAgent { .. })
+<a href=#908 id=908 data-nosnippet>908</a>            } <span class="kw">else </span>{
+<a href=#909 id=909 data-nosnippet>909</a>                message.consumed &amp;&amp; !message.consumption_recorded
+<a href=#910 id=910 data-nosnippet>910</a>            }
+<a href=#911 id=911 data-nosnippet>911</a>        })
+<a href=#912 id=912 data-nosnippet>912</a>}
+<a href=#913 id=913 data-nosnippet>913</a>
+<a href=#914 id=914 data-nosnippet>914</a><span class="doccomment">/// Whether a message is accepted but neither consumed nor discarded: mail
+<a href=#915 id=915 data-nosnippet>915</a>/// addressed to the session that it still owes a wake.
+<a href=#916 id=916 data-nosnippet>916</a>///
+<a href=#917 id=917 data-nosnippet>917</a>/// This is the race-free "a wake is owed" signal: `ProducerMessageAccepted` is
+<a href=#918 id=918 data-nosnippet>918</a>/// durable before a send reports success, and a message stays pending through
+<a href=#919 id=919 data-nosnippet>919</a>/// the whole window before its consumer's `RunStarted` flips session status to
+<a href=#920 id=920 data-nosnippet>920</a>/// `Running` (it clears only when a committed model turn has actually consumed
+<a href=#921 id=921 data-nosnippet>921</a>/// it). Liveness checks therefore cannot miss a steered finished child in the
+<a href=#922 id=922 data-nosnippet>922</a>/// gap between acceptance and run admission.
+<a href=#923 id=923 data-nosnippet>923</a></span><span class="kw">pub fn </span>pending(message: <span class="kw-2">&amp;</span>ProducerMessageRecord) -&gt; bool {
+<a href=#924 id=924 data-nosnippet>924</a>    !message.consumed &amp;&amp; !message.discarded
+<a href=#925 id=925 data-nosnippet>925</a>}
+<a href=#926 id=926 data-nosnippet>926</a>
+<a href=#927 id=927 data-nosnippet>927</a><span class="attr">#[cfg(test)]
+<a href=#928 id=928 data-nosnippet>928</a></span><span class="kw">mod </span>tests;
 </code></pre></div></section></main></body></html>
