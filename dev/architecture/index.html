@@ -3190,7 +3190,7 @@ The TUI's own tests still drive a real <code>server</code> through a dev-depende
 </tr>
 <tr>
 <td><code>engine_store</code></td>
-<td>The engine's storage layer (<code>cookie_agent_engine_store</code>): session directories and their <code>events.jsonl</code> logs, the projections folded from them (sessions, goals and producer messages, delegations, usage and pricing), lazy tree loads, the session-log converters (<code>events/convert</code>), and tree ownership locks. It knows nothing of runs or runtimes; where it needs the engine (a tree load's products, the ACP sessions a fork leaves behind) the engine passes a hook. Depends on <code>protocol</code>, <code>models</code>, <code>config</code>, and <code>identity</code>.</td>
+<td>The engine's storage layer (<code>cookie_agent_engine_store</code>): session directories and their <code>events.jsonl</code> logs, the projections folded from them (sessions, goals and producer messages, delegations, usage and pricing), lazy tree loads, and tree ownership locks. It knows nothing of runs or runtimes; where it needs the engine (a tree load's products, the ACP sessions a fork leaves behind) the engine passes a hook. Depends on <code>protocol</code>, <code>models</code>, <code>config</code>, and <code>identity</code>.</td>
 </tr>
 <tr>
 <td><code>engine_permissions</code></td>
@@ -3226,7 +3226,7 @@ The TUI's own tests still drive a real <code>server</code> through a dev-depende
 </tr>
 <tr>
 <td><code>cookie_agent</code></td>
-<td>CLI and composition root wiring every crate together, <code>cookie runtime serve</code>, which serves a coding runtime to a daemon over stdio or by dialing in, and <code>cookie sessions upgrade</code>, which converts session history to this build's format. The only binary.</td>
+<td>CLI and composition root wiring every crate together, and <code>cookie runtime serve</code>, which serves a coding runtime to a daemon over stdio or by dialing in. The only binary.</td>
 </tr>
 </tbody>
 </table>
@@ -3529,7 +3529,7 @@ daemon, whatever directory it was started in (layout version 3):</p>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>  unread.json                      # the unread root sessions
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>  pinned.json                      # the pinned root sessions
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>  sessions/
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    layout.json                    # {"version":3,"history_format":…,"build":…,"pending":[]}
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    layout.json                    # {"version":3,"history_format":…,"build":…}
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    activity/&lt;yyyy-mm&gt;.jsonl       # list entries of root sessions, by month written
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    runtime-revisions.jsonl        # runtime revision index
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    &lt;yyyy-mm&gt;/                     # UTC month of the root's UUIDv7 id
@@ -3552,14 +3552,10 @@ backwards, which almost always stops in the first month. A root whose id is
 not a UUIDv7, which this build never creates, is found in whichever month
 folder holds it.</p>
 <p>A daemon refuses a store whose layout version or history format is newer
-than it knows, naming the build it needs. A store laid out by an older build,
-or written in an older history format, is migrated once at start, before the
-daemon accepts connections: one tree at a time under the tree's lock, so a
-crash leaves each tree old or done, and <code>layout.json</code> is written last. A tree
-that cannot move or convert (another process holds it, or a log is damaged)
-stays as it was, is listed in <code>pending</code> with the error, and is retried at
-every start. Before converting, the start checks that the disk has room for
-the logs it converts and refuses with the space it needs. See
+than it knows, naming the build it needs. One of an older history format is
+stamped with this build's at start, and its logs stay as they are. A tree with
+a log of a history format before 7 is refused when it is opened and left as it
+is; folders of layout 2, one per work directory, are not read either. See
 <a href="../sessions/#history-formats">History formats</a>.</p>
 <p>Directories and files are created private (<code>0o700</code> / <code>0o600</code> on Unix).</p>
 <h3 id="listing-from-activity-journals-and-lazy-trees">Listing from activity journals, and lazy trees<a class="headerlink" href="#listing-from-activity-journals-and-lazy-trees" title="Permanent link">&para;</a></h3>
@@ -3600,9 +3596,7 @@ write path and later evicts like any other session.</p>
 <p>Tool output is content-addressed under a digest-named file, and every artifact
 belongs to exactly one tree: output written by a root or one of its descendants
 lands in that root's <code>blobs/</code>, which also holds the large values of the
-tree's logs. A tree no conversion reached yet, held by
-another process, is read from its <code>artifacts/</code>, where trees kept them
-before. A session reads only its own tree's artifacts, so a <code>read_artifact</code> digest naming content another tree stored does not
+tree's logs. A session reads only its own tree's artifacts, so a <code>read_artifact</code> digest naming content another tree stored does not
 resolve there. <code>read_artifact</code> therefore needs no permission rule: it is a
 base-layer tool that declares no permission, always published and always
 allowed.

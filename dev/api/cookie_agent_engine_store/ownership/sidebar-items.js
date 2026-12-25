@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["OWNER_LOCK_FILE","OWNER_LOCK_SUFFIX"],"enum":["SessionOwnership"],"fn":["is_unheld","owner_lock_path","try_acquire"],"struct":["HeldLock","WriteAuthority","WriteCapability"]};
+window.SIDEBAR_ITEMS = {"constant":["OWNER_LOCK_FILE"],"enum":["SessionOwnership"],"fn":["is_unheld","owner_lock_path","try_acquire"],"struct":["HeldLock","WriteAuthority","WriteCapability"]};

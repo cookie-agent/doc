@@ -261,59 +261,58 @@
 <a href=#261 id=261 data-nosnippet>261</a>
 <a href=#262 id=262 data-nosnippet>262</a>    <span class="doccomment">/// A recorded `run_started`, whose `client_run_id` no queued entry has.
 <a href=#263 id=263 data-nosnippet>263</a>    </span><span class="kw">fn </span>recorded_run_started() -&gt; StoredEvent {
-<a href=#264 id=264 data-nosnippet>264</a>        <span class="macro">include_str!</span>(
-<a href=#265 id=265 data-nosnippet>265</a>            <span class="string">"../../engine/tests/fixtures/history/1/coding/01a152fa-2785-7822-b056-5a3ad818855f/events.jsonl"
-<a href=#266 id=266 data-nosnippet>266</a>        </span>)
-<a href=#267 id=267 data-nosnippet>267</a>        .lines()
-<a href=#268 id=268 data-nosnippet>268</a>        .map(|line| serde_json::from_str::&lt;StoredEvent&gt;(line).unwrap())
-<a href=#269 id=269 data-nosnippet>269</a>        .find(|event| <span class="macro">matches!</span>(event.payload, EventPayload::RunStarted { .. }))
-<a href=#270 id=270 data-nosnippet>270</a>        .unwrap()
-<a href=#271 id=271 data-nosnippet>271</a>    }
-<a href=#272 id=272 data-nosnippet>272</a>
-<a href=#273 id=273 data-nosnippet>273</a>    <span class="doccomment">/// A run a restart ended keeps the queue, by crash and by clean
-<a href=#274 id=274 data-nosnippet>274</a>    /// shutdown alike, and the next run takes all of it whatever its
-<a href=#275 id=275 data-nosnippet>275</a>    /// `client_run_id`; a plain interruption or a cancel by anyone else
-<a href=#276 id=276 data-nosnippet>276</a>    /// voids it as before.
-<a href=#277 id=277 data-nosnippet>277</a>    </span><span class="attr">#[test]
-<a href=#278 id=278 data-nosnippet>278</a>    </span><span class="kw">fn </span>a_restart_carries_the_queue_into_the_next_run() {
-<a href=#279 id=279 data-nosnippet>279</a>        <span class="kw">let </span>crash = (
-<a href=#280 id=280 data-nosnippet>280</a>            <span class="kw">crate</span>::EventOrigin::new(<span class="string">"engine:recovery"</span>).unwrap(),
-<a href=#281 id=281 data-nosnippet>281</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Interrupted {
-<a href=#282 id=282 data-nosnippet>282</a>                reason: <span class="prelude-val">Some</span>(
-<a href=#283 id=283 data-nosnippet>283</a>                    <span class="kw">crate</span>::SafeErrorMessage::new(<span class="kw">crate</span>::RESTART_INTERRUPT_REASON).unwrap(),
-<a href=#284 id=284 data-nosnippet>284</a>                ),
-<a href=#285 id=285 data-nosnippet>285</a>            }),
-<a href=#286 id=286 data-nosnippet>286</a>        );
-<a href=#287 id=287 data-nosnippet>287</a>        <span class="kw">let </span>shutdown = (
-<a href=#288 id=288 data-nosnippet>288</a>            <span class="kw">crate</span>::EventOrigin::new(<span class="kw">crate</span>::SHUTDOWN_CANCEL_ORIGIN).unwrap(),
-<a href=#289 id=289 data-nosnippet>289</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Cancelled { reason: <span class="prelude-val">None </span>}),
-<a href=#290 id=290 data-nosnippet>290</a>        );
-<a href=#291 id=291 data-nosnippet>291</a>        <span class="kw">for </span>(origin, terminal) <span class="kw">in </span>[crash, shutdown] {
-<a href=#292 id=292 data-nosnippet>292</a>            <span class="kw">let </span><span class="kw-2">mut </span>queue = QueuedInputs::default();
-<a href=#293 id=293 data-nosnippet>293</a>            queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">1</span>, <span class="string">"client:tui-a"</span>, <span class="string">"first"</span>));
-<a href=#294 id=294 data-nosnippet>294</a>            queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">2</span>, <span class="string">"client:tui-b"</span>, <span class="string">"second"</span>));
-<a href=#295 id=295 data-nosnippet>295</a>            <span class="kw">let </span><span class="kw-2">mut </span>terminal = event(<span class="number">3</span>, origin.as_str(), terminal);
-<a href=#296 id=296 data-nosnippet>296</a>            terminal.run_id = <span class="prelude-val">Some</span>(RunId::new_v7());
-<a href=#297 id=297 data-nosnippet>297</a>            <span class="macro">assert!</span>(queue.apply(<span class="kw-2">&amp;</span>terminal).is_empty());
-<a href=#298 id=298 data-nosnippet>298</a>            <span class="macro">assert!</span>(queue.carried());
-<a href=#299 id=299 data-nosnippet>299</a>            <span class="macro">assert_eq!</span>(queue.entries().len(), <span class="number">2</span>);
-<a href=#300 id=300 data-nosnippet>300</a>            <span class="kw">let </span><span class="kw-2">mut </span>started = recorded_run_started();
-<a href=#301 id=301 data-nosnippet>301</a>            started.seq = <span class="number">4</span>;
-<a href=#302 id=302 data-nosnippet>302</a>            <span class="macro">assert!</span>(queue.apply(<span class="kw-2">&amp;</span>started).is_empty());
-<a href=#303 id=303 data-nosnippet>303</a>            <span class="macro">assert!</span>(queue.is_empty());
-<a href=#304 id=304 data-nosnippet>304</a>            <span class="macro">assert!</span>(!queue.carried());
-<a href=#305 id=305 data-nosnippet>305</a>        }
-<a href=#306 id=306 data-nosnippet>306</a>        <span class="comment">// Another engine cancel is no restart.
-<a href=#307 id=307 data-nosnippet>307</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>queue = QueuedInputs::default();
-<a href=#308 id=308 data-nosnippet>308</a>        queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">1</span>, <span class="string">"client:tui-a"</span>, <span class="string">"first"</span>));
-<a href=#309 id=309 data-nosnippet>309</a>        <span class="kw">let </span><span class="kw-2">mut </span>cancelled = event(
-<a href=#310 id=310 data-nosnippet>310</a>            <span class="number">2</span>,
-<a href=#311 id=311 data-nosnippet>311</a>            <span class="string">"engine:model-loop"</span>,
-<a href=#312 id=312 data-nosnippet>312</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Cancelled { reason: <span class="prelude-val">None </span>}),
-<a href=#313 id=313 data-nosnippet>313</a>        );
-<a href=#314 id=314 data-nosnippet>314</a>        cancelled.run_id = <span class="prelude-val">Some</span>(RunId::new_v7());
-<a href=#315 id=315 data-nosnippet>315</a>        <span class="macro">assert_eq!</span>(queue.apply(<span class="kw-2">&amp;</span>cancelled).len(), <span class="number">1</span>);
-<a href=#316 id=316 data-nosnippet>316</a>        <span class="macro">assert!</span>(!queue.carried());
-<a href=#317 id=317 data-nosnippet>317</a>    }
-<a href=#318 id=318 data-nosnippet>318</a>}
+<a href=#264 id=264 data-nosnippet>264</a>        <span class="kw">crate</span>::golden_history::golden_events(<span class="string">"coding"</span>, <span class="number">0</span>)
+<a href=#265 id=265 data-nosnippet>265</a>            .iter()
+<a href=#266 id=266 data-nosnippet>266</a>            .find(|event| <span class="macro">matches!</span>(event.payload, EventPayload::RunStarted { .. }))
+<a href=#267 id=267 data-nosnippet>267</a>            .unwrap()
+<a href=#268 id=268 data-nosnippet>268</a>            .as_ref()
+<a href=#269 id=269 data-nosnippet>269</a>            .clone()
+<a href=#270 id=270 data-nosnippet>270</a>    }
+<a href=#271 id=271 data-nosnippet>271</a>
+<a href=#272 id=272 data-nosnippet>272</a>    <span class="doccomment">/// A run a restart ended keeps the queue, by crash and by clean
+<a href=#273 id=273 data-nosnippet>273</a>    /// shutdown alike, and the next run takes all of it whatever its
+<a href=#274 id=274 data-nosnippet>274</a>    /// `client_run_id`; a plain interruption or a cancel by anyone else
+<a href=#275 id=275 data-nosnippet>275</a>    /// voids it as before.
+<a href=#276 id=276 data-nosnippet>276</a>    </span><span class="attr">#[test]
+<a href=#277 id=277 data-nosnippet>277</a>    </span><span class="kw">fn </span>a_restart_carries_the_queue_into_the_next_run() {
+<a href=#278 id=278 data-nosnippet>278</a>        <span class="kw">let </span>crash = (
+<a href=#279 id=279 data-nosnippet>279</a>            <span class="kw">crate</span>::EventOrigin::new(<span class="string">"engine:recovery"</span>).unwrap(),
+<a href=#280 id=280 data-nosnippet>280</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Interrupted {
+<a href=#281 id=281 data-nosnippet>281</a>                reason: <span class="prelude-val">Some</span>(
+<a href=#282 id=282 data-nosnippet>282</a>                    <span class="kw">crate</span>::SafeErrorMessage::new(<span class="kw">crate</span>::RESTART_INTERRUPT_REASON).unwrap(),
+<a href=#283 id=283 data-nosnippet>283</a>                ),
+<a href=#284 id=284 data-nosnippet>284</a>            }),
+<a href=#285 id=285 data-nosnippet>285</a>        );
+<a href=#286 id=286 data-nosnippet>286</a>        <span class="kw">let </span>shutdown = (
+<a href=#287 id=287 data-nosnippet>287</a>            <span class="kw">crate</span>::EventOrigin::new(<span class="kw">crate</span>::SHUTDOWN_CANCEL_ORIGIN).unwrap(),
+<a href=#288 id=288 data-nosnippet>288</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Cancelled { reason: <span class="prelude-val">None </span>}),
+<a href=#289 id=289 data-nosnippet>289</a>        );
+<a href=#290 id=290 data-nosnippet>290</a>        <span class="kw">for </span>(origin, terminal) <span class="kw">in </span>[crash, shutdown] {
+<a href=#291 id=291 data-nosnippet>291</a>            <span class="kw">let </span><span class="kw-2">mut </span>queue = QueuedInputs::default();
+<a href=#292 id=292 data-nosnippet>292</a>            queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">1</span>, <span class="string">"client:tui-a"</span>, <span class="string">"first"</span>));
+<a href=#293 id=293 data-nosnippet>293</a>            queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">2</span>, <span class="string">"client:tui-b"</span>, <span class="string">"second"</span>));
+<a href=#294 id=294 data-nosnippet>294</a>            <span class="kw">let </span><span class="kw-2">mut </span>terminal = event(<span class="number">3</span>, origin.as_str(), terminal);
+<a href=#295 id=295 data-nosnippet>295</a>            terminal.run_id = <span class="prelude-val">Some</span>(RunId::new_v7());
+<a href=#296 id=296 data-nosnippet>296</a>            <span class="macro">assert!</span>(queue.apply(<span class="kw-2">&amp;</span>terminal).is_empty());
+<a href=#297 id=297 data-nosnippet>297</a>            <span class="macro">assert!</span>(queue.carried());
+<a href=#298 id=298 data-nosnippet>298</a>            <span class="macro">assert_eq!</span>(queue.entries().len(), <span class="number">2</span>);
+<a href=#299 id=299 data-nosnippet>299</a>            <span class="kw">let </span><span class="kw-2">mut </span>started = recorded_run_started();
+<a href=#300 id=300 data-nosnippet>300</a>            started.seq = <span class="number">4</span>;
+<a href=#301 id=301 data-nosnippet>301</a>            <span class="macro">assert!</span>(queue.apply(<span class="kw-2">&amp;</span>started).is_empty());
+<a href=#302 id=302 data-nosnippet>302</a>            <span class="macro">assert!</span>(queue.is_empty());
+<a href=#303 id=303 data-nosnippet>303</a>            <span class="macro">assert!</span>(!queue.carried());
+<a href=#304 id=304 data-nosnippet>304</a>        }
+<a href=#305 id=305 data-nosnippet>305</a>        <span class="comment">// Another engine cancel is no restart.
+<a href=#306 id=306 data-nosnippet>306</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>queue = QueuedInputs::default();
+<a href=#307 id=307 data-nosnippet>307</a>        queue.apply(<span class="kw-2">&amp;</span>queued(<span class="number">1</span>, <span class="string">"client:tui-a"</span>, <span class="string">"first"</span>));
+<a href=#308 id=308 data-nosnippet>308</a>        <span class="kw">let </span><span class="kw-2">mut </span>cancelled = event(
+<a href=#309 id=309 data-nosnippet>309</a>            <span class="number">2</span>,
+<a href=#310 id=310 data-nosnippet>310</a>            <span class="string">"engine:model-loop"</span>,
+<a href=#311 id=311 data-nosnippet>311</a>            EventPayload::run_finished(<span class="kw">crate</span>::RunOutcome::Cancelled { reason: <span class="prelude-val">None </span>}),
+<a href=#312 id=312 data-nosnippet>312</a>        );
+<a href=#313 id=313 data-nosnippet>313</a>        cancelled.run_id = <span class="prelude-val">Some</span>(RunId::new_v7());
+<a href=#314 id=314 data-nosnippet>314</a>        <span class="macro">assert_eq!</span>(queue.apply(<span class="kw-2">&amp;</span>cancelled).len(), <span class="number">1</span>);
+<a href=#315 id=315 data-nosnippet>315</a>        <span class="macro">assert!</span>(!queue.carried());
+<a href=#316 id=316 data-nosnippet>316</a>    }
+<a href=#317 id=317 data-nosnippet>317</a>}
 </code></pre></div></section></main></body></html>
