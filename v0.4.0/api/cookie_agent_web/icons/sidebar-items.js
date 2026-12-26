@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["Glyph","asset_icon","hint_icon","permission_mode","row_status","session_status","svg","theme_icon","tool_status","waiting_icon"],"struct":["GlyphProps","StatusMark"],"type":["Icon"]};

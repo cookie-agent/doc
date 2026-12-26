@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NEW_AGENT"],"enum":["ApplyFailure","ConfigCommand"],"fn":["apply","edit","edit_in_editor","get","run_config","run_config_with","set","toml_value","write_status"],"struct":["Refusal","StdioConfigIo"],"trait":["ConfigIo"]};

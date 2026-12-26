@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["RESTART_WHEN_IDLE"],"enum":["RestartOutcome"],"fn":["restart_banner","restart_explanation","restart_now_label","restart_parts","running_turns","waiting_for"]};

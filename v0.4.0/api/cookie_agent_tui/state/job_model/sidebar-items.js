@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DEFAULT_MODEL_NAMES"],"struct":["DefaultModels","JobLevels","JobModels","ModelChoice"]};

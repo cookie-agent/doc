@@ -1,0 +1,495 @@
+{
+  "$defs": {
+    "McpServerReport": {
+      "description": "The status of one MCP server a runtime hosts.",
+      "properties": {
+        "filtered_tools": {
+          "description": "How many of the tools the server lists its `include_tools` and\n`exclude_tools` filtered out (runtime protocol 1.6.0); absent when\nnone were.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "instructions": {
+          "description": "The `instructions` the server sent when it connected, at most 2,048\ncharacters (runtime protocol 1.11.0): its summary in deferred tool\nannouncements. Absent when it sent none, or when its configuration\nsets `instructions = false`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "default": null,
+          "description": "Why the server failed, or what it is doing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpServerScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the runtime hosts the server (runtime protocol 1.5.0); absent\nreads as `workspace`, which is all a runtime hosted before."
+        },
+        "server_tools": {
+          "description": "Every tool the server lists, by its own name and in its order, each\nwith whether the filters left it out (runtime protocol 1.9.0); empty\nfrom older runtimes and while the server has listed nothing.",
+          "items": {
+            "$ref": "#/$defs/McpServerTool"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/McpServerState"
+        },
+        "tools": {
+          "default": [],
+          "description": "The names of its tools as the runtime declares them: one for each\nunfiltered entry of `server_tools`, in the same order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "McpServerScope": {
+      "description": "Where a runtime hosts an MCP server (runtime protocol 1.5.0; client\nprotocol 1.13.0). Open: a value this build does not know reads as\n`workspace`.",
+      "oneOf": [
+        {
+          "const": "runtime",
+          "description": "One process per runtime, started when the runtime initializes and\nshared by every workspace instance; its tools are the runtime's own,\noutside any instance.",
+          "type": "string"
+        },
+        {
+          "const": "workspace",
+          "description": "One process per workspace instance, started when the instance\nopens.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "McpServerState": {
+      "description": "Open: a state this build does not know reads as `disconnected`, which\noffers no tools and is not retried as a failure.",
+      "oneOf": [
+        {
+          "enum": [
+            "disabled",
+            "connecting",
+            "connected",
+            "failed",
+            "disconnected"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "reconnecting",
+          "description": "The connection dropped and is being re-established: its tools stay\ndeclared and calls fail with `runtime_unavailable`.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "No session wants it (runtime protocol 1.17.0): disconnected on the\ndaemon's `mcp/wanted`, its tools those of its last connection.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "McpServerTool": {
+      "description": "One tool an MCP server lists, by the server's own name: the name its\n`include_tools` and `exclude_tools` match (runtime protocol 1.9.0, client\nprotocol 1.36.0).",
+      "properties": {
+        "always_load": {
+          "description": "The server's `always_load` or `always_load_tools` sends it up front\non a model that loads deferred tools (runtime protocol 1.11.0, client\nprotocol 1.47.0).",
+          "type": "boolean"
+        },
+        "filtered": {
+          "description": "The server's filters left it out, so it is not offered.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "PromptSectionDeclaration": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body"
+      ],
+      "type": "object"
+    },
+    "RuntimeSkills": {
+      "description": "Skills a capability instance contributes, reported when `capability/open`\nopens it.",
+      "properties": {
+        "discoveries": {
+          "description": "Every `SKILL.md` found, winners and shadowed ones.",
+          "items": {
+            "$ref": "#/$defs/SkillDiscoveryDeclaration"
+          },
+          "type": "array"
+        },
+        "skills": {
+          "description": "Skills that won precedence, by name.",
+          "items": {
+            "$ref": "#/$defs/SkillDeclaration"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "skills",
+        "discoveries"
+      ],
+      "type": "object"
+    },
+    "RuntimeTools": {
+      "description": "A runtime's tools and their prompt sections.",
+      "properties": {
+        "groups": {
+          "description": "The groups its tools name (runtime protocol 1.16.0;\n`docs/site/specs/session-tool-groups.md` section 11.1), each once.",
+          "items": {
+            "$ref": "#/$defs/ToolGroupDeclaration"
+          },
+          "type": "array"
+        },
+        "prompt_sections": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PromptSectionDeclaration"
+          },
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolDeclaration"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "SkillDeclaration": {
+      "description": "One skill: its `SKILL.md` text and where it lives on the runtime's\nmachine.",
+      "properties": {
+        "base_dir": {
+          "description": "Absolute path of the skill directory (`${COOKIE_SKILL_DIR}`).",
+          "type": "string"
+        },
+        "document": {
+          "description": "The `SKILL.md` text, frontmatter and body.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Absolute path of the `SKILL.md`.",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SkillSource"
+        },
+        "supporting_files": {
+          "description": "A sample of the skill's other files.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "document",
+        "source",
+        "path",
+        "base_dir",
+        "supporting_files"
+      ],
+      "type": "object"
+    },
+    "SkillDiscoveryDeclaration": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "precedence_winner": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/SkillSource"
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "path",
+        "precedence_winner"
+      ],
+      "type": "object"
+    },
+    "SkillSource": {
+      "description": "Where a skill comes from: `project`, `official` (an official skill the\ndaemon keeps up to date, since client protocol 1.22.0), or `user`. A\nvalue this build does not know reads as `user`.",
+      "enum": [
+        "project",
+        "official",
+        "user"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "ToolCollision": {
+      "description": "How a tool behaves when another source offers the same name.\n\nOpen: a mode this build does not know reads as `prefix`.",
+      "oneOf": [
+        {
+          "const": "fallback",
+          "description": "Hidden whenever a non-fallback tool with the same name is published.",
+          "type": "string"
+        },
+        {
+          "const": "override",
+          "description": "Takes the bare name, and the tool it collides with is published under\nits own source's prefix (or hidden, if it is `fallback`). Two\n`override` tools with one name are both prefixed.",
+          "type": "string"
+        },
+        {
+          "const": "prefix",
+          "description": "Takes the bare name while no other tool claims it. It is published as\n`<source>_<name>` when a `prefix` tool of another source has the same\nname, when one `override` tool takes the name, or when the name is a\nbase-layer tool's.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "ToolConcurrency": {
+      "description": "Declares whether calls to a tool may overlap with sibling calls from one model turn.\n\nOpen: a value this build does not know reads as `exclusive`, the most\nconservative.",
+      "enum": [
+        "parallel",
+        "exclusive"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "ToolDeclaration": {
+      "description": "A tool as a runtime declares it.",
+      "properties": {
+        "background": {
+          "description": "The tool supports the background (`docs/site/specs/background-tools.md`).",
+          "type": "boolean"
+        },
+        "background_default": {
+          "description": "Whether a call runs in the background when the model omits the\nargument; only valid with `background`.",
+          "type": "boolean"
+        },
+        "collision": {
+          "$ref": "#/$defs/ToolCollision",
+          "default": "prefix"
+        },
+        "concurrency": {
+          "$ref": "#/$defs/ToolConcurrency",
+          "default": "exclusive"
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "description": "The group of `RuntimeTools::groups` the tool belongs to (runtime\nprotocol 1.16.0); its capability's group when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "output": {
+          "$ref": "#/$defs/ToolOutputDeclaration",
+          "default": {
+            "kind": "single"
+          }
+        },
+        "parameters": {
+          "description": "JSON Schema of the arguments."
+        },
+        "permission": {
+          "description": "The fixed permission action the tool is checked under; absent for a\ntool that needs no permission.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result_truncation": {
+          "$ref": "#/$defs/ToolResultTruncationPolicy",
+          "default": "bounded"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "parameters"
+      ],
+      "type": "object"
+    },
+    "ToolGroupDeclaration": {
+      "description": "A tool group a runtime declares once for the tools that name it.",
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolGroupState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The group's state before any choice: `on` (absent) or `deferred`."
+        },
+        "name": {
+          "description": "`[a-z][a-z0-9_]{0,31}`; `mcp`, `plugin`, `runtime`, and the fixed\ngroups are reserved.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What its tools are for, at most 512 bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "ToolGroupState": {
+      "description": "A tool group's state.",
+      "oneOf": [
+        {
+          "const": "on",
+          "description": "Offered, sent up front.",
+          "type": "string"
+        },
+        {
+          "const": "deferred",
+          "description": "Offered deferred, loaded with `tool_search`; `on` on a model that\ndoes not defer and for an ACP agent.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not offered.",
+          "type": "string"
+        }
+      ]
+    },
+    "ToolOutputDeclaration": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "single",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "named",
+              "type": "string"
+            },
+            "streams": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "streams"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ToolResultTruncationPolicy": {
+      "description": "Open: a policy this build does not know reads as `bounded`, so the\ndaemon still bounds the result.",
+      "enum": [
+        "opt_out",
+        "bounded"
+      ],
+      "type": "string",
+      "x-open": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attachment_name": {
+      "description": "The name sessions attach the instance under.",
+      "type": "string"
+    },
+    "instance": {
+      "description": "The runtime-chosen handle of the instance, unique on the\nconnection. Opening an instance that is already open returns it.",
+      "type": "string"
+    },
+    "mcp_servers": {
+      "default": [],
+      "description": "The instance's MCP servers after their first connection attempt.\nTheir tools are among `tools`.",
+      "items": {
+        "$ref": "#/$defs/McpServerReport"
+      },
+      "type": "array"
+    },
+    "skills": {
+      "$ref": "#/$defs/RuntimeSkills"
+    },
+    "tools": {
+      "$ref": "#/$defs/RuntimeTools"
+    },
+    "workspace": {
+      "default": null,
+      "description": "The canonical workspace on the runtime's machine.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "instance",
+    "attachment_name",
+    "tools",
+    "skills"
+  ],
+  "title": "CapabilityOpenResult",
+  "type": "object"
+}

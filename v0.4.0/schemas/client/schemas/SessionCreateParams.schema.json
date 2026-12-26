@@ -1,0 +1,345 @@
+{
+  "$defs": {
+    "AcpOptionChoice": {
+      "description": "A value chosen for one of an ACP agent's config options before its\nsession exists (client protocol 1.26.0): a draft's model or effort,\napplied when the agent's session starts.",
+      "properties": {
+        "option_id": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "option_id",
+        "value"
+      ],
+      "type": "object"
+    },
+    "PermissionEffect": {
+      "description": "A value this build does not know reads as `ask`: asking, the effect that\nnever runs a call unapproved.",
+      "enum": [
+        "allow",
+        "deny",
+        "ask"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "PermissionMode": {
+      "description": "A value this build does not know reads as `ask`: asking.",
+      "enum": [
+        "auto_approve",
+        "auto_approve_n",
+        "auto_approve_y",
+        "yolo",
+        "ask"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "PermissionRule": {
+      "properties": {
+        "action": {
+          "description": "Permission action a tool declares, such as `read`, `bash`, or a runtime's own action.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "effect": {
+          "$ref": "#/$defs/PermissionEffect"
+        },
+        "resource": {
+          "description": "Current wildcard grammar: '*' matches any characters, '?' matches one character, and the exact '${workspace_dir}' expression is allowed; controls, globstar, escapes, classes, and every other brace form are forbidden. Runtime deserialization additionally enforces a maximum of 4096 UTF-8 bytes; x-cookie-agent-maxUtf8Bytes records that byte limit because JSON Schema maxLength counts Unicode code points.",
+          "minLength": 1,
+          "pattern": "^(?:\\$\\{workspace_dir\\}|[^\\u0000-\\u001f\\u007f-\\u009f\\\\\\[\\]\\{\\}])+$",
+          "type": "string",
+          "x-cookie-agent-maxUtf8Bytes": 4096
+        },
+        "runtime": {
+          "description": "Runtime selector (`bash@labpc`): the rule applies only to tools of\nruntimes with this runtime ID. Absent, it applies everywhere,\nincluding the base layer.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "resource",
+        "effect"
+      ],
+      "type": "object"
+    },
+    "RunSelection": {
+      "properties": {
+        "acp_runtime": {
+          "description": "For an ACP agent, the runtime the user chose to run it on (client\nprotocol 1.70.0; `docs/site/specs/acp-several-runtimes.md` section\n3.7). Absent for a native model, and when the first attached runtime\nthat offers the agent is to run it.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+          "type": "string"
+        },
+        "model": {
+          "description": "One exact base or named-variant model selection.",
+          "properties": {
+            "model": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,127}/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+(?:/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+)*$",
+              "type": "string"
+            },
+            "variant": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^(?!base$)[a-z0-9][a-z0-9._-]{0,63}$",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "variant"
+          ],
+          "type": "object"
+        },
+        "preset": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "model"
+      ],
+      "type": "object"
+    },
+    "RuntimeAttachRequest": {
+      "additionalProperties": false,
+      "description": "One runtime a session attaches.",
+      "properties": {
+        "capability": {
+          "description": "The capability to attach; the runtime's only capability when\nomitted.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "workspace": {
+          "description": "Required exactly when the capability takes a workspace.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runtime"
+      ],
+      "type": "object"
+    },
+    "SkillRule": {
+      "description": "One rule over skills.",
+      "properties": {
+        "from_project": {
+          "description": "Copied from the session's project's defaults when the session was\ncreated, and not changed since.",
+          "type": "boolean"
+        },
+        "skill": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9_*?-]+$",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SkillState"
+        }
+      },
+      "required": [
+        "skill",
+        "state"
+      ],
+      "type": "object"
+    },
+    "SkillState": {
+      "description": "A skill's state.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
+    "ToolExposure": {
+      "description": "One layer's rules: an agent document's, a project's defaults, or a\nsession's.",
+      "properties": {
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/SkillRule"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "tool_groups": {
+          "items": {
+            "$ref": "#/$defs/ToolGroupRule"
+          },
+          "maxItems": 256,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ToolGroupRule": {
+      "description": "One rule over tool groups.",
+      "properties": {
+        "from_project": {
+          "description": "Copied from the session's project's defaults when the session was\ncreated, and not changed since.",
+          "type": "boolean"
+        },
+        "selector": {
+          "maxLength": 168,
+          "minLength": 1,
+          "pattern": "^(?:mcp:|plugin:)?[^@\\s\\u0000-\\u001f\\u007f-\\u009f]+(?:@[a-z][a-z0-9_]{0,31})?$",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolGroupState"
+        }
+      },
+      "required": [
+        "selector",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ToolGroupState": {
+      "description": "A tool group's state.",
+      "oneOf": [
+        {
+          "const": "on",
+          "description": "Offered, sent up front.",
+          "type": "string"
+        },
+        {
+          "const": "deferred",
+          "description": "Offered deferred, loaded with `tool_search`; `on` on a model that\ndoes not defer and for an ACP agent.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not offered.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent_options": {
+      "description": "Values for the config options of the session's ACP agent (client\nprotocol 1.26.0), such as its model and effort, which its new ACP\nsessions start with, on top of the agent document's `acp.config`.\nThe options are the agent's `AgentRuntime.options`; one the agent\ndoes not offer when its session starts is skipped with a\ndiagnostic. Refused for an agent that is not an ACP agent.",
+      "items": {
+        "$ref": "#/$defs/AcpOptionChoice"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "cwd": {
+      "description": "The client's directory, as the client names it: the workspace of\n`local`'s `coding` capability when `runtimes` is omitted. The\nsession's `cwd_identity` is the canonical workspace its first\nattachment with a workspace reports; only a session without one takes\nthis directory instead, canonicalized on the daemon's machine (as\ngiven when that fails). The daemon's own directory when omitted.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exposure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ToolExposure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The session's tool group and skill choices (client protocol 1.82.0;\n`docs/site/specs/session-tool-groups.md` section 5.5): exact\nselectors and skill names. When omitted and `project` has defaults\nfor them, the session starts with a copy of those."
+    },
+    "global": {
+      "description": "Whether the session attaches the global runtime; `true` when omitted.",
+      "type": "boolean"
+    },
+    "permission_mode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The new tree's permission mode; the default mode when omitted."
+    },
+    "permission_rules": {
+      "description": "The session's initial permission overlay, committed with its\ncreation; empty when omitted.",
+      "items": {
+        "$ref": "#/$defs/PermissionRule"
+      },
+      "maxItems": 256,
+      "type": "array"
+    },
+    "project": {
+      "description": "The project the session belongs to (client protocol 1.8.0); an\nunknown ID is refused before anything is attached. When `runtimes`\nis omitted, the session attaches the project's default `global` and\n`runtimes` instead of the usual ones, if it has defaults.",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runtimes": {
+      "description": "The runtimes the session attaches besides `global`, in order. When\nomitted, the session attaches `local`'s `coding` capability at `cwd`,\nor at the daemon's working directory. Instances that are not running are started first; a\nfailure creates no session.",
+      "items": {
+        "$ref": "#/$defs/RuntimeAttachRequest"
+      },
+      "maxItems": 256,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "selection": {
+      "$ref": "#/$defs/RunSelection"
+    }
+  },
+  "required": [
+    "selection"
+  ],
+  "title": "SessionCreateParams",
+  "type": "object"
+}

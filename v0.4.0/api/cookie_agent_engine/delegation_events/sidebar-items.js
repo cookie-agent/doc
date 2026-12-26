@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["DelegationEventError"],"fn":["delegate_result_matches_child","delegation_request_fingerprint","harvested","is_delegation_payload"],"struct":["DelegationEntry","DelegationEventStore","FinishedTeaser"]};

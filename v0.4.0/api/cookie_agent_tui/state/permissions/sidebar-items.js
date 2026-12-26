@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["EFFECTS"],"fn":["effect_label","parse_rule_key","permission_actions","permission_rows","remove_draft_rule","rule_key","rule_runtimes","set_draft_rule","source_label","takes_runtime"],"struct":["PermissionRow"]};

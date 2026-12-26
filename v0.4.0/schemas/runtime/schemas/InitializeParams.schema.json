@@ -1,0 +1,267 @@
+{
+  "$defs": {
+    "AcpAgentSettings": {
+      "description": "One ACP agent a runtime hosts, as configured\n(`[runtimes.<id>.acp.agents.<agent>]`; runtime protocol 1.7.0).",
+      "properties": {
+        "command": {
+          "description": "The program and its arguments, run without a shell.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "default": "",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Variables merged over the runtime's environment.",
+          "type": "object"
+        },
+        "id": {
+          "description": "The table key: an agent ID (lowercase letters, digits, and single\ninner hyphens).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "command"
+      ],
+      "type": "object"
+    },
+    "AgentMdLimits": {
+      "properties": {
+        "max_bytes": {
+          "description": "Files larger than this are skipped. At most\nthe `AGENTS.md` event bound.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_bytes"
+      ],
+      "type": "object"
+    },
+    "McpServerSettings": {
+      "description": "One MCP server of a runtime template.",
+      "properties": {
+        "config": {
+          "description": "The server's table, as the `[mcp.servers.<name>]` schema reads it."
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "config"
+      ],
+      "type": "object"
+    },
+    "ProcessSettings": {
+      "description": "`[processes]` as it applies to one runtime\n(`docs/site/specs/job-scopes.md`; runtime protocol 1.25.0).",
+      "properties": {
+        "jobs_memory_high": {
+          "description": "`MemoryHigh=` for `cookie-jobs.slice`, the slice every scope goes\nin, as systemd takes it (`100G`, `80%`); empty for no limit.",
+          "type": "string"
+        },
+        "systemd_scopes": {
+          "$ref": "#/$defs/SystemdScopes"
+        }
+      },
+      "required": [
+        "systemd_scopes"
+      ],
+      "type": "object"
+    },
+    "RuntimeSettings": {
+      "description": "What the daemon's configuration says about the runtime's work. A runtime\nrejects settings it does not support.",
+      "properties": {
+        "acp_agents": {
+          "description": "The template's ACP agents, which the runtime starts on its own\nmachine (runtime protocol 1.7.0). A runtime that hosts no agents\nrejects a nonempty list; one that gets none hosts its own machine's.",
+          "items": {
+            "$ref": "#/$defs/AcpAgentSettings"
+          },
+          "type": "array"
+        },
+        "agent_md": {
+          "$ref": "#/$defs/AgentMdLimits",
+          "description": "`[agent_md]`: the `AGENTS.md` size rule."
+        },
+        "mcp_servers": {
+          "default": [],
+          "description": "The template's MCP servers, which the runtime hosts on its own\nmachine. A runtime that hosts no MCP servers rejects a nonempty list.",
+          "items": {
+            "$ref": "#/$defs/McpServerSettings"
+          },
+          "type": "array"
+        },
+        "processes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProcessSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the runtime starts the processes agents run: `bash` calls, ACP\nagents, and stdio MCP servers (`docs/site/specs/job-scopes.md`;\nruntime protocol 1.25.0). Absent, as from an older daemon, the\nruntime uses systemd scopes where it can, with no limit."
+        },
+        "shell_environment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShellEnvironmentSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the runtime captures the user's shell environment for the\nprocesses it starts (runtime protocol 1.12.0). Absent, as from an\nolder daemon, the runtime keeps its own environment."
+        },
+        "tool_output": {
+          "$ref": "#/$defs/ToolOutputLimits",
+          "description": "`[tool_output]`: preview limits of tool output."
+        }
+      },
+      "required": [
+        "tool_output",
+        "agent_md"
+      ],
+      "type": "object"
+    },
+    "ShellCapture": {
+      "description": "How a runtime starts the shell it captures the environment of. Open\n(runtime protocol 1.14.0): a value this build does not know reads as\n`off`, so a runtime keeps its own environment rather than start a shell\nin a way it does not understand.",
+      "oneOf": [
+        {
+          "const": "interactive",
+          "description": "An interactive login shell (`-l -i`): the environment of a new\nterminal.",
+          "type": "string"
+        },
+        {
+          "const": "login",
+          "description": "A login shell (`-l`), which misses rc files that return early when\nnot interactive.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "No capture: the runtime's own environment.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "ShellEnvironmentSettings": {
+      "description": "`[shell_environment]` as it applies to one runtime\n(`docs/site/specs/shell-environment.md`; runtime protocol 1.12.0).",
+      "properties": {
+        "capture": {
+          "$ref": "#/$defs/ShellCapture"
+        },
+        "shell": {
+          "description": "The shell to capture with; the runtime's `$SHELL` when empty, else\n`/bin/sh`.",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "description": "How long a capture may take; 0 or less waits indefinitely.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "capture",
+        "timeout_ms"
+      ],
+      "type": "object"
+    },
+    "SystemdScopes": {
+      "description": "Whether a runtime starts each process agents run in a transient systemd\nscope of its own. Open: a value this build does not know reads as `off`,\nso a runtime starts processes plainly rather than in a way it does not\nunderstand.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Where `systemd-run --user --scope` works.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Never: processes share the runtime's own cgroup.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "ToolOutputLimits": {
+      "properties": {
+        "head_lines": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_lines": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tail_lines": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_lines",
+        "max_bytes",
+        "head_lines",
+        "tail_lines"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "engine_version": {
+      "description": "The daemon's own version, for logs and diagnostics.",
+      "type": "string"
+    },
+    "features": {
+      "default": [],
+      "description": "What the daemon offers the runtime: [`MCP_ON_DEMAND`] and, where the\nrelay is available, [`FS_HTTP_TRANSFER`]. A runtime ignores one it\ndoes not know.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "protocol_version": {
+      "description": "The daemon's [`crate::RUNTIME_PROTOCOL_VERSION`].",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "runtime_id": {
+      "description": "The runtime's ID.",
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/RuntimeSettings"
+    }
+  },
+  "required": [
+    "protocol_version",
+    "engine_version",
+    "runtime_id",
+    "settings"
+  ],
+  "title": "InitializeParams",
+  "type": "object"
+}

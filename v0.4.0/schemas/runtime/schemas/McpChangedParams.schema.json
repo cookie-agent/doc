@@ -1,0 +1,175 @@
+{
+  "$defs": {
+    "McpFailureReport": {
+      "description": "An MCP server that failed to connect, or dropped and did not reconnect.",
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "McpServerReport": {
+      "description": "The status of one MCP server a runtime hosts.",
+      "properties": {
+        "filtered_tools": {
+          "description": "How many of the tools the server lists its `include_tools` and\n`exclude_tools` filtered out (runtime protocol 1.6.0); absent when\nnone were.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "instructions": {
+          "description": "The `instructions` the server sent when it connected, at most 2,048\ncharacters (runtime protocol 1.11.0): its summary in deferred tool\nannouncements. Absent when it sent none, or when its configuration\nsets `instructions = false`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "default": null,
+          "description": "Why the server failed, or what it is doing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpServerScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the runtime hosts the server (runtime protocol 1.5.0); absent\nreads as `workspace`, which is all a runtime hosted before."
+        },
+        "server_tools": {
+          "description": "Every tool the server lists, by its own name and in its order, each\nwith whether the filters left it out (runtime protocol 1.9.0); empty\nfrom older runtimes and while the server has listed nothing.",
+          "items": {
+            "$ref": "#/$defs/McpServerTool"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/McpServerState"
+        },
+        "tools": {
+          "default": [],
+          "description": "The names of its tools as the runtime declares them: one for each\nunfiltered entry of `server_tools`, in the same order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "McpServerScope": {
+      "description": "Where a runtime hosts an MCP server (runtime protocol 1.5.0; client\nprotocol 1.13.0). Open: a value this build does not know reads as\n`workspace`.",
+      "oneOf": [
+        {
+          "const": "runtime",
+          "description": "One process per runtime, started when the runtime initializes and\nshared by every workspace instance; its tools are the runtime's own,\noutside any instance.",
+          "type": "string"
+        },
+        {
+          "const": "workspace",
+          "description": "One process per workspace instance, started when the instance\nopens.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "McpServerState": {
+      "description": "Open: a state this build does not know reads as `disconnected`, which\noffers no tools and is not retried as a failure.",
+      "oneOf": [
+        {
+          "enum": [
+            "disabled",
+            "connecting",
+            "connected",
+            "failed",
+            "disconnected"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "reconnecting",
+          "description": "The connection dropped and is being re-established: its tools stay\ndeclared and calls fail with `runtime_unavailable`.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "No session wants it (runtime protocol 1.17.0): disconnected on the\ndaemon's `mcp/wanted`, its tools those of its last connection.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "McpServerTool": {
+      "description": "One tool an MCP server lists, by the server's own name: the name its\n`include_tools` and `exclude_tools` match (runtime protocol 1.9.0, client\nprotocol 1.36.0).",
+      "properties": {
+        "always_load": {
+          "description": "The server's `always_load` or `always_load_tools` sends it up front\non a model that loads deferred tools (runtime protocol 1.11.0, client\nprotocol 1.47.0).",
+          "type": "boolean"
+        },
+        "filtered": {
+          "description": "The server's filters left it out, so it is not offered.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "failures": {
+      "default": [],
+      "description": "Servers that failed since the last report, in order.",
+      "items": {
+        "$ref": "#/$defs/McpFailureReport"
+      },
+      "type": "array"
+    },
+    "instance": {
+      "type": "string"
+    },
+    "servers": {
+      "description": "Every server the instance hosts, in name order.",
+      "items": {
+        "$ref": "#/$defs/McpServerReport"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "instance",
+    "servers"
+  ],
+  "title": "McpChangedParams",
+  "type": "object"
+}

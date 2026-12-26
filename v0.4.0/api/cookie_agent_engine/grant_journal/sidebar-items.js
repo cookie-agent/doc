@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["GRANT_JOURNAL_FILE"],"enum":["GrantJournalError"],"struct":["GrantInvalidationJournal","GrantJournals"]};
