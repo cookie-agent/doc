@@ -1,0 +1,1282 @@
+{
+  "$defs": {
+    "HeldReason": {
+      "description": "Why a session's automatic runs stopped (`docs/site/specs/held-sessions.md`).",
+      "oneOf": [
+        {
+          "description": "The user stopped the session's run.",
+          "properties": {
+            "type": {
+              "const": "stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Its runs failed `failures` times in a row, past `[model_retry]\nstandard_retries`; `error` is the last run's.",
+          "properties": {
+            "error": {
+              "description": "Control-free bounded safe error text.",
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}]+$",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "failures": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "failing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "failures"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A daemon restart cut its run off (`docs/site/specs/restart-recovery.md`,\nclient protocol 3.0.0): the run ended `interrupted` by a crash, or\n`cancelled` by a clean shutdown. `background_calls` and `subagents`\ncount what the restart ended with it. A session list answers this\nwith `how: unknown` and no counts for a root whose list entry still\nsays running while no run of it is live, before the daemon repaired\nit.",
+          "properties": {
+            "background_calls": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "how": {
+              "$ref": "#/$defs/RestartHow"
+            },
+            "subagents": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "restarted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "how"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The session's agent no longer exists, or cannot run here (client\nprotocol 6.0.0, `docs/site/specs/session-setup.md` section 7): its\ninput waits until an agent is picked or `agent` comes back.",
+          "properties": {
+            "agent": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+              "type": "string"
+            },
+            "type": {
+              "const": "agent_missing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "agent"
+          ],
+          "type": "object"
+        }
+      ],
+      "x-open": true
+    },
+    "InputDelivery": {
+      "description": "How `session.submit_input` delivers input to a session that is running.\nAn idle session starts a run either way.",
+      "oneOf": [
+        {
+          "const": "steer",
+          "description": "Admit into the running run's pending lane; the model sees it at the\nnext tool or completion boundary.",
+          "type": "string"
+        },
+        {
+          "const": "queue",
+          "description": "Wait for the running run to complete, then start a new run with it.",
+          "type": "string"
+        }
+      ]
+    },
+    "JobModel": {
+      "description": "The model choice of a new-session job's or webhook's sessions: a model and\nan effort, both optional, resolved at every fire (client protocol 5.0.0;\n`docs/site/specs/delegate-model-effort.md` section 8).",
+      "properties": {
+        "effort": {
+          "description": "How much the sessions think, 0 (the model's least thinking) to 100\n(its most), laid over each model's own levels; each model's default\nlevel when omitted.",
+          "format": "int64",
+          "maximum": 100,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "model": {
+          "description": "A model key (`openai/gpt-6.2-sol`), `default_model`, `small_model`,\nor `utility_model`, or for an ACP agent one of its own model values;\nthe agent's own models when omitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "NeedsYou": {
+      "description": "What waits for the user's answer in a session (client protocol\n1.101.0): what `SessionMeta::needs_you` lists. A value this build\ndoes not know reads as `Unknown`, still something waiting on the\nuser.",
+      "oneOf": [
+        {
+          "const": "approval",
+          "description": "An approval escalated to the user waits for their decision.",
+          "type": "string"
+        },
+        {
+          "const": "question",
+          "description": "An agent's question waits for the user's answer.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "PermissionMode": {
+      "description": "A value this build does not know reads as `ask`: asking.",
+      "enum": [
+        "auto_approve",
+        "auto_approve_n",
+        "auto_approve_y",
+        "yolo",
+        "ask"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "PlannedCacheCompaction": {
+      "description": "A compaction the daemon plans before a session's prompt cache expires\n(`docs/site/specs/cache-aware-idle.md` section 4.5), on\n[`SessionMeta::cache_compaction`].",
+      "properties": {
+        "at": {
+          "description": "When it starts.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When the cache expires.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "job_id": {
+          "description": "A cron job's ID: `cron_` and eight lowercase ASCII letters and digits.",
+          "maxLength": 13,
+          "minLength": 1,
+          "pattern": "^cron_[a-z0-9]{8}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_fire": {
+          "description": "The scheduled job that wakes the session after expiry, and its\nfire; absent under `mode = \"always\"` with no job.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "running": {
+          "description": "It is running now.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "expires_at"
+      ],
+      "type": "object"
+    },
+    "ProducerOwner": {
+      "description": "Stable identity used with session + idempotency key for durable deduplication.\nExternal identifies a producer outside the daemon, a plugin or a runtime:\nthe engine derives `source` from the authenticated connection, never from\nsend parameters, and the sender chooses `name` when it registers. The\nconnection epoch that authorizes live sends is runtime-only and never part\nof this durable owner or the deduplication key.\nGoalControl identifies engine-authored lifecycle steering, not a continuation\nreminder; its accepted messages survive goal-controller teardown.\nAgent identifies an in-tree agent mail sender; the session identity is\nengine-derived from the executing tool context, never from model arguments.\nTool identifies the background result of one tool call that ran in the\nbackground; the call identity is engine-derived from the executing tool\ncontext, never from model arguments.\nSubagent identifies a delegated session reporting its finished turns to\nits parent.\nAcpAgent identifies the session's ACP agent starting work on its own\n(`docs/site/specs/acp-v2.md` section 6); the engine derives it from the\nlive ACP session, and its messages are never sent to the agent.\nThe owner is durable and participates in `(session, owner, key)` dedup.\nIt is open (client and plugin protocol 3.0.0): a kind this build does not\nknow reads as [`ProducerOwner::Unknown`], so a new kind is a minor change.",
+      "oneOf": [
+        {
+          "description": "A plugin's or a runtime's named producer.",
+          "properties": {
+            "name": {
+              "description": "A producer's label, chosen by its sender at registration.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "Who produces from outside the daemon: `plugin:<name>` or `runtime:<attachment name>`.",
+              "maxLength": 512,
+              "minLength": 1,
+              "pattern": "^[a-z]+:[^\\p{Cc}\\p{Cf}]+$",
+              "type": "string"
+            },
+            "type": {
+              "const": "external",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "source",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "invocation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "delegation",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "invocation_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "goal_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "goal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "goal_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "goal_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "goal_control",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "goal_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "session_id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "tool_call_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "tool",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tool_call_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A delegated session reporting a finished turn to its parent.",
+          "properties": {
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "subagent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "session_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The session's ACP agent, starting work no prompt of cookie's started.\n`sender` is the agent's own subagent session whose message started\nit (client protocol 4.10.0), when it was one: clients link the\nmessage's label to it. Absent for a message from the parent, from\nany other session, and for work that no message started.",
+          "properties": {
+            "agent": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+              "type": "string"
+            },
+            "sender": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "acp_agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "agent"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The engine's restart notice: a daemon restart cut the session's run\noff (`docs/site/specs/restart-recovery.md` section 4, client protocol\n3.0.0). Its idempotency key names the run, so one run gets one\nnotice; it goes first in the run that takes it, and the user may\ndismiss it (`session.queue.dismiss`).",
+          "properties": {
+            "type": {
+              "const": "restart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ],
+      "x-open": true
+    },
+    "QueueItem": {
+      "description": "One input that came in for a session and was not sent to its model yet.\nThe user's items name their event by `seq`; a producer's items name their\nmessage by `message`.",
+      "properties": {
+        "delayed_until": {
+          "description": "When the run that takes it starts, while a retry's backoff delays\nthat run. Absent when nothing delays it.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dismiss": {
+          "description": "Whether `session.queue.dismiss` can drop it: the restart notice only.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/QueueItemKind"
+        },
+        "message": {
+          "description": "A producer's item: its message, which `session.queue.read` and\n`session.queue.dismiss` take.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/InputDelivery",
+          "description": "When it goes in: `steer` at the running run's next step, `queue`\nwith the next run."
+        },
+        "origin": {
+          "description": "The user's item: who sent it.",
+          "pattern": "^(user|(engine|plugin|client):[a-z0-9][a-z0-9_-]{0,63})$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "producer_owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProducerOwner"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A producer's item: who sent it."
+        },
+        "seq": {
+          "description": "The user's item: the seq of its `user_input_admitted` (steered) or\n`user_input_queued` event, which `session.recall_input` takes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "take_back": {
+          "description": "Whether `session.recall_input` can take it back into the composer:\nthe user's steered and queued messages.",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "A one-line label: the user's text, or the producer's description,\nelse its first line. At most 96 characters.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mode",
+        "title"
+      ],
+      "type": "object"
+    },
+    "QueueItemKind": {
+      "description": "What a waiting input is, for the row a client draws: its icon and\nwhat a click on it does. A value this build does not know reads as\n`Unknown`, still an input that waits.",
+      "oneOf": [
+        {
+          "const": "user",
+          "description": "The user's message: steered into the running run (`mode` steer)\nor queued behind it (`mode` queue).",
+          "type": "string"
+        },
+        {
+          "const": "restart_notice",
+          "description": "The engine's restart notice (`ProducerOwner::Restart`).",
+          "type": "string"
+        },
+        {
+          "const": "subagent_report",
+          "description": "A subagent's report, or a background delegation's result.",
+          "type": "string"
+        },
+        {
+          "const": "background_result",
+          "description": "A background call's result.",
+          "type": "string"
+        },
+        {
+          "const": "agent_mail",
+          "description": "Another session's agent sent it (`send_message`).",
+          "type": "string"
+        },
+        {
+          "const": "cron",
+          "description": "A cron job's fire.",
+          "type": "string"
+        },
+        {
+          "const": "webhook",
+          "description": "A webhook's event.",
+          "type": "string"
+        },
+        {
+          "const": "plugin",
+          "description": "A plugin's producer.",
+          "type": "string"
+        },
+        {
+          "const": "runtime",
+          "description": "A runtime's producer.",
+          "type": "string"
+        },
+        {
+          "const": "goal",
+          "description": "The goal's reminder or control message.",
+          "type": "string"
+        },
+        {
+          "const": "acp_agent",
+          "description": "The session's ACP agent starting work on its own.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "RestartHow": {
+      "description": "How a daemon restart ended a run (client protocol 3.0.0). An unknown\nvalue reads as `unknown`.",
+      "oneOf": [
+        {
+          "const": "crash",
+          "description": "The daemon stopped without ending the run: a crash, a kill, or\na shutdown whose wait for the run ran out. The run ended\n`interrupted`.",
+          "type": "string"
+        },
+        {
+          "const": "shutdown",
+          "description": "A clean shutdown cancelled the run.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "RunSelection": {
+      "properties": {
+        "acp_runtime": {
+          "description": "For an ACP agent, the runtime the user chose to run it on (client\nprotocol 1.70.0; `docs/site/specs/acp-several-runtimes.md` section\n3.7). Absent for a native model, and when the first attached runtime\nthat offers the agent is to run it.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+          "type": "string"
+        },
+        "model": {
+          "description": "One exact base or named-variant model selection.",
+          "properties": {
+            "model": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,127}/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+(?:/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+)*$",
+              "type": "string"
+            },
+            "variant": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^(?!base$)[a-z0-9][a-z0-9._-]{0,63}$",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "model",
+            "variant"
+          ],
+          "type": "object"
+        },
+        "preset": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "model"
+      ],
+      "type": "object"
+    },
+    "RuntimeAttachment": {
+      "description": "One runtime a session is attached to.",
+      "properties": {
+        "capability": {
+          "description": "The capability of the runtime the session uses.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The capability's self-declared kind.",
+          "pattern": "^[a-z][a-z0-9-]{0,15}$",
+          "type": "string"
+        },
+        "name": {
+          "description": "Session-unique attachment name; the tool prefix on collisions.",
+          "maxLength": 40,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "type": "string"
+        },
+        "runtime_id": {
+          "description": "The runtime the capability instance belongs to.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "workspace": {
+          "description": "Canonical workspace path the runtime reported; absent without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "runtime_id",
+        "capability",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "SessionArchive": {
+      "description": "An archived session as its tree index keeps it\n(`docs/site/specs/large-sessions.md` section 3.4).",
+      "properties": {
+        "archived_with": {
+          "description": "The session whose archive holds this one: itself, or the session\nabove it that was archived with everything below it. Unarchiving\nbrings that whole archive back.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "result": {
+          "description": "The session's final result: the last assistant message of its latest\nturn, when it had one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "archived_with"
+      ],
+      "type": "object"
+    },
+    "SessionCron": {
+      "description": "The job a new-session job's run session was started by\n(`SessionMeta::cron`).",
+      "properties": {
+        "fired_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "job_id": {
+          "description": "A cron job's ID: `cron_` and eight lowercase ASCII letters and digits.",
+          "maxLength": 13,
+          "minLength": 1,
+          "pattern": "^cron_[a-z0-9]{8}$",
+          "type": "string"
+        },
+        "thread_key": {
+          "description": "The thread the session is, for a job with a thread key (client\nprotocol 1.95.0).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "job_id",
+        "fired_at"
+      ],
+      "type": "object"
+    },
+    "SessionMeta": {
+      "properties": {
+        "agent_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "archived_at": {
+          "description": "When the session was archived: packed away with everything it\ndelegated (`docs/site/specs/large-sessions.md` section 3, client\nprotocol 4.5.0). An archived session's events cannot be read until\nit is unarchived; clients show its Archived page instead. Absent for\na session that is not archived, and from an older daemon.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attachments": {
+          "description": "The session's runtime attachments now, in attach order: the fold of\nits `runtime_attached` and `runtime_detached` events (client protocol\n1.7.0). Empty from an older daemon, and for a session whose\nmetadata an older build wrote and that has recorded nothing since.",
+          "items": {
+            "$ref": "#/$defs/RuntimeAttachment"
+          },
+          "type": "array"
+        },
+        "cache_compaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlannedCacheCompaction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The compaction the daemon plans before the session's prompt cache\nexpires, while one is planned or running\n(`docs/site/specs/cache-aware-idle.md` section 4.5, client protocol\n1.78.0). Live state: never stored, absent from an older daemon."
+        },
+        "catalog_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "creation_selection": {
+          "$ref": "#/$defs/RunSelection"
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionCron"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cron job whose fire created the session, and when it fired\n(client protocol 1.15.0). Absent for every other session and from\nan older daemon."
+        },
+        "cwd_identity": {
+          "description": "Opaque canonical workspace identity.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^[^\\p{Cc}\\p{Cf}]+$",
+          "type": "string"
+        },
+        "delegated_attachments": {
+          "description": "For a root session, the attachments its subagents brought that its\nown did not record yet, in the order they brought them: the fold of\nits `delegated_attachments_added` events (client protocol 1.10.0).\nIt only grows. Clients build a root's badges from `attachments`\nfollowed by these. Empty for a delegated session, from an older\ndaemon, and for a session whose metadata an older build wrote and\nthat has recorded nothing since.",
+          "items": {
+            "$ref": "#/$defs/RuntimeAttachment"
+          },
+          "type": "array"
+        },
+        "held": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HeldReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the session's automatic runs are held, while they are\n(`docs/site/specs/held-sessions.md`, client protocol 1.34.0): the\nlatest `automatic_runs_held` with no `automatic_runs_resumed` or\nsubmitted user input after it. Absent when not held and from an\nolder daemon."
+        },
+        "last_activity": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_agent_activity": {
+          "description": "Latest user-initiated activity in the session: a user input submitted\nor admitted, or a `delegate_subagent` call started. Unlike\n`last_activity`, output and tool results never move it, so it orders\nsibling sessions without letting a busy one reorder itself.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_event_seq": {
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "last_incoming_message": {
+          "description": "When the user or the direct parent agent last sent input to this\nsession (client protocol 3.2.0). Absent before any such input, or\nfrom a daemon or cached summary that does not report it.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "model_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "needs_you": {
+          "description": "What waits for the user's answer in the session or in any session\nbelow it, each kind once, in `NeedsYou` order (client protocol\n1.101.0): an approval escalated to the user, an agent's question.\nReported whatever `status` says: a run that asks waits for the\nanswer, and a client shows that over the run going. Live state:\nnever stored; empty from an older daemon.",
+          "items": {
+            "$ref": "#/$defs/NeedsYou"
+          },
+          "type": "array"
+        },
+        "origin": {
+          "$ref": "#/$defs/SessionOrigin"
+        },
+        "pinned": {
+          "description": "Whether the user pinned the root session\n(`docs/site/specs/session-pins-and-filters.md`, client protocol\n1.66.0): it is listed whatever its age, and clients show it with the\nsessions at work. Never set on a delegated session; false from an\nolder daemon.",
+          "type": "boolean"
+        },
+        "project": {
+          "description": "The project the session belongs to: for a root session the fold of\nits `session_project_set` events, for a delegated one its root's\n(client protocol 1.8.0). Absent outside a project, from an older\ndaemon, and when the project no longer exists.",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider_state_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "queue": {
+          "description": "What came in for the session and was not sent to its model yet, in\nthe order the model gets it: the user's steered and queued messages\nand every waiting producer message, whatever `status` and `held` say\n(`docs/site/specs/restart-recovery.md` section 5, client protocol\n3.1.0). Live state: never stored. Empty for a session whose log is\nnot loaded, and from an older daemon.",
+          "items": {
+            "$ref": "#/$defs/QueueItem"
+          },
+          "type": "array"
+        },
+        "recipe_registry_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "running_subagents": {
+          "description": "For a root session, how many of its subagents run now, at any depth\n(client protocol 1.119.0). Live state: never stored; 0 for a\ndelegated session and from an older daemon.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runtime_revision": {
+          "maxLength": 71,
+          "minLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "session_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/SessionMetaSettings",
+          "description": "What the session's next run starts from: its model, tool choices,\nand, for a root, permission mode (client protocol 6.0.0). Empty from\na session whose metadata an older build wrote and that has recorded\nnothing since."
+        },
+        "short_id": {
+          "description": "Short, tree-unique model-facing handle. Every session has one; it is\nnull only in a projection built without its creation event.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skipped_events": {
+          "items": {
+            "$ref": "#/$defs/SkippedEvent"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/SessionStatus"
+        },
+        "subagents": {
+          "description": "For a root session, how many subagents its tree holds, at any depth\n(client protocol 1.119.0): counted from what the daemon keeps of a\nloaded tree, else from the tree's directory, never from a log.\nLive state: never stored; 0 for a delegated session and from an\nolder daemon.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "description": "Nonblank control-free UTF-8 session title.",
+          "maxLength": 512,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title_updated_seq": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unread": {
+          "description": "Whether the root session has a finished turn, an approval, or a\nquestion the user has not seen\n(`docs/site/specs/unread-sessions.md`, client protocol 1.51.0): it\nbecame unread while nobody was present on its tree, and nobody has\nbeen since. Never set on a delegated session; false from an older\ndaemon.",
+          "type": "boolean"
+        },
+        "waiting_on": {
+          "description": "What will start the session's next run without the user, in this\norder and each once (client protocol 1.9.0): an active goal, folded\nfrom the log, and the daemon's live background calls, subagent\nturns, and external producer registrations. Reported whatever\n`status` says; a client shows a running session as running. Empty\nwhen nothing will wake the session, from an older daemon, and for a\nsession whose metadata an older build wrote and that has recorded\nnothing since.",
+          "items": {
+            "$ref": "#/$defs/WaitingOn"
+          },
+          "type": "array"
+        },
+        "webhook": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionWebhook"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The webhook whose event created the session (client protocol\n1.96.0). Absent for every other session and from an older daemon."
+        }
+      },
+      "required": [
+        "session_id",
+        "origin",
+        "short_id",
+        "cwd_identity",
+        "creation_selection",
+        "runtime_revision",
+        "catalog_revision",
+        "provider_state_revision",
+        "model_revision",
+        "agent_revision",
+        "recipe_registry_revision",
+        "manifest_revision",
+        "title",
+        "title_updated_seq",
+        "last_event_seq",
+        "last_activity",
+        "status",
+        "skipped_events"
+      ],
+      "type": "object"
+    },
+    "SessionMetaSettings": {
+      "description": "What a session's next run starts from, as `SessionMeta.settings` reports\nit (client protocol 6.0.0; `docs/site/specs/session-setup.md` section\n4.1).",
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionModelSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The session's model; absent until something is picked or a run moves\nit, when the session runs on its `creation_selection`."
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tree's permission mode, on a root only."
+        },
+        "tool_exposure": {
+          "$ref": "#/$defs/ToolExposure",
+          "description": "The session's tool group and skill choices."
+        }
+      },
+      "type": "object"
+    },
+    "SessionModelSettings": {
+      "description": "A session's model setting (client protocol 6.0.0).",
+      "properties": {
+        "choice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model and effort the session was asked to run on, as a cron or\nwebhook template or `delegate_subagent` wrote them; absent for a\nplain pick."
+        },
+        "selection": {
+          "$ref": "#/$defs/RunSelection"
+        },
+        "settled_fallback": {
+          "description": "Whether the session settled on a fallback of its selection's chain.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "selection"
+      ],
+      "type": "object"
+    },
+    "SessionOrigin": {
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "root",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "depth": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "invocation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "parent_run_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "parent_session_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "parent_tool_call_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "root_session_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": {
+              "const": "delegated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "root_session_id",
+            "parent_session_id",
+            "parent_run_id",
+            "parent_tool_call_id",
+            "invocation_id",
+            "depth"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SessionStatus": {
+      "oneOf": [
+        {
+          "enum": [
+            "idle",
+            "running",
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ],
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "SessionWebhook": {
+      "description": "The webhook whose event created a session (`SessionMeta::webhook`).",
+      "properties": {
+        "event_id": {
+          "type": "string"
+        },
+        "thread_key": {
+          "description": "The thread the session is, for a webhook with a thread key.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "webhook_id": {
+          "description": "A webhook's ID: `wh_` and eight lowercase ASCII letters and digits.",
+          "maxLength": 11,
+          "minLength": 1,
+          "pattern": "^wh_[a-z0-9]{8}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "webhook_id",
+        "event_id"
+      ],
+      "type": "object"
+    },
+    "SkillRule": {
+      "description": "One rule over skills.",
+      "properties": {
+        "from_project": {
+          "description": "Copied from the session's project's defaults when the session was\ncreated, and not changed since.",
+          "type": "boolean"
+        },
+        "skill": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-z0-9_*?-]+$",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SkillState"
+        }
+      },
+      "required": [
+        "skill",
+        "state"
+      ],
+      "type": "object"
+    },
+    "SkillState": {
+      "description": "A skill's state.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
+    "SkippedEvent": {
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "seq": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ToolExposure": {
+      "description": "One layer's rules: an agent document's, a project's defaults, or a\nsession's.",
+      "properties": {
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/SkillRule"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "tool_groups": {
+          "items": {
+            "$ref": "#/$defs/ToolGroupRule"
+          },
+          "maxItems": 256,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ToolGroupRule": {
+      "description": "One rule over tool groups.",
+      "properties": {
+        "from_project": {
+          "description": "Copied from the session's project's defaults when the session was\ncreated, and not changed since.",
+          "type": "boolean"
+        },
+        "selector": {
+          "maxLength": 168,
+          "minLength": 1,
+          "pattern": "^(?:mcp:|plugin:)?[^@\\s\\u0000-\\u001f\\u007f-\\u009f]+(?:@[a-z][a-z0-9_]{0,31})?$",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolGroupState"
+        }
+      },
+      "required": [
+        "selector",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ToolGroupState": {
+      "description": "A tool group's state.",
+      "oneOf": [
+        {
+          "const": "on",
+          "description": "Offered, sent up front.",
+          "type": "string"
+        },
+        {
+          "const": "deferred",
+          "description": "Offered deferred, loaded with `tool_search`; `on` on a model that\ndoes not defer and for an ACP agent.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not offered.",
+          "type": "string"
+        }
+      ]
+    },
+    "WaitingOn": {
+      "description": "A producer that will start a session's next run without the user\n(client protocol 1.9.0): what `SessionMeta::waiting_on` lists. A\nvalue this build does not know reads as `Unknown`, still something\nthe session waits on.",
+      "oneOf": [
+        {
+          "const": "goal",
+          "description": "The root session's goal is active: goal mode keeps scheduling\nruns until the goal is paused, completed, or cancelled.",
+          "type": "string"
+        },
+        {
+          "const": "background_call",
+          "description": "A background call of the session is running; its\n`<background_result>` starts a run.",
+          "type": "string"
+        },
+        {
+          "const": "subagent",
+          "description": "A direct child is running a turn on its own, or a background\ndelegation is queued or running; its `<subagent_report>` starts a\nrun.",
+          "type": "string"
+        },
+        {
+          "const": "external_producer",
+          "description": "A plugin or runtime holds a live producer registration for the\nsession and may send to it.",
+          "type": "string"
+        },
+        {
+          "const": "scheduled_job",
+          "description": "An enabled cron job with a next fire time targets the session\n(client protocol 1.15.0); its fire starts a run.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "archived": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SessionArchive"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "For an archived session, what its Archived page shows from the tree\nindex (client protocol 4.6.0); its events cannot be read until\n`session.unarchive`. Absent for any other session."
+    },
+    "runtimes": {
+      "description": "The session's runtime attachments, in attach order.",
+      "items": {
+        "$ref": "#/$defs/RuntimeAttachment"
+      },
+      "type": "array"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionMeta"
+    }
+  },
+  "required": [
+    "session",
+    "runtimes"
+  ],
+  "title": "SessionGetResult",
+  "type": "object"
+}

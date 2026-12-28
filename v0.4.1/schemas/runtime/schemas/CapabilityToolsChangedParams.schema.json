@@ -1,0 +1,249 @@
+{
+  "$defs": {
+    "PromptSectionDeclaration": {
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body"
+      ],
+      "type": "object"
+    },
+    "RuntimeTools": {
+      "description": "A runtime's tools and their prompt sections.",
+      "properties": {
+        "groups": {
+          "description": "The groups its tools name (runtime protocol 1.16.0;\n`docs/site/specs/session-tool-groups.md` section 11.1), each once.",
+          "items": {
+            "$ref": "#/$defs/ToolGroupDeclaration"
+          },
+          "type": "array"
+        },
+        "prompt_sections": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PromptSectionDeclaration"
+          },
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolDeclaration"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "type": "object"
+    },
+    "ToolCollision": {
+      "description": "How a tool behaves when another source offers the same name.\n\nOpen: a mode this build does not know reads as `prefix`.",
+      "oneOf": [
+        {
+          "const": "fallback",
+          "description": "Hidden whenever a non-fallback tool with the same name is published.",
+          "type": "string"
+        },
+        {
+          "const": "override",
+          "description": "Takes the bare name, and the tool it collides with is published under\nits own source's prefix (or hidden, if it is `fallback`). Two\n`override` tools with one name are both prefixed.",
+          "type": "string"
+        },
+        {
+          "const": "prefix",
+          "description": "Takes the bare name while no other tool claims it. It is published as\n`<source>_<name>` when a `prefix` tool of another source has the same\nname, when one `override` tool takes the name, or when the name is a\nbase-layer tool's.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "ToolConcurrency": {
+      "description": "Declares whether calls to a tool may overlap with sibling calls from one model turn.\n\nOpen: a value this build does not know reads as `exclusive`, the most\nconservative.",
+      "enum": [
+        "parallel",
+        "exclusive"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "ToolDeclaration": {
+      "description": "A tool as a runtime declares it.",
+      "properties": {
+        "background": {
+          "description": "The tool supports the background (`docs/site/specs/background-tools.md`).",
+          "type": "boolean"
+        },
+        "background_default": {
+          "description": "Whether a call runs in the background when the model omits the\nargument; only valid with `background`.",
+          "type": "boolean"
+        },
+        "collision": {
+          "$ref": "#/$defs/ToolCollision",
+          "default": "prefix"
+        },
+        "concurrency": {
+          "$ref": "#/$defs/ToolConcurrency",
+          "default": "exclusive"
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "description": "The group of `RuntimeTools::groups` the tool belongs to (runtime\nprotocol 1.16.0); its capability's group when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "output": {
+          "$ref": "#/$defs/ToolOutputDeclaration",
+          "default": {
+            "kind": "single"
+          }
+        },
+        "parameters": {
+          "description": "JSON Schema of the arguments."
+        },
+        "permission": {
+          "description": "The fixed permission action the tool is checked under; absent for a\ntool that needs no permission.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result_truncation": {
+          "$ref": "#/$defs/ToolResultTruncationPolicy",
+          "default": "bounded"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "parameters"
+      ],
+      "type": "object"
+    },
+    "ToolGroupDeclaration": {
+      "description": "A tool group a runtime declares once for the tools that name it.",
+      "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolGroupState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The group's state before any choice: `on` (absent) or `deferred`."
+        },
+        "name": {
+          "description": "`[a-z][a-z0-9_]{0,31}`; `mcp`, `plugin`, `runtime`, and the fixed\ngroups are reserved.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What its tools are for, at most 512 bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "ToolGroupState": {
+      "description": "A tool group's state.",
+      "oneOf": [
+        {
+          "const": "on",
+          "description": "Offered, sent up front.",
+          "type": "string"
+        },
+        {
+          "const": "deferred",
+          "description": "Offered deferred, loaded with `tool_search`; `on` on a model that\ndoes not defer and for an ACP agent.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Not offered.",
+          "type": "string"
+        }
+      ]
+    },
+    "ToolOutputDeclaration": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "single",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "named",
+              "type": "string"
+            },
+            "streams": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "streams"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ToolResultTruncationPolicy": {
+      "description": "Open: a policy this build does not know reads as `bounded`, so the\ndaemon still bounds the result.",
+      "enum": [
+        "opt_out",
+        "bounded"
+      ],
+      "type": "string",
+      "x-open": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "instance": {
+      "type": "string"
+    },
+    "tools": {
+      "$ref": "#/$defs/RuntimeTools"
+    }
+  },
+  "required": [
+    "instance",
+    "tools"
+  ],
+  "title": "CapabilityToolsChangedParams",
+  "type": "object"
+}

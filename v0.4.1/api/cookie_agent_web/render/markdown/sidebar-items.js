@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ATTACH_MARKER"],"fn":["block_html","document_html","markdown_html"]};

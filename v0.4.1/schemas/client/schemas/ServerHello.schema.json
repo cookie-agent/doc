@@ -1,0 +1,363 @@
+{
+  "$defs": {
+    "DaemonPhase": {
+      "description": "What the daemon accepts now.",
+      "oneOf": [
+        {
+          "const": "starting",
+          "description": "Starting: only `handshake` and `daemon.status` are answered; any\nother request is refused with `daemon_starting`.",
+          "type": "string"
+        },
+        {
+          "const": "ready",
+          "description": "Everything works, whatever tasks are running.",
+          "type": "string"
+        },
+        {
+          "const": "stopping",
+          "description": "Going down, for a stop or a restart that is due: new runs are\nrefused, and connections close soon.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Startup failed, as `error` says; the daemon exits.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "DaemonStatus": {
+      "description": "The daemon's phase and what it is busy with: the `daemon.status` result,\nthe `daemon.status` notification, and [`crate::ServerHello::status`].",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JsonRpcError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "In phase `failed`: why, as a registry error."
+        },
+        "phase": {
+          "$ref": "#/$defs/DaemonPhase"
+        },
+        "restart": {
+          "description": "In phase `stopping`: the daemon relaunches.",
+          "type": "boolean"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Voice input's limits while the daemon has `[speech]` backends\n(client protocol 1.98.0); absent, clients show no microphone."
+        },
+        "tasks": {
+          "description": "What the daemon is doing that a user would want to see, oldest\nfirst. Free-form: clients show any task the same way.",
+          "items": {
+            "$ref": "#/$defs/DaemonTask"
+          },
+          "type": "array"
+        },
+        "workspace_usage": {
+          "description": "Whether this daemon offers `workspace.usage` to authorized clients.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "type": "object"
+    },
+    "DaemonTask": {
+      "description": "One thing the daemon is doing.",
+      "properties": {
+        "blocking": {
+          "description": "The daemon is not ready until this task ends.",
+          "type": "boolean"
+        },
+        "detail": {
+          "description": "What it is on now, for people.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable for the task's life; opaque.",
+          "type": "string"
+        },
+        "label": {
+          "description": "What it is, for people: \"Moving sessions to the new storage layout\".",
+          "type": "string"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "GuestHello": {
+      "description": "What a guest connection's handshake says about its link (client protocol\n1.88.0): a client with this in its hello is a guest in one session.",
+      "properties": {
+        "can_send": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "session": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "label",
+        "can_send"
+      ],
+      "type": "object"
+    },
+    "JsonRpcError": {
+      "properties": {
+        "code": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "data": true,
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "PermissionMode": {
+      "description": "A value this build does not know reads as `ask`: asking.",
+      "enum": [
+        "auto_approve",
+        "auto_approve_n",
+        "auto_approve_y",
+        "yolo",
+        "ask"
+      ],
+      "type": "string",
+      "x-open": true
+    },
+    "SpeechRecording": {
+      "description": "How a client records for transcription (client protocol 1.99.0).",
+      "oneOf": [
+        {
+          "const": "wav",
+          "description": "Uncompressed 16 kHz mono WAV, which every backend reads.",
+          "type": "string"
+        },
+        {
+          "const": "compressed",
+          "description": "The browser's own compressed recording: WebM or Ogg with Opus,\nelse MP4 audio. Smaller, but some services cannot read WebM.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "SpeechStatus": {
+      "description": "Voice input's limits, in [`crate::DaemonStatus::speech`] while the\ndaemon has `[speech]` backends.",
+      "properties": {
+        "max_bytes": {
+          "description": "The largest recording the daemon takes, in bytes; absent: no limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_seconds": {
+          "description": "The longest recording a client makes, in seconds; absent: no limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recording": {
+          "$ref": "#/$defs/SpeechRecording",
+          "default": "wav",
+          "description": "How to record (client protocol 1.99.0); absent from a 1.98.0\ndaemon, which means WAV. A client takes a value it does not know\nas WAV."
+        }
+      },
+      "type": "object"
+    },
+    "TaskProgress": {
+      "description": "How far a task is.",
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Absent while the task does not know how much there is.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "description": "What `done` and `total` count, for people: \"sessions\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "done"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The `handshake` result.",
+  "properties": {
+    "default_permission_mode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PermissionMode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The permission mode a new session tree starts in when\n`session.create` names none (client protocol 1.100.0): its\n`[approval] default_mode`. Absent from older daemons, whose\ndefault is `auto_approve`, and from guests."
+    },
+    "engine_version": {
+      "description": "The daemon's own version, for display and logs.",
+      "type": "string"
+    },
+    "guest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GuestHello"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "This connection came through a conversation share (client protocol\n1.88.0): it reaches one session and what the link allows."
+    },
+    "machine": {
+      "description": "An opaque identity of the daemon's machine\n(`paths::machine_id`), so a client can tell whether it runs on the\nsame machine; absent when the daemon cannot tell.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "description": "The origin the daemon stamps on events this connection causes.",
+      "pattern": "^(user|(engine|plugin|client):[a-z0-9][a-z0-9_-]{0,63})$",
+      "type": "string"
+    },
+    "page_ticket": {
+      "description": "What the web page stores in its `cookie_page_ticket` cookie to open\nthe daemon's plugin pages (client protocol 1.80.0): derived from the\ndaemon token, so rotating the token revokes it. Absent when the\ndaemon does not serve plugin pages on this connection's listener.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "page_url": {
+      "description": "Where the daemon's web page can be reached (client protocol 1.67.0):\nits `[server] page_url`, when set. Clients build links into the\npage from it, and otherwise from the URL they reached the daemon at.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "protocol_version": {
+      "description": "The daemon's [`crate::CLIENT_PROTOCOL_VERSION`]. The client sends a\nmethod or member only if this version includes it.",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "server_time": {
+      "description": "The daemon's clock when it answered (client protocol 4.3.0), which\nstamps every event: a client whose own clock is off measures the\ndifference here and shows times (\"5m ago\", \"running for\") by the\ndaemon's clock. Absent from older daemons.",
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "share_url": {
+      "description": "The base of the daemon's share links (client protocol 1.86.0,\n`docs/site/specs/share-links.md` section 6.1): its `[public] url`,\nelse its `[server] page_url`, when either is set. Clients warn\nbefore making a link when it looks private.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DaemonStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The daemon's status when it answered (client protocol 1.65.0), sent\nto clients of that version or later. A daemon that is still starting\nanswers with phase `starting` and keeps the connection; the\n`daemon.status` notification says when it is ready. Absent from older\ndaemons, which answer only once ready."
+    },
+    "store_id": {
+      "description": "A random id the daemon makes once and keeps in its data root (client\nprotocol 4.8.0), the same across restarts and different for a data\nroot started afresh. A client that keeps a copy of the daemon's data\nkeys it by the daemon's address and this id, and drops it when a\nconnection answers with another. Absent from older daemons and from\nguests.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "web_build": {
+      "description": "The build of the web page the daemon serves (client protocol 4.9.0,\n`docs/site/specs/offline-web-app.md` section 3.2): the stamp\n`scripts/build-web.sh` writes into the page's\n`<meta name=\"cookie-web-build\">`. A page whose own stamp differs is\nan old build kept by its service worker and reloads once. Absent\nwhen the daemon serves no built page, and from guests.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "protocol_version",
+    "engine_version",
+    "origin"
+  ],
+  "title": "ServerHello",
+  "type": "object"
+}

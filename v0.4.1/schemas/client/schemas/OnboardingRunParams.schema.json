@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "AcpToolSearch": {
+      "description": "Who searches an ACP agent's tools (client protocol 1.116.0;\n`docs/site/specs/acp-tools-on-demand.md`). A value this build does not\nknow reads as `unknown`, which a declaration cannot be set to.",
+      "oneOf": [
+        {
+          "enum": [
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "The agent's harness searches its own tools: cookie's MCP bridge\nlists every tool.",
+          "type": "string"
+        },
+        {
+          "const": "cookie",
+          "description": "The bridge serves deferred tools on demand, through `tool_search`\nand `tool_call`.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "OnboardingAcpAgentInput": {
+      "additionalProperties": false,
+      "description": "An ACP agent `onboarding.run` declares (client protocol 1.74.0).",
+      "properties": {
+        "cache_ttl": {
+          "description": "The declaration's `cache_ttl`, from its preset (client protocol\n1.78.0).",
+          "maxLength": 32,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 512,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "effort": {
+          "description": "A value of the agent's effort option, beside `model`.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+          "type": "string"
+        },
+        "model": {
+          "description": "A value of the agent's model option the agent starts its sessions\nwith, written as the `models` of an `agents/<id>.md` that inherits\nthe `_acp` template; skipped when that document exists.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "description": "The runtime whose table declares it; `[acp.agents]`, every runtime,\nwhen absent.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool_search": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcpToolSearch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The declaration's `tool_search`, from its preset or the user's\nchoice (client protocol 1.116.0); absent leaves the default."
+        }
+      },
+      "required": [
+        "id",
+        "command"
+      ],
+      "type": "object"
+    },
+    "OnboardingMcpServerInput": {
+      "additionalProperties": false,
+      "description": "An MCP server `onboarding.run` adds (client protocol 1.74.0).",
+      "properties": {
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "runtime": {
+          "description": "The runtime whose table holds it; `[mcp.servers]` when absent.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "additionalProperties": true,
+          "description": "The server's table, as `config.toml` takes it.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "server"
+      ],
+      "type": "object"
+    },
+    "OnboardingModelEntry": {
+      "description": "One entry of a model field's fallback list (client protocol 1.69.0):\nexactly one of `model`, a model key, and `field`, another model field\nwhose models the entry stands for. `variant` absent means the model's\ndefault variant; beside `field`, it applies to each of that field's\nmodels that has no variant of its own and has a variant of that name\n(`docs/site/specs/model-fallback-lists.md`).",
+      "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnboardingModelField"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "maxLength": 512,
+          "minLength": 3,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+(?:/[^/\\s\\u0000-\\u001f\\u007f-\\u009f\\[\\]]+)*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9._-]+$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "OnboardingModelField": {
+      "description": "One of the model fields, as an entry of another field names it (client\nprotocol 1.69.0). A value this build does not know reads as `unknown`;\n`onboarding.run` refuses it.",
+      "enum": [
+        "default_model",
+        "small_model",
+        "utility_model",
+        "unknown"
+      ],
+      "type": "string",
+      "x-open": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`onboarding.run`: sets the model fields given, as one change. Refused with `onboarding_incomplete`, writing\nnothing, when the daemon would not be set up afterwards.",
+  "properties": {
+    "acp_agents": {
+      "description": "ACP agents to declare (client protocol 1.74.0); a declaration of the\nsame ID at the same place is replaced.",
+      "items": {
+        "$ref": "#/$defs/OnboardingAcpAgentInput"
+      },
+      "maxItems": 64,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "default_agent": {
+      "description": "`[agents] default` to set (client protocol 1.74.0).",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "default_model": {
+      "description": "`default_model` as a fallback list, in order. A list of one is\nwritten as the entry alone.",
+      "items": {
+        "$ref": "#/$defs/OnboardingModelEntry"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "mcp_servers": {
+      "description": "MCP servers to add (client protocol 1.74.0); a name already taken\nat that place is refused.",
+      "items": {
+        "$ref": "#/$defs/OnboardingMcpServerInput"
+      },
+      "maxItems": 64,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "small_model": {
+      "description": "`small_model`, like `default_model`.",
+      "items": {
+        "$ref": "#/$defs/OnboardingModelEntry"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "utility_model": {
+      "description": "`utility_model`, like `default_model`.",
+      "items": {
+        "$ref": "#/$defs/OnboardingModelEntry"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "OnboardingRunParams",
+  "type": "object"
+}

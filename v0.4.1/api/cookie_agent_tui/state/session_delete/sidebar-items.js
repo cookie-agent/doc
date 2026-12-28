@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["SessionDeleteOutcome"],"fn":["batch_delete_message","delete_params","delete_session","skip_reason"]};

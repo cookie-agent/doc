@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NEW_MEMORY","OVER_LIMIT","OVER_LIMIT_NOTE"],"enum":["MemoryRow","MemoryWriteOutcome"],"fn":["ago","delete_refusal","exact_time","layer_title","memory_name","memory_parts","memory_rows","message_of","new_memory_parts","new_memory_refusal","saved_status","without_stamps"],"struct":["MemoryParts","MemoryStamps","MemoryTime"]};

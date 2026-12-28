@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DEFAULT_LOCK_BUDGET"],"enum":["SecureStoreError"],"fn":["lock_within_file","read_replaced","try_lock_once","unlock","while_replacing"],"struct":["SecureDirectory","SecureDirectoryLock"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["GoalCommand"],"fn":["action_label","goal_actions","goal_progress","needs_selection","requirement_mark"]};

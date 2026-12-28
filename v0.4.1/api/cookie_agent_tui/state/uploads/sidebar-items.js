@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ChipBadge"],"fn":["attached_as_file","attached_by_name","chip_badge","name_only_reason","too_large","upload","upload_refusal"],"struct":["AcceptedMedia","RefusedLimits","UploadFailure"],"trait":["UploadWatch"]};

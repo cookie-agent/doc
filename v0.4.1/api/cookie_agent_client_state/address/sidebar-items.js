@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NO_ADDRESS_YET","OWN_ADDRESS","PAGE_FILLED","PAGE_LABEL","PAGE_PLACEHOLDER","PUBLIC_LABEL","PUBLIC_LISTEN","PUBLIC_URL_LABEL","QUESTION","SAME_ADDRESS","SAME_WARNING","TUNNEL_LABEL"],"enum":["AddressAnswer","AddressField","Tunnel"],"fn":["check_text","own_address_note","port_of","save"],"struct":["AddressForm","SavedAddress"]};

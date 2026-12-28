@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "DaemonPhase": {
+      "description": "What the daemon accepts now.",
+      "oneOf": [
+        {
+          "const": "starting",
+          "description": "Starting: only `handshake` and `daemon.status` are answered; any\nother request is refused with `daemon_starting`.",
+          "type": "string"
+        },
+        {
+          "const": "ready",
+          "description": "Everything works, whatever tasks are running.",
+          "type": "string"
+        },
+        {
+          "const": "stopping",
+          "description": "Going down, for a stop or a restart that is due: new runs are\nrefused, and connections close soon.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Startup failed, as `error` says; the daemon exits.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "DaemonTask": {
+      "description": "One thing the daemon is doing.",
+      "properties": {
+        "blocking": {
+          "description": "The daemon is not ready until this task ends.",
+          "type": "boolean"
+        },
+        "detail": {
+          "description": "What it is on now, for people.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable for the task's life; opaque.",
+          "type": "string"
+        },
+        "label": {
+          "description": "What it is, for people: \"Moving sessions to the new storage layout\".",
+          "type": "string"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "JsonRpcError": {
+      "properties": {
+        "code": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "data": true,
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "SpeechRecording": {
+      "description": "How a client records for transcription (client protocol 1.99.0).",
+      "oneOf": [
+        {
+          "const": "wav",
+          "description": "Uncompressed 16 kHz mono WAV, which every backend reads.",
+          "type": "string"
+        },
+        {
+          "const": "compressed",
+          "description": "The browser's own compressed recording: WebM or Ogg with Opus,\nelse MP4 audio. Smaller, but some services cannot read WebM.",
+          "type": "string"
+        }
+      ],
+      "x-open": true
+    },
+    "SpeechStatus": {
+      "description": "Voice input's limits, in [`crate::DaemonStatus::speech`] while the\ndaemon has `[speech]` backends.",
+      "properties": {
+        "max_bytes": {
+          "description": "The largest recording the daemon takes, in bytes; absent: no limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_seconds": {
+          "description": "The longest recording a client makes, in seconds; absent: no limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "recording": {
+          "$ref": "#/$defs/SpeechRecording",
+          "default": "wav",
+          "description": "How to record (client protocol 1.99.0); absent from a 1.98.0\ndaemon, which means WAV. A client takes a value it does not know\nas WAV."
+        }
+      },
+      "type": "object"
+    },
+    "TaskProgress": {
+      "description": "How far a task is.",
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "Absent while the task does not know how much there is.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "description": "What `done` and `total` count, for people: \"sessions\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "done"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The daemon's phase and what it is busy with: the `daemon.status` result,\nthe `daemon.status` notification, and [`crate::ServerHello::status`].",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/JsonRpcError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "In phase `failed`: why, as a registry error."
+    },
+    "phase": {
+      "$ref": "#/$defs/DaemonPhase"
+    },
+    "restart": {
+      "description": "In phase `stopping`: the daemon relaunches.",
+      "type": "boolean"
+    },
+    "speech": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpeechStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Voice input's limits while the daemon has `[speech]` backends\n(client protocol 1.98.0); absent, clients show no microphone."
+    },
+    "tasks": {
+      "description": "What the daemon is doing that a user would want to see, oldest\nfirst. Free-form: clients show any task the same way.",
+      "items": {
+        "$ref": "#/$defs/DaemonTask"
+      },
+      "type": "array"
+    },
+    "workspace_usage": {
+      "description": "Whether this daemon offers `workspace.usage` to authorized clients.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "phase"
+  ],
+  "title": "DaemonStatus",
+  "type": "object"
+}

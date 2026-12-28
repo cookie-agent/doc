@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["AHEAD_SCREENS","BEHIND_SCREENS","FIRST_ROWS","MORE_ROWS","MOUNTED_ROWS","ROW_ESTIMATE"],"enum":["RowTarget","Step"],"fn":["around","landed","near","step"],"struct":["Heights","Placed","Window"]};
